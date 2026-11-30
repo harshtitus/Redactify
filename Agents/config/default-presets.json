@@ -1,0 +1,318 @@
+{
+  "schema_version": 1,
+  "presets": [
+    {
+      "id": "pii-au",
+      "name": "Australian PII",
+      "version": 1,
+      "description": "Common Australian personally identifiable information. Detection aid only; expect false positives and negatives.",
+      "rules": [
+        {
+          "id": "preset:pii-au:email",
+          "name": "Email address",
+          "pattern": "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "pii",
+          "label": "EMAIL",
+          "priority": 100,
+          "enabled": true
+        },
+        {
+          "id": "preset:pii-au:au-mobile",
+          "name": "Australian mobile",
+          "pattern": "(?:\\+61[ -]?|\\b0)4\\d{2}[ -]?\\d{3}[ -]?\\d{3}\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "pii",
+          "label": "AU-MOBILE",
+          "priority": 110,
+          "enabled": true
+        },
+        {
+          "id": "preset:pii-au:au-landline",
+          "name": "Australian landline",
+          "pattern": "(?:\\+61[ -]?[2378]|\\(0[2378]\\)|\\b0[2378])[ -]?\\d{4}[ -]?\\d{4}\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "pii",
+          "label": "AU-PHONE",
+          "priority": 110,
+          "enabled": true
+        },
+        {
+          "id": "preset:pii-au:phone-intl",
+          "name": "International phone number",
+          "pattern": "\\+\\d{1,3}(?:[ -]?\\d){7,12}\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "pii",
+          "label": "PHONE-NO",
+          "priority": 90,
+          "enabled": true
+        },
+        {
+          "id": "preset:pii-au:card",
+          "name": "Payment card number",
+          "pattern": "\\b(?:\\d[ -]?){12,18}\\d\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "pii",
+          "label": "CARD-NO",
+          "priority": 200,
+          "enabled": true,
+          "validator": "luhn"
+        },
+        {
+          "id": "preset:pii-au:au-tfn",
+          "name": "Australian Tax File Number",
+          "pattern": "\\b\\d{3}[ -]?\\d{3}[ -]?\\d{3}\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "pii",
+          "label": "AU-TFN",
+          "priority": 150,
+          "enabled": true,
+          "validator": "tfn"
+        },
+        {
+          "id": "preset:pii-au:au-abn",
+          "name": "Australian Business Number",
+          "pattern": "\\b\\d{2}[ -]?\\d{3}[ -]?\\d{3}[ -]?\\d{3}\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "pii",
+          "label": "AU-ABN",
+          "priority": 160,
+          "enabled": true,
+          "validator": "abn"
+        },
+        {
+          "id": "preset:pii-au:au-postcode",
+          "name": "Australian postcode (very noisy, off by default)",
+          "pattern": "\\b(?:0[289]\\d{2}|[1-9]\\d{3})\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "pii",
+          "label": "AU-POSTCODE",
+          "priority": 50,
+          "enabled": false
+        }
+      ]
+    },
+    {
+      "id": "financial-au",
+      "name": "Financial",
+      "version": 1,
+      "description": "Currency amounts, bank identifiers, invoices. Detection aid only.",
+      "rules": [
+        {
+          "id": "preset:financial-au:amount",
+          "name": "Currency amount",
+          "pattern": "(?:AUD ?|A\\$|AU\\$|\\$)\\d+(?:,\\d{3})*(?:\\.\\d{2})?",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "financial",
+          "label": "AMOUNT",
+          "priority": 100,
+          "enabled": true
+        },
+        {
+          "id": "preset:financial-au:bsb",
+          "name": "BSB",
+          "pattern": "\\b\\d{3}-\\d{3}\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "financial",
+          "label": "BSB",
+          "priority": 120,
+          "enabled": true
+        },
+        {
+          "id": "preset:financial-au:account",
+          "name": "Bank account (keyword + digits)",
+          "pattern": "\\b(?:account|acct|a/c)(?: ?(?:no|number|num)\\.?)?:? ?\\d{6,10}\\b",
+          "match_type": "preset",
+          "case_sensitive": false,
+          "whole_word": false,
+          "category": "financial",
+          "label": "ACCOUNT",
+          "priority": 130,
+          "enabled": true
+        },
+        {
+          "id": "preset:financial-au:invoice",
+          "name": "Invoice identifier",
+          "pattern": "\\b(?:INV|invoice)[-# ]{0,2}\\d{3,10}\\b",
+          "match_type": "preset",
+          "case_sensitive": false,
+          "whole_word": false,
+          "category": "financial",
+          "label": "INVOICE",
+          "priority": 100,
+          "enabled": true
+        },
+        {
+          "id": "preset:financial-au:iban",
+          "name": "IBAN",
+          "pattern": "\\b[A-Z]{2}\\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "financial",
+          "label": "IBAN",
+          "priority": 140,
+          "enabled": true,
+          "validator": "iban"
+        },
+        {
+          "id": "preset:financial-au:card",
+          "name": "Payment card number",
+          "pattern": "\\b(?:\\d[ -]?){12,18}\\d\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "financial",
+          "label": "CARD-NO",
+          "priority": 200,
+          "enabled": true,
+          "validator": "luhn"
+        }
+      ]
+    },
+    {
+      "id": "contact",
+      "name": "Contact information",
+      "version": 1,
+      "description": "Email addresses and telephone numbers.",
+      "rules": [
+        {
+          "id": "preset:contact:email",
+          "name": "Email address",
+          "pattern": "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "contact",
+          "label": "EMAIL",
+          "priority": 100,
+          "enabled": true
+        },
+        {
+          "id": "preset:contact:au-mobile",
+          "name": "Australian mobile",
+          "pattern": "(?:\\+61[ -]?|\\b0)4\\d{2}[ -]?\\d{3}[ -]?\\d{3}\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "contact",
+          "label": "AU-MOBILE",
+          "priority": 110,
+          "enabled": true
+        },
+        {
+          "id": "preset:contact:au-landline",
+          "name": "Australian landline",
+          "pattern": "(?:\\+61[ -]?[2378]|\\(0[2378]\\)|\\b0[2378])[ -]?\\d{4}[ -]?\\d{4}\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "contact",
+          "label": "AU-PHONE",
+          "priority": 110,
+          "enabled": true
+        },
+        {
+          "id": "preset:contact:phone-intl",
+          "name": "International phone number",
+          "pattern": "\\+\\d{1,3}(?:[ -]?\\d){7,12}\\b",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "contact",
+          "label": "PHONE-NO",
+          "priority": 90,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "credential",
+      "name": "Credentials",
+      "version": 1,
+      "description": "Passwords, keys, tokens and connection strings. Detection aid only.",
+      "rules": [
+        {
+          "id": "preset:credential:password",
+          "name": "Password assignment",
+          "pattern": "\\b(?:password|passwd|pwd)\\s*[:=]\\s*\\S+",
+          "match_type": "preset",
+          "case_sensitive": false,
+          "whole_word": false,
+          "category": "credential",
+          "label": "PASSWORD",
+          "priority": 100,
+          "enabled": true
+        },
+        {
+          "id": "preset:credential:api-key",
+          "name": "API key assignment",
+          "pattern": "\\b(?:api[_-]?key|apikey)\\s*[:=]\\s*['\\\"]?[A-Za-z0-9_\\-]{16,}['\\\"]?",
+          "match_type": "preset",
+          "case_sensitive": false,
+          "whole_word": false,
+          "category": "credential",
+          "label": "API-KEY",
+          "priority": 100,
+          "enabled": true
+        },
+        {
+          "id": "preset:credential:private-key",
+          "name": "Private key block",
+          "pattern": "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "credential",
+          "label": "PRIVATE-KEY",
+          "priority": 300,
+          "enabled": true
+        },
+        {
+          "id": "preset:credential:token",
+          "name": "Token assignment",
+          "pattern": "\\b(?:token|secret|bearer)\\s*[:=]?\\s*['\\\"]?[A-Za-z0-9_\\-\\.]{16,}['\\\"]?",
+          "match_type": "preset",
+          "case_sensitive": false,
+          "whole_word": false,
+          "category": "credential",
+          "label": "TOKEN",
+          "priority": 100,
+          "enabled": true
+        },
+        {
+          "id": "preset:credential:connection-string",
+          "name": "Connection string",
+          "pattern": "\\b(?:postgres(?:ql)?|mysql|mongodb(?:\\+srv)?|redis|amqp)://\\S+",
+          "match_type": "preset",
+          "case_sensitive": true,
+          "whole_word": false,
+          "category": "credential",
+          "label": "CONNECTION-STRING",
+          "priority": 120,
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}

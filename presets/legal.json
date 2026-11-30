@@ -1,0 +1,92 @@
+{
+  "description": "Case numbers, dockets, courts, citations, privilege and work-product markers. A detection aid, not a guarantee of complete legal detection.",
+  "id": "legal",
+  "name": "Legal",
+  "rules": [
+    {
+      "case_sensitive": true,
+      "category": "legal",
+      "confidence": 0.8999999761581421,
+      "enabled": true,
+      "id": "preset:legal:legal-case-number",
+      "label": "CASE-NO",
+      "match_type": "regex",
+      "name": "Case number",
+      "pattern": "(?i)\\bcase\\s+no\\.?\\s*[A-Z0-9][A-Z0-9/\\-]{1,30}",
+      "priority": 0,
+      "replacement": null,
+      "whole_word": false
+    },
+    {
+      "case_sensitive": true,
+      "category": "legal",
+      "confidence": 0.8999999761581421,
+      "enabled": true,
+      "id": "preset:legal:legal-docket",
+      "label": "DOCKET",
+      "match_type": "regex",
+      "name": "Docket number",
+      "pattern": "(?i)\\bdocket\\s+(?:no\\.?\\s*)?[A-Z0-9][A-Z0-9:/\\-]{1,30}",
+      "priority": 0,
+      "replacement": null,
+      "whole_word": false
+    },
+    {
+      "case_sensitive": true,
+      "category": "legal",
+      "confidence": 0.8999999761581421,
+      "enabled": true,
+      "id": "preset:legal:legal-court",
+      "label": "COURT",
+      "match_type": "regex",
+      "name": "Court name",
+      "pattern": "\\b(?:Supreme|High|District|Federal|County|Circuit|Family|Magistrates'?|Superior) Court(?: of [A-Z][a-z]+)?",
+      "priority": 0,
+      "replacement": null,
+      "whole_word": false
+    },
+    {
+      "case_sensitive": true,
+      "category": "legal",
+      "confidence": 0.8999999761581421,
+      "enabled": true,
+      "id": "preset:legal:legal-citation",
+      "label": "CITATION",
+      "match_type": "regex",
+      "name": "Case citation",
+      "pattern": "\\[\\d{4}\\]\\s+[A-Z]{2,6}\\s+\\d{1,5}|\\b\\d{1,4}\\s+U\\.S\\.\\s+\\d{1,4}\\b",
+      "priority": 0,
+      "replacement": null,
+      "whole_word": false
+    },
+    {
+      "case_sensitive": true,
+      "category": "legal",
+      "confidence": 0.8999999761581421,
+      "enabled": true,
+      "id": "preset:legal:legal-privilege",
+      "label": "PRIVILEGE",
+      "match_type": "regex",
+      "name": "Privilege marker",
+      "pattern": "(?i)\\b(?:attorney[- ]client|legal professional|solicitor[- ]client)\\s+privilege\\b|(?i)\\bprivileged\\s+(?:and|&)\\s+confidential\\b",
+      "priority": 0,
+      "replacement": null,
+      "whole_word": false
+    },
+    {
+      "case_sensitive": true,
+      "category": "legal",
+      "confidence": 0.8999999761581421,
+      "enabled": true,
+      "id": "preset:legal:legal-work-product",
+      "label": "WORK-PRODUCT",
+      "match_type": "regex",
+      "name": "Work-product marker",
+      "pattern": "(?i)\\b(?:attorney\\s+)?work[- ]product\\b",
+      "priority": 0,
+      "replacement": null,
+      "whole_word": false
+    }
+  ],
+  "schema_version": 1
+}

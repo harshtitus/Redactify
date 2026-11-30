@@ -1,0 +1,100 @@
+[
+  {
+    "id": "preset:pii-au:email",
+    "name": "Email address",
+    "pattern": "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b",
+    "match_type": "preset",
+    "case_sensitive": true,
+    "whole_word": false,
+    "category": "pii",
+    "label": "EMAIL",
+    "priority": 100,
+    "enabled": true
+  },
+  {
+    "id": "preset:pii-au:au-mobile",
+    "name": "Australian mobile",
+    "pattern": "(?:\\+61[ -]?|\\b0)4\\d{2}[ -]?\\d{3}[ -]?\\d{3}\\b",
+    "match_type": "preset",
+    "case_sensitive": true,
+    "whole_word": false,
+    "category": "pii",
+    "label": "AU-MOBILE",
+    "priority": 110,
+    "enabled": true
+  },
+  {
+    "id": "preset:pii-au:card",
+    "name": "Payment card number",
+    "pattern": "\\b(?:\\d[ -]?){12,18}\\d\\b",
+    "match_type": "preset",
+    "case_sensitive": true,
+    "whole_word": false,
+    "category": "pii",
+    "label": "CARD-NO",
+    "priority": 200,
+    "enabled": true,
+    "validator": "luhn"
+  },
+  {
+    "id": "preset:pii-au:au-tfn",
+    "name": "Australian Tax File Number",
+    "pattern": "\\b\\d{3}[ -]?\\d{3}[ -]?\\d{3}\\b",
+    "match_type": "preset",
+    "case_sensitive": true,
+    "whole_word": false,
+    "category": "pii",
+    "label": "AU-TFN",
+    "priority": 150,
+    "enabled": true,
+    "validator": "tfn"
+  },
+  {
+    "id": "custom:john",
+    "name": "custom:john",
+    "pattern": "John",
+    "match_type": "literal",
+    "case_sensitive": true,
+    "whole_word": true,
+    "category": "custom",
+    "label": "NAME",
+    "priority": 100,
+    "enabled": true
+  },
+  {
+    "id": "custom:john-smith",
+    "name": "custom:john-smith",
+    "pattern": "John Smith",
+    "match_type": "phrase",
+    "case_sensitive": true,
+    "whole_word": true,
+    "category": "custom",
+    "label": "NAME",
+    "priority": 100,
+    "enabled": true
+  },
+  {
+    "id": "custom:falcon",
+    "name": "custom:falcon",
+    "pattern": "Project Falcon",
+    "match_type": "phrase",
+    "case_sensitive": false,
+    "whole_word": true,
+    "category": "custom",
+    "label": "PROJECT",
+    "priority": 100,
+    "enabled": true
+  },
+  {
+    "id": "custom:acme",
+    "name": "custom:acme",
+    "pattern": "Acme Pty Ltd",
+    "match_type": "literal",
+    "case_sensitive": true,
+    "whole_word": false,
+    "category": "custom",
+    "label": null,
+    "priority": 100,
+    "enabled": true
+  }
+]

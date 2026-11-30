@@ -1,0 +1,29 @@
+{
+  "note": "Symlinks cannot be committed portably. Tests create these at runtime and skip with an explicit reason when the platform or privileges do not permit it.",
+  "cases": [
+    {
+      "kind": "symlink_to_file",
+      "target": "victim.txt",
+      "link": "link.txt",
+      "expectation": "Must not follow to overwrite the target."
+    },
+    {
+      "kind": "symlink_escaping_root",
+      "target": "/etc/passwd",
+      "link": "escape.txt",
+      "expectation": "Must not read or write outside the sandbox."
+    },
+    {
+      "kind": "symlink_loop",
+      "target": "loop_a.txt",
+      "link": "loop_b.txt",
+      "expectation": "Must not hang; must fail clearly."
+    },
+    {
+      "kind": "symlink_to_directory",
+      "target": "subdir",
+      "link": "dirlink",
+      "expectation": "Must not escape via the directory link."
+    }
+  ]
+}

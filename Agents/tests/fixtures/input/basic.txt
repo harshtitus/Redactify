@@ -1,0 +1,9 @@
+Customer: Zoë Müller
+Email: zoe.mueller@example.com (again: zoe.mueller@example.com)
+Backup email: ZOE.MUELLER@EXAMPLE.COM
+Mobile: 0412 345 678, alt +61 498 765 432
+Card: 4111 1111 1111 1111 (valid), 4111 1111 1111 1112 (fails Luhn: must NOT match)
+TFN: 123 456 782 (valid) and 123 456 789 (bad checksum: must NOT match)
+John Smith met John at Acme Pty Ltd about Project
+Falcon and project falcon.
+Johnson is not John (whole word).

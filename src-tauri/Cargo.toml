@@ -1,0 +1,168 @@
+[package]
+name = "redactify"
+version = "1.0.0"
+description = "Offline document redaction and sanitisation"
+authors = ["Harsh Titus"]
+edition = "2021"
+rust-version = "1.94"
+license = "MIT"
+publish = false
+
+[package.metadata.windows]
+subsystem = "windows"
+
+[lib]
+name = "redactify_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.0", features = [] }
+
+[dependencies]
+# Desktop runtime and IPC. The capability system in capabilities/default.json
+# is what restricts the frontend to the commands declared here.
+#
+# These are pinned to the exact minor version of the matching npm packages
+# (@tauri-apps/api 2.12.0, @tauri-apps/plugin-dialog 2.8.0). Tauri requires the
+# JS and Rust sides to agree on the minor release: a mismatch is refused by
+# `tauri build` and can break the IPC protocol at runtime.
+tauri = { version = "2.12.0", features = [] }
+tauri-plugin-dialog = "2.8.0"
+
+# Serialisation for the typed IPC payloads (TRD section 9).
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Structured error types (TRD section 56).
+thiserror = "1.0"
+
+# Cryptography. A maintained library, never a hand-rolled primitive
+# (PRD SEC-012).
+aes-gcm = "0.10"
+argon2 = "0.5"
+sha2 = "0.10"
+rand = "0.8"
+zeroize = { version = "1.7", features = ["derive"] }
+
+# Document parsing.
+lopdf = "0.32"
+
+# zlib inflate/deflate for the scanned-image path (TRD section 32): a scan's
+# redacted pixels are re-encoded as a FlateDecode stream. Already in the tree
+# through lopdf; declared here because the PDF adapter calls it directly.
+flate2 = "1"
+# LZW for the verification raw scan (D-134); the version lopdf already uses.
+weezl = "0.1"
+zip = { version = "9.0", default-features = false, features = ["deflate"] }
+csv = "1.3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "bmp", "gif"] }
+
+# HTML parsing. The requirement is explicit that HTML must be handled with a
+# real parser rather than by scanning for angle brackets (TRD section 31), and
+# `html5ever` is the parser the WHATWG specification is written against. Its
+# tokeniser reports the exact source span of every token, which is what the
+# adapter needs to map a match back to a byte offset in the original file.
+html5ever = "0.39"
+
+# Regex for the rule engine. fancy-regex wraps `regex` and adds the
+# look-arounds the authoritative Python preset patterns require (D-I A);
+# plain patterns still compile through the same `regex` crate internals.
+regex = "1.10"
+fancy-regex = "0.14"
+
+# Porter stemmer (English) for semantic label derivation and inflection
+# grouping. Pure Rust, no data files, no network.
+rust-stemmers = "1.2"
+
+# Unicode-aware case folding and normalisation.
+encoding_rs = "0.8"
+
+# Unicode Normalization Forms (TRD section 15, UI spec section 23).
+# `encoding_rs` normalises character *encodings*, not Normalization Forms: a
+# document holding `e` + U+0301 (NFD) did not match a rule written `é` (NFC)
+# without this crate, and the matching engine must operate on normalized
+# content while retaining a mapping to the original coordinates.
+unicode-normalization = "0.1"
+
+# Filesystem sandboxing and temporary files.
+tempfile = "3.10"
+dunce = "1.0"
+
+# Logging: env_logger reports what the libraries log. No document content is
+# ever passed to it.
+env_logger = "0.11"
+font-kit = "0.14.3"
+hkdf = "0.12"
+hmac = "0.12"
+chrono = { version = "0.4", features = ["serde"] }
+
+# OCR (TRD sections 2.1 and 32). `ocrs` is a pure-Rust engine: it runs the ONNX
+# models in `models/` through `rten`, so a build needs no system library, no
+# vcpkg and no network at runtime. TRD section 2.1 requires a "locally bundled
+# OCR engine", and an engine the user has to install separately cannot read text
+# inside an image, which is exactly the case the DOCX adapter has to report as
+# uninspected. It is therefore ON by default.
+#
+# `default-features = false` drops ocrs's `export-wasm` feature, which only
+# builds for wasm32. `onnx` is required: it enables `rten/onnx_format`, without
+# which the `.onnx` models cannot be loaded at all.
+[features]
+default = ["ocr"]
+ocr = ["dep:ocrs", "dep:rten"]
+# Write recovery containers in format 4 (suite RCS-1). OFF by default: TRD 1.4
+# RFV-07 keeps the format 4 writer disabled until the independent
+# cryptographic review is recorded (owner decision D-69). Format 4 is always
+# READ; only the writer is gated.
+recovery-v4 = []
+
+# The vendored, patched copy of `ocrs` (decision D-41): it exposes the
+# per-character recognition confidence upstream does not, so the Rust engine
+# can classify words into the TRD section 33 bands exactly as the Python
+# engine does. The patch is confined to `TextChar` gaining a `score` field
+# and the recognition path filling it from the CTC decoder's probability
+# matrix. Both `ocrs` and `rten` are MIT OR Apache-2.0; the vendored copy
+# carries their licence files. Upstream source: ocrs 0.13.1,
+# https://github.com/robertknight/ocrs
+[patch.crates-io]
+ocrs = { path = "vendor/ocrs" }
+
+[dependencies.ocrs]
+version = "0.13"
+optional = true
+default-features = false
+features = ["onnx"]
+
+# Pinned to the minor version `ocrs` 0.13 itself depends on. `OcrEngineParams`
+# takes an `rten::Model`, and a second copy of `rten` at another version is a
+# different type, so a mismatch would not compile.
+[dependencies.rten]
+version = "0.26"
+optional = true
+
+[dev-dependencies]
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
+
+[profile.dev]
+panic = "unwind"
+
+# The OCR models are neural networks. The engine's own documentation says a
+# debug build of `rten` is "extremely slow", which would make `cargo test`
+# unusable once a test runs OCR. These packages are therefore optimised even in
+# a dev profile, and only these, so the rest of the tree still builds quickly.
+[profile.dev.package.ocrs]
+opt-level = 3
+
+[profile.dev.package.rten]
+opt-level = 3
+
+[profile.dev.package.rten-imageproc]
+opt-level = 3
+
+[profile.dev.package.rten-tensor]
+opt-level = 3

@@ -1,0 +1,17 @@
+{
+  "id": 1,
+  "name": "Zoë Müller",
+  "contact": {
+    "email": "                       ",
+    "phones": [
+      "            ",
+      "none"
+    ]
+  },
+  "notes": "Card                     on file;               ",
+  "Project Falcon": "key names are not redacted",
+  "tags": [],
+  "active": true,
+  "score": 1.5,
+  "nothing": null
+}

@@ -1,0 +1,319 @@
+{
+  "traceability_matrix": [
+    {
+      "requirement_id": "INPUT_VALIDATION",
+      "test_id": "test_input_validation_rejects_pdf_extension_with_text_content",
+      "test_path": "tests/unit/test_validation.py::test_input_validation_rejects_pdf_extension_with_text_content",
+      "verification_type": "unit",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable because no Redactify binary or importable module is configured (REDACTIFY_BIN unset)",
+      "limitations": "Requires a built Redactify binary to produce a pass/fail verdict"
+    },
+    {
+      "requirement_id": "INPUT_VALIDATION",
+      "test_id": "test_input_validation_rejects_executable_masquerading_as_image",
+      "test_path": "tests/unit/test_validation.py::test_input_validation_rejects_executable_masquerading_as_image",
+      "verification_type": "unit",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Requires a built Redactify binary"
+    },
+    {
+      "requirement_id": "INPUT_VALIDATION",
+      "test_id": "test_input_validation_zip_container_not_treated_as_text",
+      "test_path": "tests/unit/test_validation.py::test_input_validation_zip_container_not_treated_as_text",
+      "verification_type": "unit",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Requires a built Redactify binary"
+    },
+    {
+      "requirement_id": "INPUT_VALIDATION",
+      "test_id": "test_input_validation_accepts_genuine_signature_mismatched_extension",
+      "test_path": "tests/unit/test_validation.py::test_input_validation_accepts_genuine_signature_mismatched_extension",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Positive control; guards against an over-strict validator"
+    },
+    {
+      "requirement_id": "INPUT_VALIDATION",
+      "test_id": "test_input_validation_unsupported_format_rejected",
+      "test_path": "tests/unit/test_validation.py::test_input_validation_unsupported_format_rejected",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Requires a built Redactify binary"
+    },
+    {
+      "requirement_id": "MALFORMED_DOCUMENT",
+      "test_id": "test_malformed_document_reports_clear_error",
+      "test_path": "tests/unit/test_validation.py::test_malformed_document_reports_clear_error",
+      "verification_type": "unit",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Covers 7 malformed fixtures in one parametrised sweep"
+    },
+    {
+      "requirement_id": "MALFORMED_DOCUMENT",
+      "test_id": "test_malformed_document_original_unchanged",
+      "test_path": "tests/unit/test_validation.py::test_malformed_document_original_unchanged",
+      "verification_type": "unit",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Requires a built Redactify binary"
+    },
+    {
+      "requirement_id": "MALFORMED_DOCUMENT",
+      "test_id": "test_malformed_document_no_partial_output_left_behind",
+      "test_path": "tests/unit/test_validation.py::test_malformed_document_no_partial_output_left_behind",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Requires a built Redactify binary"
+    },
+    {
+      "requirement_id": "MALFORMED_DOCUMENT",
+      "test_id": "test_malformed_document_empty_input_is_not_a_success",
+      "test_path": "tests/unit/test_validation.py::test_malformed_document_empty_input_is_not_a_success",
+      "verification_type": "unit",
+      "severity": "MEDIUM",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Accepts either rejection or a well-formed empty output"
+    },
+    {
+      "requirement_id": "OUTPUT_VALIDATION",
+      "test_id": "test_output_validation_exported_text_is_reopenable",
+      "test_path": "tests/unit/test_validation.py::test_output_validation_exported_text_is_reopenable",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Requires a built Redactify binary"
+    },
+    {
+      "requirement_id": "OUTPUT_VALIDATION",
+      "test_id": "test_output_validation_exported_pdf_is_reopenable",
+      "test_path": "tests/unit/test_validation.py::test_output_validation_exported_pdf_is_reopenable",
+      "verification_type": "unit",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Uses pypdf as an independent parser"
+    },
+    {
+      "requirement_id": "OUTPUT_VALIDATION",
+      "test_id": "test_output_validation_exported_json_is_parseable",
+      "test_path": "tests/unit/test_validation.py::test_output_validation_exported_json_is_parseable",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Requires a built Redactify binary"
+    },
+    {
+      "requirement_id": "OUTPUT_VALIDATION",
+      "test_id": "test_output_validation_validator_detects_a_broken_export",
+      "test_path": "tests/unit/test_validation.py::test_output_validation_validator_detects_a_broken_export",
+      "verification_type": "unit",
+      "severity": "MEDIUM",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. file_is_well_formed correctly rejects a non-PDF file, proving output-validation tests are not vacuous",
+      "limitations": "Self-check on the suite, not on the application"
+    },
+    {
+      "requirement_id": "OUTPUT_VALIDATION",
+      "test_id": "test_output_validation_unsupported_type_is_reported_not_assumed_valid",
+      "test_path": "tests/unit/test_validation.py::test_output_validation_unsupported_type_is_reported_not_assumed_valid",
+      "verification_type": "unit",
+      "severity": "MEDIUM",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. Unknown file types are reported rather than assumed valid",
+      "limitations": "Self-check on the suite, not on the application"
+    },
+    {
+      "requirement_id": "POLYGLOT",
+      "test_id": "test_polyglot_pdf_with_trailing_zip_payload",
+      "test_path": "tests/unit/test_validation.py::test_polyglot_pdf_with_trailing_zip_payload",
+      "verification_type": "unit",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Asserts embedded ZIP payload does not survive redaction"
+    },
+    {
+      "requirement_id": "POLYGLOT",
+      "test_id": "test_polyglot_zip_containing_ooxml_lookalike",
+      "test_path": "tests/unit/test_validation.py::test_polyglot_zip_containing_ooxml_lookalike",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Requires a built Redactify binary"
+    },
+    {
+      "requirement_id": "POLYGLOT",
+      "test_id": "test_polyglot_extension_and_signature_agree_for_valid_input",
+      "test_path": "tests/unit/test_validation.py::test_polyglot_extension_and_signature_agree_for_valid_input",
+      "verification_type": "unit",
+      "severity": "MEDIUM",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Positive control against an over-strict validator"
+    },
+    {
+      "requirement_id": "UNICODE",
+      "test_id": "test_unicode_round_trip_preserves_surrounding_content",
+      "test_path": "tests/unit/test_validation.py::test_unicode_round_trip_preserves_surrounding_content",
+      "verification_type": "unit",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable. Parametrised over 8 encoding cases",
+      "limitations": "Requires a built Redactify binary"
+    },
+    {
+      "requirement_id": "UNICODE",
+      "test_id": "test_unicode_output_reencodes_to_original_encoding",
+      "test_path": "tests/unit/test_validation.py::test_unicode_output_reencodes_to_original_encoding",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Requires a built Redactify binary"
+    },
+    {
+      "requirement_id": "UNICODE",
+      "test_id": "test_unicode_no_bom_injected_when_absent_from_input",
+      "test_path": "tests/unit/test_validation.py::test_unicode_no_bom_injected_when_absent_from_input",
+      "verification_type": "unit",
+      "severity": "MEDIUM",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Requires a built Redactify binary"
+    },
+    {
+      "requirement_id": "CORRUPTION",
+      "test_id": "test_corruption_preserves_sentences_around_sensitive_value",
+      "test_path": "tests/unit/test_validation.py::test_corruption_preserves_sentences_around_sensitive_value",
+      "verification_type": "unit",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Mirrors the requirement's three-sentence example"
+    },
+    {
+      "requirement_id": "CORRUPTION",
+      "test_id": "test_corruption_output_length_matches_input_for_length_preserving_mode",
+      "test_path": "tests/unit/test_validation.py::test_corruption_output_length_matches_input_for_length_preserving_mode",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Assumes the default replacement is length-preserving"
+    },
+    {
+      "requirement_id": "CORRUPTION",
+      "test_id": "test_corruption_rule_replacement_text_does_not_corrupt_adjacent_content",
+      "test_path": "tests/unit/test_validation.py::test_corruption_rule_replacement_text_does_not_corrupt_adjacent_content",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "BLOCKED_NO_IMPLEMENTATION",
+      "evidence": "Test collects; fails with EngineUnavailable",
+      "limitations": "Targets offset-drift defects in left-to-right replacement"
+    },
+    {
+      "requirement_id": "CRYPTO-KAT",
+      "test_id": "test_crypto_kat_aes_gcm_primitive_is_deterministic_for_fixed_inputs",
+      "test_path": "tests/unit/test_validation.py::test_crypto_kat_aes_gcm_primitive_is_deterministic_for_fixed_inputs",
+      "verification_type": "unit",
+      "severity": "CRITICAL",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. NIST AES-256-GCM vector reproduced exactly (ciphertext 522dc1f0... and tag 76fc6ece0f4e1768cddf8853bb2d551b). Independently confirmed that a 128-bit key and dropped AAD both produce different output, so the vector is not vacuous",
+      "limitations": "Verifies the cryptography library primitive, not Redactify's use of it; that requires source review (CRYPTO-LIB)"
+    },
+    {
+      "requirement_id": "CRYPTO-KAT",
+      "test_id": "test_crypto_kat_helper_agrees_with_direct_primitive",
+      "test_path": "tests/unit/test_validation.py::test_crypto_kat_helper_agrees_with_direct_primitive",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. verify_aes_gcm_implementation agrees with the primitive and rejects a tampered ciphertext",
+      "limitations": "Self-check on the suite helper"
+    },
+    {
+      "requirement_id": "CRYPTO-KAT",
+      "test_id": "test_crypto_kat_tag_length_is_128_bits",
+      "test_path": "tests/unit/test_validation.py::test_crypto_kat_tag_length_is_128_bits",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. Tag is 16 bytes",
+      "limitations": "Environment-level check"
+    },
+    {
+      "requirement_id": "CRYPTO-KAT",
+      "test_id": "test_crypto_kat_nonce_length_is_96_bits",
+      "test_path": "tests/unit/test_validation.py::test_crypto_kat_nonce_length_is_96_bits",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. Nonce is 12 bytes",
+      "limitations": "Environment-level check"
+    },
+    {
+      "requirement_id": "CRYPTO-KAT",
+      "test_id": "test_crypto_kat_key_length_is_256_bits",
+      "test_path": "tests/unit/test_validation.py::test_crypto_kat_key_length_is_256_bits",
+      "verification_type": "unit",
+      "severity": "CRITICAL",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. Key is 32 bytes",
+      "limitations": "Environment-level check"
+    },
+    {
+      "requirement_id": "ENV",
+      "test_id": "test_validation_engine_adapter_has_no_mock_backend",
+      "test_path": "tests/unit/test_validation.py::test_validation_engine_adapter_has_no_mock_backend",
+      "verification_type": "unit",
+      "severity": "HIGH",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. The adapter raises EngineUnavailable for detect and redact when unconfigured, and is not a mock subclass",
+      "limitations": "Verifies suite integrity, not application behaviour"
+    },
+    {
+      "requirement_id": "ENV",
+      "test_id": "test_validation_fixtures_contain_no_real_personal_data",
+      "test_path": "tests/unit/test_validation.py::test_validation_fixtures_contain_no_real_personal_data",
+      "verification_type": "unit",
+      "severity": "MEDIUM",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. No SSN-shaped, card-shaped, or private-key markers in the validation fixtures",
+      "limitations": "Deny-list is not exhaustive"
+    }
+  ],
+  "metadata": {
+    "generated": "2026-09-26",
+    "source_requirements": "tests/requirements.json (v1.1)",
+    "module": "tests/unit/test_validation.py",
+    "total_entries": 30,
+    "total_tests": 37,
+    "measured_pass": 9,
+    "blocked_no_implementation": 28,
+    "measured_fail": 0,
+    "commands": [
+      ".\\.venv\\Scripts\\python.exe -m pytest tests/unit/test_validation.py --collect-only -q",
+      ".\\.venv\\Scripts\\python.exe -m pytest tests/unit/test_validation.py -v"
+    ],
+    "verdict": "BLOCKED_NO_IMPLEMENTATION - no Redactify binary or importable module is present in this repository, so no requirement can be marked PASS or FAIL against the application. The 9 measured PASS results are suite-integrity and cryptography-primitive checks that do not depend on the application."
+  }
+}

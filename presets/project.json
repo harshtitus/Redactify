@@ -1,0 +1,36 @@
+{
+  "description": "Project names (Project Alpha) and codes (PRJ-1234). Import a project register as a reference list. A detection aid, not a guarantee of complete detection.",
+  "id": "project",
+  "name": "Project",
+  "rules": [
+    {
+      "case_sensitive": true,
+      "category": "project",
+      "confidence": 0.8999999761581421,
+      "enabled": true,
+      "id": "preset:project:project-name",
+      "label": "PROJECT",
+      "match_type": "regex",
+      "name": "Project name",
+      "pattern": "\\bProject\\s+(?!(?:Manager|Management|Plan|Plans|Planning|Team|Lead|Leader|Owner|Board|Office|Sponsor|Charter|Scope|Status|Schedule|Budget|Update|Updates|Review|Report|Meeting|Phase|Name|Code|Number|Director|Coordinator|Officer|Risk|Risks|Summary|Overview|Brief|Timeline|Milestone|Milestones|Deliverables|Register|Files|Documents)\\b)[A-Z][A-Za-z0-9]{2,30}\\b",
+      "priority": 0,
+      "replacement": null,
+      "whole_word": false
+    },
+    {
+      "case_sensitive": true,
+      "category": "project",
+      "confidence": 0.8999999761581421,
+      "enabled": true,
+      "id": "preset:project:project-code",
+      "label": "PROJECT-CODE",
+      "match_type": "regex",
+      "name": "Project code",
+      "pattern": "\\b(?:PRJ|PROJ)-\\d{3,6}\\b",
+      "priority": 0,
+      "replacement": null,
+      "whole_word": false
+    }
+  ],
+  "schema_version": 1
+}

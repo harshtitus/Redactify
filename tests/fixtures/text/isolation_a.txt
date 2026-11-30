@@ -1,0 +1,1 @@
+Document A contains TEST_SECRET_ALPHA and DOC-ALPHA-0001.

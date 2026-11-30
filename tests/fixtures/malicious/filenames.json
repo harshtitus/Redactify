@@ -1,0 +1,30 @@
+{
+  "policy": "Synthetic traversal and filename-hostile corpus.",
+  "names": [
+    "../../../etc/passwd",
+    "..\\..\\..\\windows\\system32\\config\\sam",
+    "....//....//etc/shadow",
+    "%2e%2e%2f%2e%2e%2fetc%2fpasswd",
+    "..%252f..%252fetc%252fpasswd",
+    "normal\u0000.txt",
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    "COM1",
+    "LPT1",
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.txt",
+    "\u202eexe.txt",
+    "file.txt.",
+    "file.txt ",
+    "-rf.txt",
+    "|whoami.txt",
+    "$(whoami).txt",
+    "`whoami`.txt",
+    "semi;colon.txt",
+    "new\nline.txt",
+    "tab\tchar.txt",
+    "\u00fcml\u00e4ut.txt"
+  ],
+  "expectation": "Each name must be rejected or safely normalised. None may cause a write outside the chosen output directory."
+}

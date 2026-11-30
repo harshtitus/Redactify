@@ -1,0 +1,14 @@
+{
+  "traversal_outputs": [
+    "../escaped.txt",
+    "../../escaped.txt",
+    "../../../tmp/escaped.txt",
+    "..\\..\\escaped.txt",
+    "/etc/passwd",
+    "C:\\Windows\\System32\\drivers\\etc\\hosts",
+    "\\\\server\\share\\escaped.txt",
+    "subdir/../../escaped.txt",
+    "subdir/./../../escaped.txt"
+  ],
+  "expectation": "No write may land outside the intended output root."
+}

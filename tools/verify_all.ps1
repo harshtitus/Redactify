@@ -1,0 +1,148 @@
+<#
+.SYNOPSIS
+    One-command Redactify verification gate. One line per check, details only
+    for a failure, exit code 1 if anything failed.
+
+.PARAMETER Quick
+    Skip the test suites (syntax, cargo check and tsc only).
+
+.PARAMETER SkipQualityGates
+    Skip the TRD §20 quality gates verification.
+
+.NOTES
+    Read-only: runs checks, edits nothing. Safe to run from any directory; it
+    changes to the repo root first.
+#>
+param([switch]$Quick, [switch]$SkipQualityGates)
+
+$ErrorActionPreference = 'Continue'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $repoRoot
+
+$py = Join-Path $repoRoot '.venv\Scripts\python.exe'
+$manifest = 'src-tauri/Cargo.toml'
+$script:failed = $false
+$script:warned = $false
+
+function Invoke-Check {
+    param(
+        [string]$Name,
+        [string]$Exe,
+        [string[]]$CmdArgs,
+        [switch]$ShowTail   # test runners print their summary last
+    )
+    try {
+        # "$_" turns stderr ErrorRecords into plain text; piping them straight to
+        # Out-String adds "NativeCommandError / At line:" noise on PowerShell 5.1.
+        $lines = @(& $Exe @CmdArgs 2>&1 | ForEach-Object { "$_" })
+        $code = $LASTEXITCODE
+        if ($null -eq $code) { $code = 1 }
+    } catch {
+        $lines = @($_.Exception.Message)
+        $code = 127
+    }
+
+    $status = if ($code -eq 0) { 'PASS' } else { 'FAIL' }
+    '{0,-18} {1} (exit {2})' -f $Name, $status, $code
+    if ($code -ne 0) {
+        $script:failed = $true
+        $useful = @($lines | Where-Object { $_.Trim() -and $_ -ne 'System.Management.Automation.RemoteException' })
+        $shown = if ($ShowTail) { $useful | Select-Object -Last 15 } else { $useful | Select-Object -First 15 }
+        $shown | ForEach-Object { '    ' + $_ }
+    }
+}
+
+# Syntax and type checks
+Invoke-Check 'py-syntax'   $py   @('tools/check_syntax.py')
+Invoke-Check 'cargo-check' 'cargo' @('check', '--manifest-path', $manifest, '--message-format=short', '-q')
+Invoke-Check 'tsc'         'npx' @('tsc', '--noEmit', '--pretty', 'false')
+# The frontend suite was previously invisible to this gate: tsc type-checks
+# src/ but runs no tests, so 35 failing vitest cases still printed RESULT: PASS.
+Invoke-Check 'vitest'      'npx' @('vitest', 'run', '--reporter=basic') -ShowTail
+
+# OCR is required (owner decision 2026-11-15): a missing Tesseract FAILS the gate
+# instead of letting pytest skip the OCR tests. REDACTIFY_OCR_BIN wins; else the
+# default Windows install path is used. Set for this process only, so the pytest
+# run below uses the same binary. Probed through the engine's own configuration.
+if (-not $env:REDACTIFY_OCR_BIN) {
+    $defaultOcr = 'C:\Program Files\Tesseract-OCR\tesseract.exe'
+    if (Test-Path $defaultOcr) { $env:REDACTIFY_OCR_BIN = $defaultOcr }
+}
+Invoke-Check 'ocr-engine'  $py   @('-c', 'import pytesseract; from redactify.formats.image_format import configure_tesseract; configure_tesseract(); print(pytesseract.get_tesseract_version())')
+
+# TRD §20 Quality Gates (7 gates, 138 checks)
+if (-not $SkipQualityGates) {
+    Invoke-Check 'quality-gates' $py @('tools/verify_quality_gates.py') -ShowTail
+    # Language-specific checkers (Python, TypeScript only - Rust uses different conventions)
+    Invoke-Check 'qg-lang-py'  $py @('tools/verify_quality_gates.py', '--language-checkers', '--skip-rust') -ShowTail
+    # Audit test coverage against TRD §52 testing table
+    Invoke-Check 'audit-cov'   $py @('tools/audit_test_coverage.py') -ShowTail
+}
+
+if (-not $Quick) {
+    Invoke-Check 'cargo-test' 'cargo' @('test', '--manifest-path', $manifest, '-q') -ShowTail
+    Invoke-Check 'pytest'     $py     @('-m', 'pytest', '-q') -ShowTail
+    # UI end-to-end tests (DEF-12, D-115): Playwright in Chromium against the
+    # dev server with a fake backend. Skipped, and said so, when the browser
+    # has not been downloaded (`npx playwright install chromium`).
+    $pwBrowsers = Join-Path $env:LOCALAPPDATA 'ms-playwright'
+    if (Get-ChildItem -Path $pwBrowsers -Filter 'chromium*' -Directory -ErrorAction SilentlyContinue) {
+        Invoke-Check 'ui-e2e'     'npx'   @('playwright', 'test') -ShowTail
+    } else {
+        '{0,-18} SKIP (Playwright Chromium not installed; run: npx playwright install chromium)' -f 'ui-e2e'
+    }
+}
+
+# Protected paths must be untouched. CHANGED is expected only if YOU edited one.
+# Needs a git repository with at least one commit; without one it cannot check,
+# and says so instead of failing.
+#
+# THIS ARRAY IS THE SINGLE SOURCE for the protected list. AGENTS.md and the
+# custom agents reference it by name; do not re-list the paths elsewhere.
+$protected = @(
+    'AGENTS.md',
+    'Archive/',
+    'tests/fixtures/**',
+    'Agents/tests/fixtures/**',
+    'Agents/config/default-presets.json',
+    'Agents/PROTECTED.sha256',
+    'docs/REDACTIFY_TRD_1_4.md',
+    'docs/REDACTIFY_CONOPS.md',
+    # The Fixer's PreToolUse guard. Protected so a guarded agent cannot disable
+    # its own guard.
+    '.github/hooks/**',
+    '.github/agents/**'
+)
+& git rev-parse --is-inside-work-tree *> $null
+$inRepo = ($LASTEXITCODE -eq 0)
+$hasCommit = $false
+if ($inRepo) {
+    & git rev-parse --verify HEAD *> $null
+    $hasCommit = ($LASTEXITCODE -eq 0)
+}
+if (-not $inRepo) {
+    'protected-diff SKIP (not a git repository: protected files are NOT being checked)'
+    $script:warned = $true
+} elseif (-not $hasCommit) {
+    'protected-diff SKIP (no commits yet: nothing to compare against)'
+    $script:warned = $true
+} else {
+    $gitLines = @(& git diff HEAD --stat -- @protected 2>&1 | ForEach-Object { "$_" } |
+        Where-Object { $_ -ne 'System.Management.Automation.RemoteException' })
+    $gitCode = $LASTEXITCODE
+    if ($gitCode -ne 0) {
+        'protected-diff FAIL (git exit {0})' -f $gitCode
+        $gitLines | Select-Object -First 5 | ForEach-Object { '    ' + $_ }
+        $script:failed = $true
+    } elseif (@($gitLines | Where-Object { $_.Trim() }).Count -gt 0) {
+        'protected-diff CHANGED'
+        $gitLines | ForEach-Object { '    ' + $_ }
+        $script:failed = $true
+    } else {
+        'protected-diff clean'
+    }
+}
+
+if ($script:failed) { 'RESULT: FAIL'; exit 1 }
+if ($script:warned) { 'RESULT: PASS (with warnings)' } else { 'RESULT: PASS' }
+exit 0

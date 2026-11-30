@@ -1,0 +1,9 @@
+Customer: Zoë Müller
+Email:                         (again:                        )
+Backup email:                        
+Mobile:             , alt                
+Card:                     (valid), 4111 1111 1111 1112 (fails Luhn: must NOT match)
+TFN:             (valid) and 123 456 789 (bad checksum: must NOT match)
+           met      at              about        
+       and               .
+Johnson is not      (whole word).

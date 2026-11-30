@@ -1,0 +1,5 @@
+user=synthetic@example.invalid
+account=FAKE-ACCOUNT-0001
+phone=555-0100
+ssn=000-00-0000
+token=TEST_SECRET_ALPHA

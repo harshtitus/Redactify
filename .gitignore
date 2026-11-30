@@ -1,0 +1,114 @@
+# Redactify .gitignore
+#
+# NOTE: git on Windows defaults to core.ignorecase=true, so every pattern here
+# also matches other letter cases (`*.PNG` hid `icon.png`). Patterns are kept
+# narrow for that reason, and the files a clean clone needs are re-included at
+# the END of this file, where the last matching rule wins.
+
+# --- Secrets and local environment -----------------------------------------
+# No runtime environment variables are required by Redactify (it is fully
+# offline); these rules exist so a developer's local secrets can never be
+# committed if one is ever added.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*_rsa
+id_ed25519*
+id_rsa*
+
+# --- Build outputs ----------------------------------------------------------
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+*.exe
+/SHA256SUMS.txt
+
+# --- Local review and scratch areas -----------------------------------------
+out_review/
+trial_review/
+_rt/
+.worktrees/
+/*.zip
+Backup
+Docker
+# Quarantine area (AGENTS.md rule 11): local only, never committed.
+Archive/*
+
+# --- Runtime artifacts produced while using or testing the app --------------
+# Redacted documents, recovery containers and restored documents must never
+# land in the repository: they are the app's own confidential output. The
+# sample documents in the repository root (test.pdf, test.docx, test.pptx) are
+# third-party inputs kept local (owner decision 2026-11-28); see README.
+*.rcpt*
+*.pdf*
+*.docx*
+*.ppt*
+
+# --- Documentation ------------------------------------------------------------
+# docs/Reports holds dated session history and is never committed. A report
+# another file relies on is moved to docs/ with its date prefix removed
+# (owner rule, 2026-11-28), e.g. docs/Reports/24112026_TESTING_TABLE_AUDIT.md
+# became docs/TESTING_TABLE_AUDIT.md.
+docs/Reports/
+redactify-ui-mockup.html
+
+# --- Logs and diagnostic captures -------------------------------------------
+*.log
+_diag_*
+diag_*.txt
+msi*
+npm_test*
+test_output*
+errors.txt
+pytest_out*
+# Window render captures written by tools/launch_app.ps1.
+tools/_launch.png
+# Screenshots dropped in the repository root (no image there is needed).
+/*.png
+# One-off output dumps written to the repository root by earlier sessions.
+/*_output.txt
+/*_output2.txt
+/build_*.txt
+/error.txt
+/errors.txt
+/test_results.txt
+/audit_results.txt
+/file_audit_json.txt
+/lang_check.json
+/python_check*.json
+/fix_pdf_runs.py
+
+# --- Python -----------------------------------------------------------------
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv*/
+venv/
+
+# --- Editors and OS ----------------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Re-include what a clean clone needs (must stay LAST) --------------------
+# Without these, the broad rules above hide files the build and the test suite
+# require: the app icons (tauri build fails without them), the test fixtures
+# (the manifest test fails), and the README's workflow image.
+!src-tauri/icons/
+!src-tauri/icons/**
+!tests/fixtures/**
+!Agents/tests/fixtures/**
+!docs/assets/
+!docs/assets/**
+# ...but never the caches the fixture re-include would otherwise pull back in.
+__pycache__/
+*.pyc
+test-results/
+playwright-report/

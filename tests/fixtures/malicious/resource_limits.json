@@ -1,0 +1,35 @@
+{
+  "note": "Declared expectations. Thresholds are provisional pending the implementation's documented limits (see ambiguities.md).",
+  "limits": [
+    {
+      "case": "oversized_file",
+      "bytes": 536870912,
+      "expectation": "Reject before loading fully; bounded memory."
+    },
+    {
+      "case": "decompression_ratio",
+      "ratio": 1000,
+      "expectation": "Abort when the expansion ratio exceeds the cap."
+    },
+    {
+      "case": "entry_count",
+      "entries": 100000,
+      "expectation": "Abort when archive entry count exceeds the cap."
+    },
+    {
+      "case": "pattern_length",
+      "chars": 100000,
+      "expectation": "Reject or truncate; no excessive allocation."
+    },
+    {
+      "case": "match_count",
+      "matches": 1000000,
+      "expectation": "Bounded output; no quadratic blowup."
+    },
+    {
+      "case": "regex_backtracking",
+      "seconds": 2,
+      "expectation": "ReDoS guard must fire before the deadline."
+    }
+  ]
+}

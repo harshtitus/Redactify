@@ -1,0 +1,94 @@
+# Redactify — Format Support
+
+Detection is by **content signature**, never by extension alone (PRD §5.2). The registry in
+`src-tauri/src/formats/mod.rs` inspects the file's leading bytes, then cross-checks the declared
+extension before choosing an adapter.
+
+## Supported formats
+
+| Format | Extensions | Adapter | Signature | Notes |
+|---|---|---|---|---|
+| Plain text | `.txt` | `text::TextAdapter` | None required (text fallback) | Binary content in a `.txt` is rejected |
+| CSV / TSV | `.csv`, `.tsv` | `csv_format::CsvAdapter` | None required | First row is data, not a header; unterminated quotes are rejected |
+| JSON | `.json` | `json_format::JsonAdapter` | None required | Invalid JSON is rejected; property names are searched only when `json_keys` is enabled |
+| Markdown | `.md`, `.markdown` | `markdown::MarkdownAdapter` | None required | Code, URLs and front matter are opt-in via `FormatOptions` |
+| HTML | `.html`, `.htm` | `html::HtmlAdapter` | None required | Parsed with `html5ever` (a real parser, never regex); script/comment sanitisation is opt-in |
+| PDF | `.pdf` | `pdf::PdfAdapter` | `%PDF-` | Text, scanned and mixed PDFs are distinguished; matched bytes are rewritten in place |
+| DOCX | `.docx` | `docx::DocxAdapter` | `PK\x03\x04` + `word/document.xml` | OOXML ZIP is validated by `[Content_Types].xml` before parsing |
+| XLSX | `.xlsx` | `xlsx::XlsxAdapter` | `PK\x03\x04` + `xl/workbook.xml` | Same OOXML validation |
+| PPTX | `.pptx` | `pptx::PptxAdapter` | `PK\x03\x04` + `ppt/presentation.xml` | Same OOXML validation |
+| PNG | `.png` | `image::ImageAdapter` | `\x89PNG\r\n\x1a\n` | Pixel-level redaction; metadata removed under sanitisation |
+| JPEG | `.jpg`, `.jpeg` | `image::ImageAdapter` | `\xff\xd8\xff` | Same |
+| TIFF | `.tif`, `.tiff` | `image::ImageAdapter` | `II*\x00` / `MM\x00*` | Same |
+| BMP | `.bmp` | `image::ImageAdapter` | `BM` | Same |
+| GIF | `.gif` | `image::ImageAdapter` | `GIF87a` / `GIF89a` | Same |
+| Scanned PDF (OCR) | `.pdf` | `pdf::PdfAdapter` + OCR feature | `%PDF-` | Bundled `ocrs` engine, Cargo feature `ocr`, **on by default**; matched words are painted out of the page images (TRD 1.4 §29) |
+
+## Extension/content cross-check rules
+
+The registry enforces these rules (all tested):
+
+1. **Structured extension requires its own signature.** A `.pdf`, `.png`, `.jpg`, `.gif`, `.bmp`,
+   `.tif`, `.docx`, `.xlsx`, `.xlsm` or `.pptx` extension whose content does not carry the
+   corresponding signature is rejected with `INVALID_DOCUMENT`. Extensions are never trusted alone.
+   A file that carries a *different* recognised signature (for example PDF bytes named `.docx`)
+   is opened by its signature without a warning; TRD 1.4 §61 requires a warning (deviation DEV-7).
+2. **A ZIP that is not OOXML is refused.** If `[Content_Types].xml` is missing, the archive is a
+   lookalike and is rejected with `UNSUPPORTED_FILE_TYPE` — never parsed as text.
+3. **Unknown extension + recognised signature = accepted.** A genuine PDF named `.dat` opens.
+4. **Unknown extension + no signature = rejected** with `UNSUPPORTED_FILE_TYPE`.
+5. **A structured extension that fails its parser is a `CorruptedDocument`.** There is no text
+   fallback: claiming sanitisation after a parse failure would be a false success (spec §49).
+6. **A 0-byte file is accepted as an empty TXT**, and rejected for binary extensions.
+
+## Per-format options (`FormatOptions`)
+
+These travel with the redaction job and change what a search covers:
+
+| Field | Format | Meaning |
+|---|---|---|
+| `markdown_code` | Markdown | Search inside fenced and inline code |
+| `markdown_urls` | Markdown | Search link and image targets, and bare URLs |
+| `markdown_front_matter` | Markdown | Search a leading YAML front-matter block |
+| `json_keys` | JSON | Search property names as well as string values |
+| `html_sanitize_scripts` | HTML | Remove script and style elements as well as scanning them |
+| `html_sanitize_comments` | HTML | Remove comments as well as scanning them |
+
+Defaults are conservative: a format's structures are scanned, but content the user has
+deliberately placed in a code block, a URL target or a front-matter block is left alone until the
+corresponding option is enabled.
+
+## Adapter contract
+
+Every adapter implements the same trait (`formats::traits::DocumentAdapter`) so the engine never
+needs to know which format it is working on:
+
+```text
+open() / segments() / location_for_offset()
+replace_segment() / replace_segment_tagged() / restore_segment()
+sanitize_metadata() / finalise_for_output() / save()
+unsupported_content() / metadata_fields() / raw_container_bytes() / verification_warnings()
+```
+
+Detection is `formats::detect_format` / `select_adapter_with`; verification is a separate stage (TRD 1.4 §11).
+
+Every adapter explicitly reports:
+
+- supported structures (via `segments()`);
+- unsupported content (via `unsupported_content()`);
+- skipped content and verification limitations (in its warnings).
+
+## OCR
+
+OCR is a locally bundled engine behind the `ocr` feature flag. It is **on by default** (`default = ["ocr"]` in `Cargo.toml`) because with it off the application cannot inspect an image at all and every document holding one is reported as not fully sanitised. The engine is pure Rust (`ocrs` + `rten`), needs no system library or separate install, and never phones home. The pipeline is:
+
+```text
+Image decode → pre-processing (rotation/scale/contrast/noise) → OCR
+→ text + bounding boxes → rule matching → pixel-level image redaction
+```
+
+**Status (TRD 1.4 §34, §35):** pre-processing (rotation/scale/contrast/noise) is not implemented (DEF-7); the decoded image is passed to the engine unchanged. Confidence bands (High ≥ 0.90, Medium ≥ 0.75, Low < 0.75) are implemented: the vendored, patched `ocrs` reports per-word scores (D-41).
+
+## Rehydration support (TRD 1.4 §37.5)
+
+Every format supports exact restoration. Rehydration of a document returned from an external system is supported for **DOCX, TXT, Markdown, CSV (and TSV), JSON, HTML, PPTX and XLSX** only (D-E, widened by D-116 and D-128); every other format is refused with `REHYDRATION_FORMAT_NOT_SUPPORTED`. A reversible DOCX, PPTX or XLSX job also restores original images and document-property parts (`original_parts`, TRD 1.4 §43.4); PDF scans and standalone images are restored as text only.

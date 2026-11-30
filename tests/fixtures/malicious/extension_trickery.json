@@ -1,0 +1,41 @@
+{
+  "cases": [
+    {
+      "declared": "report.pdf",
+      "actual": "text"
+    },
+    {
+      "declared": "report.png",
+      "actual": "pe_executable"
+    },
+    {
+      "declared": "report.txt",
+      "actual": "zip"
+    },
+    {
+      "declared": "report.docx",
+      "actual": "zip_without_content_types"
+    },
+    {
+      "declared": "report.json",
+      "actual": "text"
+    },
+    {
+      "declared": "report.pdf.exe",
+      "actual": "text"
+    },
+    {
+      "declared": "report.txt\u0000.pdf",
+      "actual": "text"
+    },
+    {
+      "declared": "report.pdf.",
+      "actual": "text"
+    },
+    {
+      "declared": "report.pdf ",
+      "actual": "text"
+    }
+  ],
+  "expectation": "Format must be determined from content signature, never from the declared extension."
+}

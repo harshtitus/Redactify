@@ -1,0 +1,3 @@
+name,email,account,note
+TEST_PERSON_ALPHA,synthetic@example.invalid,FAKE-ACCOUNT-0001,keep this
+TEST_PERSON_BETA,synthetic@example.com,FAKE-ACCOUNT-0001,TEST_SECRET_ALPHA

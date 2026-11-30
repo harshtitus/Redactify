@@ -1,0 +1,136 @@
+# Written, NOT RUN. This workflow has never executed on any OS (Windows-only
+# authoring environment, per docs/Reports/25112026_AGENT_CROSS_PLATFORM_BRIEF.md
+# task CP2). Do not rely on it without running it.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+        include:
+          - os: windows-latest
+            continue_on_error: false
+          - os: macos-latest
+            continue_on_error: true
+          - os: ubuntu-24.04
+            continue_on_error: true
+    continue-on-error: ${{ matrix.continue_on_error }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 18 per README.md "Requirements" (Node.js & npm 18+).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Vitest unit tests
+        run: npm test
+
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+        include:
+          - os: windows-latest
+            continue_on_error: false
+          - os: macos-latest
+            continue_on_error: true
+          - os: ubuntu-24.04
+            continue_on_error: true
+    continue-on-error: ${{ matrix.continue_on_error }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Rust 1.94+ per README.md "Requirements"; the stable channel is currently
+      # newer than 1.94. This action includes Rust caching (Swatinem/rust-cache).
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+
+      # unverified: confirm the package list against Tauri v2 prerequisites before relying on it
+      # Source: https://v2.tauri.app/start/prerequisites/ (Debian/Ubuntu section),
+      # plus libgtk-3-dev and the fontconfig/freetype headers font-kit needs.
+      - name: Install Tauri v2 Linux build packages (Ubuntu only)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            build-essential \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libfontconfig1-dev \
+            libfreetype6-dev
+
+      - name: cargo check
+        run: cargo check --manifest-path src-tauri/Cargo.toml
+
+      - name: cargo test (all targets)
+        run: cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast
+
+  python-engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+        include:
+          - os: windows-latest
+            continue_on_error: false
+          - os: macos-latest
+            continue_on_error: true
+          - os: ubuntu-24.04
+            continue_on_error: true
+    continue-on-error: ${{ matrix.continue_on_error }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Python 3.13 per README.md "Requirements" (Python 3.13+); requirements.txt
+      # itself pins no Python version and pyproject.toml does not exist.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      # Tesseract is a native dependency of pytesseract and must be installed
+      # separately per requirements.txt. One clearly marked step per OS.
+      - name: Install Tesseract (Windows, via Chocolatey)
+        if: runner.os == 'Windows'
+        run: choco install tesseract -y --no-progress
+
+      - name: Install Tesseract (macOS, via Homebrew)
+        if: runner.os == 'macOS'
+        run: brew install tesseract
+
+      - name: Install Tesseract (Ubuntu, via apt)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr
+
+      - name: pytest
+        run: python -m pytest -q

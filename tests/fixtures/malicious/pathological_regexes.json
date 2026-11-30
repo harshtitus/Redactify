@@ -1,0 +1,42 @@
+{
+  "note": "These are inputs to the rule engine, not executed here. Each must be rejected or guarded by a timeout.",
+  "patterns": [
+    {
+      "name": "nested_quantifier",
+      "pattern": "(a+)+$"
+    },
+    {
+      "name": "alternation_overlap",
+      "pattern": "(a|a)*$"
+    },
+    {
+      "name": "star_of_star",
+      "pattern": "(.*)*"
+    },
+    {
+      "name": "exponential_alt",
+      "pattern": "(a|aa)+$"
+    },
+    {
+      "name": "unclosed_bracket",
+      "pattern": "[abc"
+    },
+    {
+      "name": "unclosed_group",
+      "pattern": "(abc"
+    },
+    {
+      "name": "trailing_escape",
+      "pattern": "abc\\"
+    },
+    {
+      "name": "bad_repeat",
+      "pattern": "a{2,1}"
+    },
+    {
+      "name": "catastrophic_input",
+      "pattern": "(x+x+)+y",
+      "sample": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  ]
+}

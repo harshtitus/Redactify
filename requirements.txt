@@ -1,0 +1,43 @@
+# Redactify Python Dependencies
+#
+# Redactify performs every redaction locally. Nothing in this file may make a
+# network call, and no dependency may phone home: the application is required to
+# work with the network fully disconnected (PRD SEC-030). `requests` is
+# deliberately absent for that reason and must not be reintroduced.
+#
+# This file is not a lockfile. There is no pinned transitive graph, so two
+# installs at different times can resolve different versions. The recorded
+# pin set lives in `requirements.lock.txt` (generated with `pip freeze` from
+# the environment the 2026-11-16 remediation run used, and refreshed when
+# dependencies change); install with
+# `pip install -r requirements.txt -r requirements.lock.txt` to reproduce it.
+
+# Crypto: AES-GCM container encryption and PBKDF2 key derivation.
+cryptography>=42.0.0
+
+# PDF reading and writing, including stream rewriting for true redaction.
+pypdf>=4.0.0
+
+# Office formats (OOXML): Word, Excel and PowerPoint.
+python-docx>=1.1.0
+openpyxl>=3.1.0
+python-pptx>=1.0.0
+
+# Images: EXIF handling and OCR preprocessing.
+pillow>=10.0.0
+
+# OCR. Tesseract itself is a native dependency and must be installed
+# separately; without it the OCR paths are skipped rather than failing.
+pytesseract>=0.3.10
+
+# PDF analysis and diagnostics (tools/ directory: 12 scripts use pymupdf/fitz
+# for page-level text/structure inspection, overlap checks, OCR assessment, etc.)
+pymupdf>=1.24.0
+
+# Test-suite configuration: tests/test_settings.yaml is parsed with PyYAML.
+# The application itself never reads YAML; this is test tooling only.
+pyyaml>=6.0.0
+
+# Regular-expression execution with a timeout (TRD 19). The standard-library
+# `re` cannot interrupt a catastrophic match; `regex` can.
+regex>=2024.11.6

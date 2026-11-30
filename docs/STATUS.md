@@ -1,0 +1,48 @@
+# Redactify — Project Status
+
+**Date:** 2026-11-29
+**Specification of record:** `docs/REDACTIFY_TRD_1_4.md`, version 1.4, **Approved** 2026-11-29 (D-78)
+**Git status:** git repository with no commits yet, so `tools/verify_all.ps1` reports `protected-diff SKIP`. The protected-file check is **not verified** until the owner makes the first commit.
+
+This page summarises status. The TRD is normative; where they differ, the TRD wins.
+
+## What is shipped (release 1)
+
+- Two redaction modes: Irreversible Sanitisation, and Reversible + Encrypted Recovery (TRD §38).
+- Replacement modes `fixed` (default `[RDT]`), `labelled` (`[RDT-<LABEL>-<NNNN>]`, one number per distinct value, one global counter) and `blank` (the PDF default) (TRD §38.1).
+- Formats: PDF, DOCX, XLSX, PPTX, TXT, CSV/TSV, JSON, Markdown, HTML, PNG, JPEG, TIFF, BMP, GIF, with 20 extensions in all (TRD §24). OCR for images and scanned PDF pages through the bundled, patched `ocrs`, with per-word confidence bands (TRD §34, §35).
+- Recovery: format 3 is written for every reversible job. Formats 1 to 4 are read. The format 4 writer and migration are built behind the Cargo feature `recovery-v4`, off until the independent cryptographic review (TRD §43.2, §48.5).
+- Exact restoration of every format. Rehydration of a returned document for DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX and XLSX (D-116, D-128): reconciliation, decisions, a separate output and re-verification (TRD §44 to §46). Original images and document-property parts are restored for DOCX, PPTX and XLSX (TRD §43.4).
+- Built-in presets: PII (9 rules), Financial (7) and Credential (9). Custom preset save, list, delete, rename, import and export (TRD §57, §59, §60).
+- Candidate detection for review (`scan_candidates`), and residual-risk warnings W1 to W3 (TRD §3.3.1, §59.7).
+- 42 Tauri commands (TRD §8), including reference lists and match evidence (D-115), the job registry (D-123) and preset trust pins (D-129).
+- The Python engine is a reference and test engine and is **not shipped** (D-3, TRD §73).
+
+## Open work
+
+All 28 approved deviations are closed and are part of the TRD's requirements (D-132). Work for a later release is in TRD §72.1:
+
+- **Later release:** DEF-1 (schedule-context dates, Excel register import), DEF-2 (`detection/` module, proximity rules, named validators), DEF-4 (`analyse_evidence`), DEF-5 (rule `context`, matching by list name), DEF-6 (person names, amounts, quotations), DEF-7 (OCR preprocessing; measured with no gain, D-122), DEF-9 (operational logging), DEF-11 (format 4 schemas and independent review), DEF-13 (splitting a tag into two entities), DEF-15 (PDF and image rehydration), DEF-16 (local model; feasibility shown, D-131, not built), DEF-17 (signed rule packs; unsigned warning and SHA-256 pins built), DEF-18 (tag positions), DEF-19 (audit checkpoint).
+- DEF-11 and DEF-19 gate enabling the format 4 writer (RFV-07).
+- D-127 fixed a defect where DOCX, PPTX and XLSX text with XML character references was not matched. The unfinished detection module from a second session is quarantined in `Archive/` (D-110).
+
+## Verification run on 2026-11-29
+
+| Check | Result |
+|---|---|
+| `.\tools\verify_all.ps1 -Quick` | PASS with warnings: py-syntax, cargo-check, tsc, vitest, ocr-engine, quality-gates, qg-lang-py and audit-cov all PASS; protected-diff SKIP (not verified) |
+| `tools/audit_test_coverage.py` | 50 rows, 47 checked, 3 missing, 0 failed |
+
+The full Rust, pytest and vitest suites were **not** run on 2026-11-29. The TRD approval changed only documentation.
+
+## Commands
+
+```powershell
+.\tools\verify_all.ps1 -Quick       # quick gate
+.\tools\verify_all.ps1              # full gate
+.\.venv\Scripts\python.exe -m pytest -q
+cargo test --manifest-path src-tauri/Cargo.toml -q
+npm test
+npm run e2e:ui                      # Playwright UI flows (needs Chromium)
+.\.venv\Scripts\python.exe .\tools\audit_test_coverage.py
+```

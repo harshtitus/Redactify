@@ -1,0 +1,119 @@
+# ==============================================================================
+# Redactify test-suite configuration
+# ==============================================================================
+#
+# This file is the ONE place where the suite'"'"'s tunables live. Every numeric
+# ceiling, sample count and scoping rule the suite uses is read from here via
+# tests/settings.py, which validates the schema (unknown keys and out-of-range
+# values are ERRORS, never warnings).
+#
+# WHO EDITS THIS
+#   - A release engineer can tighten a value before a release run ("strict"
+#     profile) or loosen a slow sample count locally ("quick" profile).
+#   - An LLM or a reviewer can adjust a single key without touching test code;
+#     a typo fails the run with a message naming the bad key rather than
+#     silently keeping the old default.
+#
+# HOW VALUES ARE RESOLVED
+#   1. Start from the schema defaults in tests/settings.py::DEFAULTS.
+#   2. Apply the named `profile` overlay (default/strict/quick).
+#   3. Apply the explicit keys in THIS file, which win over both.
+#
+# WHAT MUST NOT CHANGE
+#   - Assertions. This file tunes HOW HARD the suite probes (sizes, counts,
+#     ceilings, scoping); it cannot turn an assertion off or weaken what a
+#     test checks. A test that would become vacuous under a given value
+#     validates the bound itself (e.g. crypto sizes are cross-checked against
+#     the NIST known-answer vector).
+#
+# Select the active profile: default | strict | quick
+profile: default
+
+engine:
+  # How the suite reaches the application under test.
+  #   backend: cli (subprocess, needs engine.binary via $REDACTIFY_BIN)
+  #            library (import the Python reference package)
+  #            ipc (reserved; fails with a clear diagnostic)
+  # The command line --redactify-engine / $REDACTIFY_ENGINE still override
+  # this, so CI can select a backend without editing the file.
+  backend: library
+  module: redactify
+  timeout_seconds: 60.0
+
+performance:
+  # Wall-clock ceilings. Lower = tighter. 0 disables a ceiling test entirely
+  # (reported as skipped-by-configuration, never as a pass).
+  redos_max_seconds: 2.0        # pathological-regex execution ceiling
+  zip_bomb_max_seconds: 30.0    # decompression-bomb processing ceiling
+  cli_timeout_seconds: 60.0     # subprocess timeout for the CLI backend
+  thread_join_seconds: 5.0      # how long a worker thread may linger
+
+resource_limits:
+  # Sizes of adversarial inputs the resource tests generate.
+  zip_bomb_expansion_mb: 50    # the bomb'"'"'s uncompressed payload
+  large_document_mb: 2          # the "large document" probe
+  limit_probe_kb: 1024          # document size for the limit probe
+  limit_probe_overrun_kb: 50    # the 50KB limit applied to it
+
+sample_sizes:
+  # Repetition counts. Higher = more statistical confidence, slower run.
+  nonce_uniqueness_runs: 10     # distinct nonces required (CRY-002)
+  salt_uniqueness_runs: 10      # distinct salts required (CRY-003)
+  concurrent_workers: 20        # thread-pool width (CONCURRENCY)
+  concurrent_documents: 20      # documents processed concurrently
+  isolation_instances: 10       # independent engine instances (ISOLATION)
+  cancellation_samples: 5       # cancellation repetitions (CANCEL)
+  determinism_runs: 3           # repeat runs asserted identical (DETERM)
+
+crypto:
+  # Pinned cryptographic parameters (TRD 38.x). These VALIDATE the recovery
+  # package structure; the NIST known-answer vector independently pins the
+  # primitive, so loosening a value here cannot make a bad implementation pass.
+  pbkdf2_iterations: 100000
+  min_salt_bytes: 16
+  aes_key_bytes: 32
+  gcm_nonce_bytes: 12
+  gcm_tag_bytes: 16
+
+source_review:
+  # Static source-review scoping. Each rule is paired with a self-check test
+  # that proves the review still reports a real finding outside the excluded
+  # class — loosening these is recorded, never silent.
+  exclude_dirs:
+    # Directories never treated as first-party application source. Extend
+    # with care: a directory added here is REMOVED from the review.
+    - .git
+    - .worktrees
+    - .venv
+    - venv
+    - env
+    - __pycache__
+    - .mypy_cache
+    - .pytest_cache
+    - .ruff_cache
+    - node_modules
+    - target
+    - dist
+    - build
+    - .next
+    - coverage
+    - htmlcov
+    - .idea
+    - vendor
+    - .vscode-test
+    - .vscode
+    - skills
+    - examples
+    - Docker
+    - tools
+    - Archive
+  treat_cfg_test_as_test_code: true   # #[cfg(test)] Rust modules are test code
+  ignore_comment_matches: true        # a word in a comment is documentation
+  max_source_file_mb: 4               # skip generated/vendored blobs
+  secret_keep_prefix: 4               # chars kept when masking a found secret
+
+fixtures:
+  # Sizes of generated adversarial fixtures.
+  long_pattern_chars: 10000     # RED-011 "extremely long rule"
+  huge_input_chars: 100000      # ReDoS long-input probe
+  secret_log_file_mb: 100       # zip-bomb uncompressed payload (as above)

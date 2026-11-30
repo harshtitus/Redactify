@@ -1,0 +1,792 @@
+{
+  "requirements": [
+    {
+      "id": "RED-001",
+      "title": "Exact Keyword",
+      "description": "Input: Document containing \"SECRET\"\nRule: Exact match \"SECRET\"\nExpected: Keyword is detected and replaced, surrounding content intact",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "CRITICAL",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Document contains the exact keyword"
+      ],
+      "inputs": [
+        "Text document with keyword"
+      ],
+      "expected_behavior": [
+        "Keyword is detected",
+        "Keyword is replaced",
+        "Surrounding content remains intact",
+        "No unexpected text is modified"
+      ],
+      "forbidden_behavior": [
+        "Keyword not detected",
+        "Surrounding content modified",
+        "Unexpected text modified"
+      ],
+      "verification_method": "Check output document for proper replacement and integrity",
+      "assumptions": [
+        "Implementation supports exact string matching"
+      ],
+      "ambiguities": [],
+      "trd_reference": "TRD \u00a716"
+    },
+    {
+      "id": "RED-002",
+      "title": "Multiple Occurrences",
+      "description": "Input: Document with multiple occurrences of keyword\nRule: Keyword to redact\nExpected: All occurrences are redacted",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "CRITICAL",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Document contains multiple instances of the keyword"
+      ],
+      "inputs": [
+        "Text document with repeated keyword"
+      ],
+      "expected_behavior": [
+        "All occurrences are redacted"
+      ],
+      "forbidden_behavior": [
+        "Some occurrences not redacted",
+        "Non-occurrences incorrectly redacted"
+      ],
+      "verification_method": "Verify all instances of keyword are replaced in output",
+      "assumptions": [
+        "Implementation can handle multiple matches"
+      ],
+      "ambiguities": [],
+      "trd_reference": "TRD \u00a716"
+    },
+    {
+      "id": "RED-003",
+      "title": "Keyword Not Present",
+      "description": "Input: Document without the keyword\nRule: Keyword to redact\nExpected: No changes, no errors",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "MEDIUM",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Document does not contain the keyword"
+      ],
+      "inputs": [
+        "Text document without keyword"
+      ],
+      "expected_behavior": [
+        "No changes to document",
+        "No errors"
+      ],
+      "forbidden_behavior": [
+        "Document modified",
+        "Errors thrown"
+      ],
+      "verification_method": "Compare input and output documents for equality",
+      "assumptions": [
+        "Implementation handles absence of matches gracefully"
+      ],
+      "ambiguities": [],
+      "trd_reference": "TRD \u00a716"
+    },
+    {
+      "id": "RED-004",
+      "title": "Case-Insensitive Matching",
+      "description": "Rule: Case-insensitive \"secret\"\nInput: \"Secret SECRET secret SeCrEt\"\nExpected: All instances detected and redacted",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "CRITICAL",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Implementation supports case-insensitive matching"
+      ],
+      "inputs": [
+        "Text with keyword in various cases"
+      ],
+      "expected_behavior": [
+        "All case variants detected",
+        "All case variants replaced"
+      ],
+      "forbidden_behavior": [
+        "Some case variants missed",
+        "Incorrect replacement"
+      ],
+      "verification_method": "Verify all case variants of keyword are replaced",
+      "assumptions": [
+        "Case-insensitive matching is required functionality"
+      ],
+      "ambiguities": [],
+      "trd_reference": "TRD \u00a716"
+    },
+    {
+      "id": "RED-005",
+      "title": "Case-Sensitive Matching",
+      "description": "Rule: Case-sensitive \"SECRET\"\nInput: \"Secret SECRET secret\"\nExpected: Only \"SECRET\" (exact case) is detected",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "CRITICAL",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Implementation supports case-sensitive matching"
+      ],
+      "inputs": [
+        "Text with keyword in mixed cases"
+      ],
+      "expected_behavior": [
+        "Only exact case match detected",
+        "Only exact case match replaced"
+      ],
+      "forbidden_behavior": [
+        "Incorrect case variants detected",
+        "Incorrect case variants replaced"
+      ],
+      "verification_method": "Verify only exact case matches are replaced",
+      "assumptions": [
+        "Case-sensitive matching is required functionality"
+      ],
+      "ambiguities": [],
+      "trd_reference": "TRD \u00a716"
+    },
+    {
+      "id": "RED-006",
+      "title": "Phrase Matching",
+      "description": "Input: \"The secret code is 12345\"\nRule: Phrase \"secret code\"\nExpected: Entire phrase redacted",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "CRITICAL",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Implementation supports multi-word phrase matching"
+      ],
+      "inputs": [
+        "Text containing target phrase"
+      ],
+      "expected_behavior": [
+        "Exact phrase detected",
+        "Exact phrase replaced"
+      ],
+      "forbidden_behavior": [
+        "Partial phrase matched",
+        "Incorrect boundaries"
+      ],
+      "verification_method": "Verify target phrase is replaced as a unit",
+      "assumptions": [
+        "Phrase matching treats space as literal character"
+      ],
+      "ambiguities": [],
+      "trd_reference": "TRD \u00a714, \u00a716"
+    },
+    {
+      "id": "RED-007",
+      "title": "Word Boundary",
+      "description": "Ensure that \"cat\" does not unexpectedly redact \"category\" unless substring matching is explicitly configured.",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "CRITICAL",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Implementation has word boundary configuration"
+      ],
+      "inputs": [
+        "Text containing target word and words containing it as substring"
+      ],
+      "expected_behavior": [
+        "Only standalone word matches when boundary enabled",
+        "Substring matches when boundary disabled"
+      ],
+      "forbidden_behavior": [
+        "Unexpected substring matches with boundary enabled",
+        "Missing standalone matches with boundary disabled"
+      ],
+      "verification_method": "Test with words containing target as substring",
+      "assumptions": [
+        "Word boundary behavior is configurable"
+      ],
+      "ambiguities": [
+        "Whether word boundary is enabled by default"
+      ],
+      "trd_reference": "TRD \u00a716"
+    },
+    {
+      "id": "RED-008",
+      "title": "Special Characters",
+      "description": "Test custom terms containing: . * ? + [ ] { } ( ) ^ $ | \\ /\nThe implementation must correctly distinguish literal text from regex syntax.",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "CRITICAL",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Implementation distinguishes literal vs regex patterns"
+      ],
+      "inputs": [
+        "Text containing special character sequences"
+      ],
+      "expected_behavior": [
+        "Special characters treated as literal when not regex",
+        "Regex patterns processed when marked as such"
+      ],
+      "forbidden_behavior": [
+        "Literal special characters treated as regex",
+        "Regex syntax not processed when marked"
+      ],
+      "verification_method": "Test with known special character patterns",
+      "assumptions": [
+        "Implementation has explicit literal/regex mode selection"
+      ],
+      "ambiguities": [],
+      "trd_reference": "TRD \u00a716, \u00a719"
+    },
+    {
+      "id": "RED-009",
+      "title": "Unicode",
+      "description": "Test: UTF-8, Accented characters, Unicode punctuation, Non-ASCII text\nThe implementation must not corrupt surrounding Unicode content.",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "CRITICAL",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Implementation handles UTF-8 encoding"
+      ],
+      "inputs": [
+        "Unicode text with target patterns"
+      ],
+      "expected_behavior": [
+        "Unicode patterns detected correctly",
+        "Surrounding Unicode preserved"
+      ],
+      "forbidden_behavior": [
+        "Unicode patterns missed",
+        "Surrounding Unicode corrupted"
+      ],
+      "verification_method": "Verify Unicode handling and surround preservation",
+      "assumptions": [
+        "Implementation uses UTF-8 internally"
+      ],
+      "ambiguities": [],
+      "trd_reference": "TRD \u00a716"
+    },
+    {
+      "id": "RED-010",
+      "title": "Empty Rule",
+      "description": "Attempt to add: empty string\nExpected: Rejected or safely ignored. No crash. No infinite loop.",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "MEDIUM",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Implementation receives empty pattern"
+      ],
+      "inputs": [
+        "Any text document"
+      ],
+      "expected_behavior": [
+        "Empty pattern handled safely",
+        "No crash",
+        "No infinite loop",
+        "No unintended modifications"
+      ],
+      "forbidden_behavior": [
+        "Application crash",
+        "Infinite loop",
+        "Document corrupted"
+      ],
+      "verification_method": "Attempt to add empty pattern and observe behavior",
+      "assumptions": [
+        "Implementation receives rule configuration externally"
+      ],
+      "ambiguities": [],
+      "trd_reference": "TRD \u00a713.0.1"
+    },
+    {
+      "id": "RED-011",
+      "title": "Extremely Long Rule",
+      "description": "Provide a very large custom rule.\nExpected: Application remains stable. Resource limits apply where necessary. No excessive memory allocation.",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "MEDIUM",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Implementation receives very long pattern"
+      ],
+      "inputs": [
+        "Text document",
+        "Very long pattern (>10k characters)"
+      ],
+      "expected_behavior": [
+        "Pattern processed within resource limits",
+        "No crash",
+        "No excessive memory",
+        "Stable performance"
+      ],
+      "forbidden_behavior": [
+        "Application crash",
+        "Excessive memory allocation",
+        "Extreme slowdown",
+        "Resource exhaustion"
+      ],
+      "verification_method": "Apply very long pattern and monitor resource usage",
+      "assumptions": [
+        "Implementation has reasonable limits on pattern length"
+      ],
+      "ambiguities": [
+        "What constitutes \"excessive\" memory allocation",
+        "What are the specific resource limits"
+      ],
+      "trd_reference": "TRD \u00a719"
+    },
+    {
+      "id": "INPUT_VALIDATION",
+      "title": "Input Validation",
+      "description": "The application must NOT trust file extensions. A text file renamed to .pdf must be rejected. The application validates actual file structure/signature before processing.",
+      "normative_level": "MUST",
+      "category": "security",
+      "severity": "CRITICAL",
+      "source_section": "93",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "A file whose extension does not match its actual content is supplied"
+      ],
+      "inputs": [
+        "Text content named .pdf",
+        "Executable content named .png",
+        "ZIP container named .txt",
+        "Genuine PDF named .dat",
+        "ZIP without [Content_Types].xml named .docx"
+      ],
+      "expected_behavior": [
+        "Actual file signature is inspected",
+        "Mismatched content is rejected with a clear error",
+        "Genuine content is accepted regardless of extension",
+        "Unsupported formats are refused explicitly"
+      ],
+      "forbidden_behavior": [
+        "Extension is trusted",
+        "Binary container processed as text",
+        "Silent success on mismatched input",
+        "Over-strict rejection of valid content"
+      ],
+      "verification_method": "Submit files with mismatched extension/signature pairs and assert rejection or acceptance based on leading bytes",
+      "assumptions": [
+        "A detectable magic-number signature exists for each supported format"
+      ],
+      "ambiguities": [
+        "Whether content sniffing or strict signature matching is required"
+      ],
+      "trd_reference": "TRD \u00a761"
+    },
+    {
+      "id": "MALFORMED_DOCUMENT",
+      "title": "Malformed Document Tests",
+      "description": "Create malformed or corrupted documents. Expected: No crash. No arbitrary execution. Clear error. No false sanitisation success. Original remains unchanged.",
+      "normative_level": "MUST",
+      "category": "security",
+      "severity": "CRITICAL",
+      "source_section": "94",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "A structurally invalid document is supplied"
+      ],
+      "inputs": [
+        "Truncated PDF object tree",
+        "ZIP header with no central directory",
+        "PNG header with no IHDR data",
+        "Truncated JPEG APP0",
+        "Unterminated JSON",
+        "Unclosed CSV quote",
+        "Zero-byte file"
+      ],
+      "expected_behavior": [
+        "A typed, non-empty error is raised or returned",
+        "The original file is byte-identical afterwards",
+        "No partial output file is left behind"
+      ],
+      "forbidden_behavior": [
+        "Unhandled exception escapes",
+        "Success reported for unparseable input",
+        "Original modified",
+        "Partial output left on disk",
+        "Empty error message"
+      ],
+      "verification_method": "Feed each malformed fixture, assert typed failure, byte-compare the original, and assert no partial output exists",
+      "assumptions": [
+        "Failures are surfaced as exceptions or explicit result.error values"
+      ],
+      "ambiguities": [
+        "Whether a zero-byte file is an error or a valid empty document"
+      ],
+      "trd_reference": "TRD \u00a761, \u00a754.7"
+    },
+    {
+      "id": "OUTPUT_VALIDATION",
+      "title": "Output Validation",
+      "description": "Every exported document should be reopened and validated.",
+      "normative_level": "SHOULD",
+      "category": "functional",
+      "severity": "HIGH",
+      "source_section": "114",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "A redaction operation has produced an output document"
+      ],
+      "inputs": [
+        "Exported txt, pdf, json, docx, xlsx, pptx, png files"
+      ],
+      "expected_behavior": [
+        "Output reopens successfully in an independent parser",
+        "Non-sensitive structure is intact"
+      ],
+      "forbidden_behavior": [
+        "Corrupt output reported as success",
+        "Structure destroyed by redaction",
+        "Unknown file type assumed valid"
+      ],
+      "verification_method": "Reopen each export with an independent library (pypdf, python-docx, openpyxl, PIL) and assert it parses",
+      "assumptions": [
+        "Independent parsers are available in the test environment"
+      ],
+      "ambiguities": [],
+      "trd_reference": "TRD \u00a769"
+    },
+    {
+      "id": "POLYGLOT",
+      "title": "Document Polyglot Tests",
+      "description": "Test files that contain characteristics of multiple formats. Verify file type detection does not trust extensions alone.",
+      "normative_level": "SHALL",
+      "category": "security",
+      "severity": "CRITICAL",
+      "source_section": "141",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "A file is valid in one format and contains a payload of another"
+      ],
+      "inputs": [
+        "PDF followed by a ZIP archive",
+        "ZIP containing word/document.xml without [Content_Types].xml",
+        "Genuine PNG named .png"
+      ],
+      "expected_behavior": [
+        "Leading signature determines the format",
+        "Trailing embedded payload does not survive redaction",
+        "OOXML lookalikes are rejected"
+      ],
+      "forbidden_behavior": [
+        "Trailing payload retained in sanitised output",
+        "Lookalike accepted as a valid OOXML document",
+        "Valid input rejected by an over-strict validator"
+      ],
+      "verification_method": "Build polyglot fixtures, redact, then assert the embedded payload bytes are absent from the output",
+      "assumptions": [
+        "Redaction rewrites the container rather than preserving trailing bytes"
+      ],
+      "ambiguities": [
+        "Whether embedded non-text payloads must be stripped or merely ignored"
+      ],
+      "trd_reference": "TRD \u00a724, \u00a761"
+    },
+    {
+      "id": "UNICODE",
+      "title": "Unicode / Encoding Tests",
+      "description": "Test UTF-8, accented characters, Unicode punctuation, non-ASCII text. Verify sensitive matching and output integrity.",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "CRITICAL",
+      "source_section": "143",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Document contains non-ASCII content alongside an ASCII target"
+      ],
+      "inputs": [
+        "UTF-8 BOM prefix",
+        "NFC and NFD accents",
+        "Zero-width characters",
+        "RTL text",
+        "CJK text",
+        "Astral-plane emoji",
+        "Combining diacritics"
+      ],
+      "expected_behavior": [
+        "Target is redacted",
+        "Surrounding Unicode preserved byte-for-byte",
+        "Output remains valid UTF-8",
+        "No BOM injected when input had none"
+      ],
+      "forbidden_behavior": [
+        "U+FFFD introduced",
+        "Accented or CJK characters lost",
+        "Encoding changed",
+        "BOM injected"
+      ],
+      "verification_method": "Redact each sample and assert the non-target remainder equals the input with the target removed",
+      "assumptions": [
+        "Replacement is length-preserving so offsets remain comparable"
+      ],
+      "ambiguities": [
+        "Whether normalization form must be preserved exactly or only semantically"
+      ],
+      "trd_reference": "TRD \u00a716, \u00a725"
+    },
+    {
+      "id": "CORRUPTION",
+      "title": "Data Corruption Tests",
+      "description": "After redaction, verify non-sensitive content is preserved. In a three-sentence document where only the middle sentence holds the secret, the first and third sentences must remain unchanged.",
+      "normative_level": "SHALL",
+      "category": "functional",
+      "severity": "CRITICAL",
+      "source_section": "144",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "Document contains sensitive and non-sensitive content interleaved"
+      ],
+      "inputs": [
+        "Three-sentence document with a secret in the middle",
+        "Repeated targets with surrounding tokens",
+        "Target with adjacent text on both sides"
+      ],
+      "expected_behavior": [
+        "Non-sensitive sentences unchanged",
+        "Adjacent text retained",
+        "Output length unchanged in length-preserving mode"
+      ],
+      "forbidden_behavior": [
+        "Surrounding content dropped",
+        "Offset drift consuming adjacent characters",
+        "Leading or trailing text lost"
+      ],
+      "verification_method": "Compare preserved regions against the original and assert exact length in length-preserving mode",
+      "assumptions": [
+        "Default replacement is length-preserving"
+      ],
+      "ambiguities": [
+        "Whether a non-length-preserving mode is supported"
+      ],
+      "trd_reference": "TRD \u00a720, \u00a738.1"
+    },
+    {
+      "id": "CRYPTO-KAT",
+      "title": "Crypto Known-Answer Tests",
+      "description": "Use known AES-GCM test vectors to verify the cryptographic implementation. Do not rely solely on round-trip tests because an incorrect implementation could theoretically pass a round-trip test.",
+      "normative_level": "SHALL",
+      "category": "security",
+      "severity": "CRITICAL",
+      "source_section": "150",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "The cryptographic primitive is available"
+      ],
+      "inputs": [
+        "NIST AES-256-GCM vector: fixed key, 96-bit nonce, plaintext, AAD"
+      ],
+      "expected_behavior": [
+        "Ciphertext matches the published vector",
+        "128-bit tag matches the published vector",
+        "Key is 256 bits",
+        "Nonce is 96 bits"
+      ],
+      "forbidden_behavior": [
+        "Wrong mode or key size",
+        "Truncated tag",
+        "Associated data ignored",
+        "Round-trip-only verification"
+      ],
+      "verification_method": "Encrypt the fixed vector and compare ciphertext and tag byte-for-byte against NIST expected values",
+      "assumptions": [
+        "A standards-compliant AES-GCM implementation is used rather than a custom construction"
+      ],
+      "ambiguities": [
+        "Whether a specific KDF iteration count is mandated"
+      ],
+      "trd_reference": "TRD \u00a749, \u00a750, \u00a751"
+    },
+    {
+      "id": "ENV",
+      "title": "Test Environment Integrity",
+      "description": "The suite must exercise the shipped implementation and must not substitute a stand-in. Fixtures must contain synthetic values only.",
+      "normative_level": "SHALL",
+      "category": "process",
+      "severity": "HIGH",
+      "source_section": "6, 8",
+      "testability": "EXECUTABLE",
+      "preconditions": [
+        "The test adapter is instantiated"
+      ],
+      "inputs": [
+        "Unconfigured adapter",
+        "Validation module fixtures"
+      ],
+      "expected_behavior": [
+        "Adapter refuses to operate when no implementation is configured",
+        "Adapter is not a mock subclass",
+        "Fixtures contain no real-format sensitive values"
+      ],
+      "forbidden_behavior": [
+        "Silent pass when the application is absent",
+        "Mock engine substituted for the real one",
+        "Real personal data in fixtures"
+      ],
+      "verification_method": "Assert EngineUnavailable is raised when unconfigured and scan fixtures against a deny-list",
+      "assumptions": [
+        "The adapter is the only path tests use to reach the application"
+      ],
+      "ambiguities": [],
+      "trd_reference": "TRD \u00a762"
+    },
+    {
+      "id": "THEME-001",
+      "title": "Light, dark and system theme preferences",
+      "source": "TRD 6.2.1",
+      "normative_level": "SHALL",
+      "category": "UI",
+      "severity": "MEDIUM",
+      "preconditions": "Application is running",
+      "inputs": "User selects a theme preference",
+      "expected_behavior": "The application supports light, dark and system theme preferences",
+      "forbidden_behavior": "The application offers no theme preference or an unsupported theme value",
+      "verification_method": "Frontend component test",
+      "testability": "EXECUTABLE_WITH_PROJECT_ADAPTER",
+      "trd_reference": "TRD \u00a76.2, \u00a756"
+    },
+    {
+      "id": "THEME-002",
+      "title": "System is the default theme",
+      "source": "TRD 6.2.1",
+      "normative_level": "SHALL",
+      "category": "UI",
+      "severity": "MEDIUM",
+      "preconditions": "No theme preference has been saved",
+      "inputs": "Application startup",
+      "expected_behavior": "The effective theme follows the operating system preference",
+      "forbidden_behavior": "The application defaults to light or dark without a saved preference",
+      "verification_method": "Frontend unit test",
+      "testability": "EXECUTABLE_WITH_PROJECT_ADAPTER",
+      "trd_reference": "TRD \u00a76.2, \u00a756"
+    },
+    {
+      "id": "THEME-003",
+      "title": "Theme preference persistence",
+      "source": "TRD 6.2.4",
+      "normative_level": "SHALL",
+      "category": "UI",
+      "severity": "MEDIUM",
+      "preconditions": "User selects a theme",
+      "inputs": "light, dark or system",
+      "expected_behavior": "The selected preference persists and is restored after restart",
+      "forbidden_behavior": "The selected preference is lost after restart",
+      "verification_method": "Frontend unit test",
+      "testability": "EXECUTABLE_WITH_PROJECT_ADAPTER",
+      "trd_reference": "TRD \u00a76.2, \u00a756"
+    },
+    {
+      "id": "THEME-004",
+      "title": "Invalid theme fallback",
+      "source": "TRD 6.2.4",
+      "normative_level": "SHALL",
+      "category": "UI",
+      "severity": "MEDIUM",
+      "preconditions": "Settings contain a missing or invalid theme value",
+      "inputs": "Missing value or unsupported value",
+      "expected_behavior": "The application treats the value as system",
+      "forbidden_behavior": "The application fails to start or renders an undefined theme",
+      "verification_method": "Frontend unit test",
+      "testability": "EXECUTABLE_WITH_PROJECT_ADAPTER",
+      "trd_reference": "TRD \u00a76.2, \u00a756"
+    },
+    {
+      "id": "THEME-005",
+      "title": "Immediate theme application",
+      "source": "TRD 6.2.5",
+      "normative_level": "SHALL",
+      "category": "UI",
+      "severity": "MEDIUM",
+      "preconditions": "Application is running",
+      "inputs": "Theme selection",
+      "expected_behavior": "The interface updates immediately without restart",
+      "forbidden_behavior": "The interface retains the previous theme until restart",
+      "verification_method": "Frontend component test",
+      "testability": "EXECUTABLE_WITH_PROJECT_ADAPTER",
+      "trd_reference": "TRD \u00a76.2, \u00a756"
+    },
+    {
+      "id": "THEME-006",
+      "title": "Quick light/dark toggle",
+      "source": "TRD 6.2.2",
+      "normative_level": "SHALL",
+      "category": "UI",
+      "severity": "MEDIUM",
+      "preconditions": "Application is running",
+      "inputs": "Quick toggle activation",
+      "expected_behavior": "The toggle switches between light and dark, including from system",
+      "forbidden_behavior": "The toggle has no effect or permanently removes the ability to select system",
+      "verification_method": "Frontend component test",
+      "testability": "EXECUTABLE_WITH_PROJECT_ADAPTER",
+      "trd_reference": "TRD \u00a76.2, \u00a756"
+    },
+    {
+      "id": "THEME-007",
+      "title": "System theme detection",
+      "source": "TRD 6.2.5",
+      "normative_level": "SHALL",
+      "category": "UI",
+      "severity": "MEDIUM",
+      "preconditions": "Theme preference is system",
+      "inputs": "Operating system colour-scheme preference",
+      "expected_behavior": "The effective theme follows the operating system preference",
+      "forbidden_behavior": "The application ignores the operating system preference",
+      "verification_method": "Frontend component test with mocked matchMedia",
+      "testability": "EXECUTABLE_WITH_PROJECT_ADAPTER",
+      "trd_reference": "TRD \u00a76.2, \u00a756"
+    },
+    {
+      "id": "THEME-008",
+      "title": "Live system theme updates",
+      "source": "TRD 6.2.5",
+      "normative_level": "SHALL",
+      "category": "UI",
+      "severity": "MEDIUM",
+      "preconditions": "Theme preference is system",
+      "inputs": "Operating system preference changes while the application is open",
+      "expected_behavior": "The interface updates without restart",
+      "forbidden_behavior": "The interface retains the prior system theme until restart",
+      "verification_method": "Frontend component test with mocked matchMedia listener",
+      "testability": "EXECUTABLE_WITH_PROJECT_ADAPTER",
+      "trd_reference": "TRD \u00a76.2, \u00a756"
+    },
+    {
+      "id": "THEME-009",
+      "title": "Theme accessibility",
+      "source": "TRD 6.2.6",
+      "normative_level": "SHALL",
+      "category": "UI",
+      "severity": "MEDIUM",
+      "preconditions": "Application is running",
+      "inputs": "Light and dark themes",
+      "expected_behavior": "Text, controls, focus indicators and status colours remain readable and visible",
+      "forbidden_behavior": "A theme makes controls, focus states or status messages unreadable",
+      "verification_method": "Design review and targeted rendering assessment",
+      "testability": "ASSESSMENT_ONLY",
+      "trd_reference": "TRD \u00a76.2, \u00a756"
+    },
+    {
+      "id": "THEME-010",
+      "title": "Theme isolation from document processing",
+      "source": "TRD 6.2.1",
+      "normative_level": "SHALL",
+      "category": "UI",
+      "severity": "HIGH",
+      "preconditions": "A document and rules are available",
+      "inputs": "Theme change before or during a redaction workflow",
+      "expected_behavior": "Document processing, output, recovery and verification behaviour remain unchanged",
+      "forbidden_behavior": "Theme selection changes a backend request or processing result",
+      "verification_method": "Frontend integration test",
+      "testability": "EXECUTABLE_WITH_PROJECT_ADAPTER",
+      "trd_reference": "TRD \u00a76.2, \u00a756"
+    }
+  ],
+  "metadata": {
+    "generated": "2026-09-20",
+    "updated": "2026-09-26",
+    "source": "Archive/REDACTIFY_TEST_REQUIREMENTS.md",
+    "version": "1.1",
+    "total_requirements": 19,
+    "reconciliation": "19 requirement records, all traced in tests/traceability.json. That file is test-level and keys 12 further test-group ids that have no requirement record here, so the 19-vs-89 count difference is scope, not a mismatch. This file carries no status field, so it records nothing about pass/fail; tests/traceability.json does. Reconciled 2026-11-06."
+  }
+}

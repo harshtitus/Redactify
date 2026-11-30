@@ -1,0 +1,13 @@
+{
+  "user": {
+    "email": "synthetic@example.invalid",
+    "account": "FAKE-ACCOUNT-0001"
+  },
+  "notes": "keep this",
+  "token": "TEST_SECRET_ALPHA",
+  "nested": {
+    "deep": {
+      "value": "TEST_SECRET_BETA"
+    }
+  }
+}

@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1,
+    "email": "synthetic@example.invalid"
+  },
+  {
+    "id": 2,
+    "email": "synthetic@example.com",
+    "secret": "TEST_SECRET_ALPHA"
+  }
+]

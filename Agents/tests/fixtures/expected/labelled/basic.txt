@@ -1,0 +1,8 @@
+Customer: Zoë Müller
+Email: [REDACTED-EMAIL-0001] (again: [REDACTED-EMAIL-0001])
+Backup email: [REDACTED-EMAIL-0002]
+Mobile: [REDACTED-AU-MOBILE-0003], alt [REDACTED-AU-MOBILE-0004]
+Card: [REDACTED-CARD-NO-0005] (valid), 4111 1111 1111 1112 (fails Luhn: must NOT match)
+TFN: [REDACTED-AU-TFN-0006] (valid) and 123 456 789 (bad checksum: must NOT match)
+[REDACTED-NAME-0007] met [REDACTED-NAME-0008] at [REDACTED] about [REDACTED-PROJECT-0009] and [REDACTED-PROJECT-0010].
+Johnson is not [REDACTED-NAME-0008] (whole word).

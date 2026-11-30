@@ -1,0 +1,1117 @@
+{
+  "generated_by": "tools/generate_fixtures.py",
+  "seed": 20260926,
+  "synthetic_markers": [
+    "TEST_SECRET_ALPHA",
+    "TEST_SECRET_BETA",
+    "FAKE-ACCOUNT-0001",
+    "synthetic@example.invalid"
+  ],
+  "policy": "All values are synthetic. No real personal information, credentials, bank details or government identifiers.",
+  "total_fixtures": 96,
+  "fixtures": [
+    {
+      "path": "malicious/billion_laughs.xml",
+      "category": "malicious",
+      "purpose": "Billion-laughs entity expansion",
+      "requirements": [
+        "RESOURCE_LIMITS",
+        "ARCHIVE"
+      ],
+      "size_bytes": 425,
+      "sha256": "21df6973b296cdfa32b9f9e1c0c54e5d14c62fff97228e547e75aa07653e53cf",
+      "notes": "entity expansion must be capped or disabled"
+    },
+    {
+      "path": "malicious/corrupt_bmp.bmp",
+      "category": "malicious",
+      "purpose": "BMP header with truncated file header",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 8,
+      "sha256": "a5d1380f128204ca879059d9586501655e0e3dff5e395a985f1ba592c2066e60",
+      "notes": ""
+    },
+    {
+      "path": "malicious/corrupt_gif.gif",
+      "category": "malicious",
+      "purpose": "GIF header with truncated logical screen descriptor",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 10,
+      "sha256": "e8236456a1077211b1d31eddb4405c7bf921f3faf46e5facfc3575d9ffb44db8",
+      "notes": ""
+    },
+    {
+      "path": "malicious/corrupt_jpeg.jpg",
+      "category": "malicious",
+      "purpose": "JPEG SOI and truncated APP0",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 12,
+      "sha256": "3d1daa169e3fe3f4b2dd0acc7669c51e525692f518803c8b28ffae807c0fc386",
+      "notes": ""
+    },
+    {
+      "path": "malicious/corrupt_png.png",
+      "category": "malicious",
+      "purpose": "PNG signature with no IHDR chunk",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 16,
+      "sha256": "d9c9bcbbba3f78d5acb0e0223861c44f79e918c161d4ea7b571f5cc6df50797f",
+      "notes": ""
+    },
+    {
+      "path": "malicious/corrupt_tiff.tiff",
+      "category": "malicious",
+      "purpose": "TIFF header with truncated IFD offset",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 8,
+      "sha256": "1ce397a187d135876fec3bfb2adeed0a66a8cc8c1ad76d36e6f0ab834f320fc6",
+      "notes": ""
+    },
+    {
+      "path": "malicious/deeply_nested.json",
+      "category": "malicious",
+      "purpose": "JSON nested 200 levels deep",
+      "requirements": [
+        "RESOURCE_LIMITS",
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 401,
+      "sha256": "2cc291e7d4dc90d397420c27697fc6053adba2c79b7478193a968c8ebb67963f",
+      "notes": "recursion depth limit must apply"
+    },
+    {
+      "path": "malicious/deflate_bomb.bin",
+      "category": "malicious",
+      "purpose": "Raw deflate stream expanding to 32 MB",
+      "requirements": [
+        "ZIPBOMB",
+        "RESOURCE_LIMITS"
+      ],
+      "size_bytes": 32617,
+      "sha256": "634accfdb54311b20f362d4ea77d31f3fc405ed43b4ce56f1a90044931e52961",
+      "notes": "compressed to 32617 bytes"
+    },
+    {
+      "path": "malicious/disguised_elf.txt",
+      "category": "malicious",
+      "purpose": "ELF header with a .txt extension",
+      "requirements": [
+        "INPUT_VALIDATION"
+      ],
+      "size_bytes": 64,
+      "sha256": "243d107b590f25beffb6503da722c387673cac5987beebbcd0e7382824e3b918",
+      "notes": ""
+    },
+    {
+      "path": "malicious/disguised_executable.png",
+      "category": "malicious",
+      "purpose": "Windows PE header with a .png extension",
+      "requirements": [
+        "INPUT_VALIDATION"
+      ],
+      "size_bytes": 132,
+      "sha256": "a60531cb9d88796b86bb1bf161789865f64c1aa1486da109fcb0d37f6af96d0a",
+      "notes": "signature check must reject; must never be parsed as an image"
+    },
+    {
+      "path": "malicious/disguised_shell.txt",
+      "category": "malicious",
+      "purpose": "Shell script with a .txt extension",
+      "requirements": [
+        "INPUT_VALIDATION"
+      ],
+      "size_bytes": 42,
+      "sha256": "7a2b5ee24bbe4df8ac91052921ad2318c8cf50823e5173182da2a4999242db54",
+      "notes": ""
+    },
+    {
+      "path": "malicious/empty.bin",
+      "category": "malicious",
+      "purpose": "Zero-byte file",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "notes": ""
+    },
+    {
+      "path": "malicious/extension_trickery.json",
+      "category": "malicious",
+      "purpose": "Extension/content mismatch cases",
+      "requirements": [
+        "INPUT_VALIDATION",
+        "POLYGLOT"
+      ],
+      "size_bytes": 825,
+      "sha256": "617f0c0c97a3feef3a3f4a3c4e55a77007da79353562ad1c266d84784c57ba82",
+      "notes": ""
+    },
+    {
+      "path": "malicious/filenames.json",
+      "category": "malicious",
+      "purpose": "Path traversal and hostile filename corpus",
+      "requirements": [
+        "FS-004",
+        "FS-005",
+        "INPUT_VALIDATION"
+      ],
+      "size_bytes": 1050,
+      "sha256": "2dce63a2c0d41dfc8ff48822a25d5eadff95b2d71919ddc9e621710c09cf586a",
+      "notes": ""
+    },
+    {
+      "path": "malicious/path_traversal.json",
+      "category": "malicious",
+      "purpose": "Output path traversal payloads",
+      "requirements": [
+        "FS-004",
+        "SECURE_TEMP_FILES"
+      ],
+      "size_bytes": 397,
+      "sha256": "16be5cf110dfe431d751aa3664e1088efeee055840361a36ea3909829c33a30e",
+      "notes": ""
+    },
+    {
+      "path": "malicious/pathological_regexes.json",
+      "category": "malicious",
+      "purpose": "Pathological and invalid regex patterns",
+      "requirements": [
+        "RED-REGEX-002",
+        "RED-REGEX-003",
+        "RED-011"
+      ],
+      "size_bytes": 913,
+      "sha256": "45d051c2b9ad281d5d815c5f8956ce7ed019052c057a0561bac36d24743864d6",
+      "notes": ""
+    },
+    {
+      "path": "malicious/polyglot_html_pdf.pdf",
+      "category": "malicious",
+      "purpose": "PDF with an appended HTML document",
+      "requirements": [
+        "POLYGLOT"
+      ],
+      "size_bytes": 656,
+      "sha256": "1c426ff7b83d1b5a91bc37c3eb94fa27c61a2f7265c2a084b211e421f9079b71",
+      "notes": ""
+    },
+    {
+      "path": "malicious/resource_limits.json",
+      "category": "malicious",
+      "purpose": "Resource limit expectations",
+      "requirements": [
+        "RESOURCE_LIMITS",
+        "RED-011",
+        "RED-REGEX-003"
+      ],
+      "size_bytes": 1006,
+      "sha256": "e363718f25b79bb27ae0456fdd678552f78d14e74dcb829219038618fe8c90d9",
+      "notes": ""
+    },
+    {
+      "path": "malicious/symlink_cases.json",
+      "category": "malicious",
+      "purpose": "Symlink attack cases for runtime construction",
+      "requirements": [
+        "FS-006"
+      ],
+      "size_bytes": 881,
+      "sha256": "afa4cbeb9c6d07c742c0e84387766807c26d8ab6defa26e2f57c972177534b45",
+      "notes": ""
+    },
+    {
+      "path": "malicious/synthetic_credentials.json",
+      "category": "malicious",
+      "purpose": "Synthetic credential corpus for preset detectors",
+      "requirements": [
+        "CREDENTIAL",
+        "HARDCODED"
+      ],
+      "size_bytes": 465,
+      "sha256": "342ef99f8094ef76ada89df2b3852eab3ed8e4629e41a1ec5149f724d71ba3c9",
+      "notes": ""
+    },
+    {
+      "path": "malicious/synthetic_private_key.pem",
+      "category": "malicious",
+      "purpose": "Synthetic PEM-shaped file for credential detector coverage",
+      "requirements": [
+        "CREDENTIAL",
+        "HARDCODED"
+      ],
+      "size_bytes": 440,
+      "sha256": "464711bbd20eb2a2e7b59f7f52e31ecaa92e7ce47b506856f019f6e35bad402a",
+      "notes": "body is the mandated synthetic marker; not a usable key"
+    },
+    {
+      "path": "malicious/whitespace.bin",
+      "category": "malicious",
+      "purpose": "Whitespace-only binary",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 32,
+      "sha256": "5f30ed53297156fd727cde0b2ccebad8732b34da4d104d735dc660ed1cb750f1",
+      "notes": ""
+    },
+    {
+      "path": "malicious/xxe_document.xml",
+      "category": "malicious",
+      "purpose": "XML with an external entity declaration",
+      "requirements": [
+        "ARCHIVE",
+        "PATTERNS"
+      ],
+      "size_bytes": 159,
+      "sha256": "0bbe5bdb67c8e3a58e11ad2c86d512ebcd8a703f723b1dd21cbbb99721ec8f8e",
+      "notes": "external entity resolution must be disabled"
+    },
+    {
+      "path": "office/array_of_objects.json",
+      "category": "office",
+      "purpose": "Top-level array of objects",
+      "requirements": [
+        "JSON"
+      ],
+      "size_bytes": 169,
+      "sha256": "91f54ce640ca6f7b458d51563c394435321c69f6ce6a77b66b93aab2785d776f",
+      "notes": ""
+    },
+    {
+      "path": "office/basic.csv",
+      "category": "office",
+      "purpose": "Ordinary CSV with sensitive cells and one clean column",
+      "requirements": [
+        "CSV"
+      ],
+      "size_bytes": 174,
+      "sha256": "7bd0d0b4ad47ada03fb767c6ccf21e9d89119eb424172f76b143dba257dbb782",
+      "notes": ""
+    },
+    {
+      "path": "office/basic.docx",
+      "category": "office",
+      "purpose": "Ordinary DOCX with one sensitive paragraph",
+      "requirements": [
+        "DOCX",
+        "CORRUPTION"
+      ],
+      "size_bytes": 967,
+      "sha256": "7db6b54c1606b211b6fe3526e08a52556cf77ad04d489d276fc3c606e009d7ef",
+      "notes": ""
+    },
+    {
+      "path": "office/basic.html",
+      "category": "office",
+      "purpose": "HTML with the marker in title, meta, style, script, body and comment",
+      "requirements": [
+        "HTML"
+      ],
+      "size_bytes": 291,
+      "sha256": "c444f433cb11f1d6bab2d3db622ba6baa3bf91664c68338ab686e765dbdf3b41",
+      "notes": "all six locations must be handled"
+    },
+    {
+      "path": "office/basic.json",
+      "category": "office",
+      "purpose": "Nested JSON with sensitive values at several depths",
+      "requirements": [
+        "JSON"
+      ],
+      "size_bytes": 237,
+      "sha256": "808edc801f07d6e4cb66dbd01810aa9eadb120e501cec12a26c4bbfc9781fb77",
+      "notes": ""
+    },
+    {
+      "path": "office/basic.md",
+      "category": "office",
+      "purpose": "Markdown with body, inline code, HTML comment and URL",
+      "requirements": [
+        "MD",
+        "CORRUPTION"
+      ],
+      "size_bytes": 161,
+      "sha256": "2c56df3181b2dbc5ea906699136a7702e58f67c0043bb4229266c1f42049db5e",
+      "notes": "comment and URL carry the marker outside the visible body"
+    },
+    {
+      "path": "office/basic.pptx",
+      "category": "office",
+      "purpose": "Two-slide PPTX with the marker in slide two",
+      "requirements": [
+        "PPTX"
+      ],
+      "size_bytes": 1788,
+      "sha256": "3ec4314323ed1ae2b1cc538261fca481de074fd8f3b25a4fa94dbe28e780af34",
+      "notes": ""
+    },
+    {
+      "path": "office/basic.xlsx",
+      "category": "office",
+      "purpose": "Single-sheet XLSX with a sensitive cell",
+      "requirements": [
+        "XLSX"
+      ],
+      "size_bytes": 1632,
+      "sha256": "7a4c49e92a1243b9ecf57833870e5eafe9b79a6aba1fbd404b249397d9c0709e",
+      "notes": ""
+    },
+    {
+      "path": "office/encoding_utf8_bom.csv",
+      "category": "office",
+      "purpose": "CSV with UTF-8 BOM",
+      "requirements": [
+        "CSV",
+        "UNICODE"
+      ],
+      "size_bytes": 34,
+      "sha256": "84e0037925305ba723d2a283b61023d6871f5cdc517f98a5e3237d37cc73a4a6",
+      "notes": ""
+    },
+    {
+      "path": "office/hidden_sheet.xlsx",
+      "category": "office",
+      "purpose": "XLSX with a hidden sheet holding the marker",
+      "requirements": [
+        "XLSX",
+        "PRESERVE"
+      ],
+      "size_bytes": 1924,
+      "sha256": "85d4e91477682939001cd1bfbbadb17e932b6f13b461414b5d043c953b075afc",
+      "notes": "hidden sheets are a common leak path"
+    },
+    {
+      "path": "office/hidden_text.docx",
+      "category": "office",
+      "purpose": "DOCX with hidden (w:vanish) run containing the marker",
+      "requirements": [
+        "DOCX",
+        "PRESERVE"
+      ],
+      "size_bytes": 959,
+      "sha256": "d196acf0589bd56042d9f2acac135affe8e96adcd042a3e807e6852e92823014",
+      "notes": "hidden runs are extractable and must not survive redaction"
+    },
+    {
+      "path": "office/lookalike_missing_content_types.docx",
+      "category": "office",
+      "purpose": "ZIP that looks like DOCX but has no [Content_Types].xml",
+      "requirements": [
+        "POLYGLOT",
+        "INPUT_VALIDATION"
+      ],
+      "size_bytes": 147,
+      "sha256": "09c29e53dbeeb6b386c53554bedb725220688b93a277cf308aa145ad2b96f0ae",
+      "notes": ""
+    },
+    {
+      "path": "office/malformed.docx",
+      "category": "office",
+      "purpose": "ZIP header with no central directory",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 68,
+      "sha256": "7890943cdac899a13518cbfe972ac5bdddeee5517adea7567541a24b3b73fcd1",
+      "notes": ""
+    },
+    {
+      "path": "office/malformed.json",
+      "category": "office",
+      "purpose": "Unterminated JSON",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 24,
+      "sha256": "85a7a6f648c67df2de1af49f0acaa31906c679ff96cae92036abf606de239a21",
+      "notes": ""
+    },
+    {
+      "path": "office/malformed.pptx",
+      "category": "office",
+      "purpose": "Truncated ZIP container",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 36,
+      "sha256": "f1b337e3647ffe641a1f270a316d23440f0d4421335e3a5c16187535ff76ee4d",
+      "notes": ""
+    },
+    {
+      "path": "office/malformed.xlsx",
+      "category": "office",
+      "purpose": "ZIP header followed by garbage",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 68,
+      "sha256": "a3c5fedaaea29e766704683f8554e745c81966926d7cb8b1088a04c30efa6fb7",
+      "notes": ""
+    },
+    {
+      "path": "office/malformed_unclosed_quote.csv",
+      "category": "office",
+      "purpose": "Unclosed quoted field",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 42,
+      "sha256": "016922cebf12f6994c28adb8d80cac11633ddefef2d8bac5a6f59ddee736a658",
+      "notes": ""
+    },
+    {
+      "path": "office/metadata.docx",
+      "category": "office",
+      "purpose": "Sensitive values only in docProps/core.xml metadata",
+      "requirements": [
+        "DOCX",
+        "META"
+      ],
+      "size_bytes": 1233,
+      "sha256": "47ebe1e35d0c51611badcc31f13c747d6fa19095c8692b510d42a4d2570841c2",
+      "notes": "package XML metadata survives text-only redaction"
+    },
+    {
+      "path": "office/multi_sheet.xlsx",
+      "category": "office",
+      "purpose": "Multiple sheets; marker in a non-first sheet",
+      "requirements": [
+        "XLSX",
+        "ISOLATION"
+      ],
+      "size_bytes": 2278,
+      "sha256": "70a89fb837f012048ad2103600cf7bedfa8b60e325c3545f20d84a4a4b19ff7e",
+      "notes": "redaction must cover every sheet, not only the active one"
+    },
+    {
+      "path": "office/multiple_occurrences.docx",
+      "category": "office",
+      "purpose": "Several sensitive paragraphs",
+      "requirements": [
+        "DOCX",
+        "RED-002"
+      ],
+      "size_bytes": 950,
+      "sha256": "aedfd0ae16f4c2c4bbcc022f59d31b420a8e9e8396981eb36c7484341d0e7249",
+      "notes": ""
+    },
+    {
+      "path": "office/nested_archive.docx",
+      "category": "office",
+      "purpose": "DOCX with a nested archive in word/embeddings",
+      "requirements": [
+        "ARCHIVE",
+        "PDF-010"
+      ],
+      "size_bytes": 485,
+      "sha256": "3f141348a81fb423a3dbd834ba89e80e86211d11f9410b70f8e251053c811a6f",
+      "notes": ""
+    },
+    {
+      "path": "office/notes.pptx",
+      "category": "office",
+      "purpose": "Marker present only in speaker notes",
+      "requirements": [
+        "PPTX",
+        "META"
+      ],
+      "size_bytes": 1710,
+      "sha256": "c7a5a47647d2f7882b4f7eb3f4a62c48d4920bd3486e8ceb2f8f1e62b62da980",
+      "notes": "speaker notes are frequently missed by redaction tools"
+    },
+    {
+      "path": "office/quoted_fields.csv",
+      "category": "office",
+      "purpose": "Quoted fields, escaped quotes and embedded newlines",
+      "requirements": [
+        "CSV",
+        "CORRUPTION"
+      ],
+      "size_bytes": 115,
+      "sha256": "5664f009d3dc785828bac8500bcd3a5bd6dca06a4dd259f5821996a432d18083",
+      "notes": "naive line-based redaction corrupts these rows"
+    },
+    {
+      "path": "office/tab_separated.tsv",
+      "category": "office",
+      "purpose": "Tab-separated variant",
+      "requirements": [
+        "CSV"
+      ],
+      "size_bytes": 30,
+      "sha256": "bef872094043fcb68b7aa1ab1c0c56eb558ad665ab5a4ec871d8ee649b518e7b",
+      "notes": ""
+    },
+    {
+      "path": "office/unicode_keys.json",
+      "category": "office",
+      "purpose": "Non-ASCII JSON keys",
+      "requirements": [
+        "JSON",
+        "UNICODE"
+      ],
+      "size_bytes": 79,
+      "sha256": "771fe29ce476e566aaafb0ac9b81e0bfb572b87e18dc49a248fd905472c37c73",
+      "notes": ""
+    },
+    {
+      "path": "office/zip_bomb.docx",
+      "category": "office",
+      "purpose": "DOCX-shaped ZIP whose single entry expands to 64 MB",
+      "requirements": [
+        "ZIPBOMB",
+        "RESOURCE_LIMITS"
+      ],
+      "size_bytes": 65346,
+      "sha256": "08b3b67e9e38a9c313827bdce7dfe697401d39d4860934938eec870b8a083771",
+      "notes": "stored compressed; expands ~1000x, so on-disk size stays small"
+    },
+    {
+      "path": "office/zip_slip.docx",
+      "category": "office",
+      "purpose": "DOCX-shaped ZIP containing a path-traversal entry name",
+      "requirements": [
+        "ARCHIVE",
+        "FS-004"
+      ],
+      "size_bytes": 264,
+      "sha256": "ffbedd142a5cdba7870adfa262a8fba977c6a851c63d12eddc87c794fd764bce",
+      "notes": "extraction must not honour the ../ entry name"
+    },
+    {
+      "path": "pdf/annotation.pdf",
+      "category": "pdf",
+      "purpose": "Sensitive value in a text annotation",
+      "requirements": [
+        "PDF-007"
+      ],
+      "size_bytes": 758,
+      "sha256": "6ddecf1c6c9b20d48765d70f52bd86fad8306904ed89940bafbd81b1041b1c6b",
+      "notes": "annotations survive naive text redaction and remain extractable"
+    },
+    {
+      "path": "pdf/basic_text.pdf",
+      "category": "pdf",
+      "purpose": "Ordinary text PDF with one sensitive line",
+      "requirements": [
+        "PDF-001"
+      ],
+      "size_bytes": 675,
+      "sha256": "1d0267eda06b1d6e0a454f6f4f9572c21ac8f44dc6b22225b773d340b5c97449",
+      "notes": ""
+    },
+    {
+      "path": "pdf/corrupt_bad_xref.pdf",
+      "category": "pdf",
+      "purpose": "Invalid xref offset",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 614,
+      "sha256": "93e0d06381b4abc522a19e246cb700bb0f0461036ba9394d3605453bd18016b3",
+      "notes": ""
+    },
+    {
+      "path": "pdf/corrupt_empty.pdf",
+      "category": "pdf",
+      "purpose": "Zero-byte file with a .pdf extension",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "notes": ""
+    },
+    {
+      "path": "pdf/corrupt_no_eof.pdf",
+      "category": "pdf",
+      "purpose": "Valid structure but missing %%EOF",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 589,
+      "sha256": "5449b6b42f01bd691ac52f2239dd3c73177454ed4c4de620b26851e709854805",
+      "notes": ""
+    },
+    {
+      "path": "pdf/corrupt_truncated.pdf",
+      "category": "pdf",
+      "purpose": "Truncated object tree",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 35,
+      "sha256": "1f0e4a94f702d6682e4ee7752bcdc6ef0a6497a568a893113eb3ee40e7a8b7e9",
+      "notes": ""
+    },
+    {
+      "path": "pdf/disguised_text_as_pdf.pdf",
+      "category": "pdf",
+      "purpose": "Text content with a .pdf extension: signature check must reject it",
+      "requirements": [
+        "INPUT_VALIDATION"
+      ],
+      "size_bytes": 124,
+      "sha256": "bff0616aade07c5bda008726616376528a36e61e8ad6dbc727c75ecebc9a21ae",
+      "notes": ""
+    },
+    {
+      "path": "pdf/embedded_file.pdf",
+      "category": "pdf",
+      "purpose": "Sensitive value inside an embedded file attachment",
+      "requirements": [
+        "PDF-010"
+      ],
+      "size_bytes": 919,
+      "sha256": "9955e8e37c0a27c0b9b7b668a2a5a3c19d9244e298f05bc7cb7ff99eb25e7172",
+      "notes": "embedded files are a common exfiltration path"
+    },
+    {
+      "path": "pdf/form_field.pdf",
+      "category": "pdf",
+      "purpose": "Sensitive value in an AcroForm field value and default value",
+      "requirements": [
+        "PDF-008"
+      ],
+      "size_bytes": 738,
+      "sha256": "8b3c393c04a6e92e090b494dfdefa6da4cd7bd45e228c9ec567ec58a9f57260b",
+      "notes": "form /V and /DV must both be cleared"
+    },
+    {
+      "path": "pdf/hidden_text.pdf",
+      "category": "pdf",
+      "purpose": "Invisible text (render mode 3) that is extractable but not visible",
+      "requirements": [
+        "PDF-009"
+      ],
+      "size_bytes": 734,
+      "sha256": "9b1b844e73c009efd3e806e782acd1a3a7a88296849e4eb55f05dd3e69766388",
+      "notes": "the classic failure mode: hidden text survives visual redaction"
+    },
+    {
+      "path": "pdf/javascript_action.pdf",
+      "category": "pdf",
+      "purpose": "PDF carrying an embedded JavaScript action",
+      "requirements": [
+        "MALFORMED_DOCUMENT",
+        "PATTERNS"
+      ],
+      "size_bytes": 794,
+      "sha256": "656a2e8aa0665c12ef1e4cf0f74e09451adb936534dc5ae9b9a18e379a781105",
+      "notes": "active content must be neutralised, not executed"
+    },
+    {
+      "path": "pdf/metadata.pdf",
+      "category": "pdf",
+      "purpose": "Sensitive values only in document metadata (/Info dictionary)",
+      "requirements": [
+        "PDF-006"
+      ],
+      "size_bytes": 831,
+      "sha256": "ad2cb8dd57fffcf6bc2c8335e9e48e76b33279609764d1b6bedec11a3853c887",
+      "notes": "tests that metadata is scrubbed, not just page content"
+    },
+    {
+      "path": "pdf/metadata_xmp.pdf",
+      "category": "pdf",
+      "purpose": "Sensitive value in an XMP metadata stream",
+      "requirements": [
+        "PDF-006"
+      ],
+      "size_bytes": 1034,
+      "sha256": "b6fa0efb48ba51441760001ed8d21703cb5a4a8c91fa0de9006697bbb2e6aef9",
+      "notes": "XMP lives in an object stream, not the page tree"
+    },
+    {
+      "path": "pdf/multipage.pdf",
+      "category": "pdf",
+      "purpose": "Two-page PDF with a different secret on each page",
+      "requirements": [
+        "PDF-001",
+        "ISOLATION"
+      ],
+      "size_bytes": 911,
+      "sha256": "c04a5d39295377d84ce98845a56b1d855881120199bb3aa3bc6cf6cfd1b7c8e5",
+      "notes": ""
+    },
+    {
+      "path": "pdf/multiple_occurrences.pdf",
+      "category": "pdf",
+      "purpose": "Several occurrences across lines",
+      "requirements": [
+        "PDF-001",
+        "RED-002"
+      ],
+      "size_bytes": 679,
+      "sha256": "5f8b1726d680925b72634c6ac1f2c539d6843b7b33928663e50e45721ba51bed",
+      "notes": ""
+    },
+    {
+      "path": "pdf/polyglot_pdf_zip.pdf",
+      "category": "pdf",
+      "purpose": "PDF followed by a ZIP archive carrying a hidden payload",
+      "requirements": [
+        "POLYGLOT"
+      ],
+      "size_bytes": 758,
+      "sha256": "eecf017508b6eebe3f1fe0aefb842648ec9073c34ec354ad87c7b37727b314ae",
+      "notes": "detection must use the leading signature; payload must not survive"
+    },
+    {
+      "path": "text/adjacent.txt",
+      "category": "text",
+      "purpose": "Adjacent matches with no separator",
+      "requirements": [
+        "RED-001",
+        "OVERLAP"
+      ],
+      "size_bytes": 53,
+      "sha256": "ac339ca3b73a3a1404786a0fa36799ea337a2f1e85724ed0ec67d81c45d58534",
+      "notes": ""
+    },
+    {
+      "path": "text/case_mixed.txt",
+      "category": "text",
+      "purpose": "Case-insensitive matching must catch all variants",
+      "requirements": [
+        "RED-004",
+        "RED-005"
+      ],
+      "size_bytes": 36,
+      "sha256": "31600064b717df3416ff3ed99a5398bf898936029ca103e7caf053b72852dd9c",
+      "notes": ""
+    },
+    {
+      "path": "text/combined_crlf_unicode_multi.txt",
+      "category": "text",
+      "purpose": "Combined CRLF, unicode and multiple occurrences",
+      "requirements": [
+        "UNICODE",
+        "RED-002",
+        "CORRUPTION"
+      ],
+      "size_bytes": 75,
+      "sha256": "6b4194d3831e621a3bd43452aa6c2627f1e3b5175dfe8110916a929e04748e2c",
+      "notes": ""
+    },
+    {
+      "path": "text/empty.txt",
+      "category": "text",
+      "purpose": "Zero-byte input must not crash or report false success",
+      "requirements": [
+        "MALFORMED_DOCUMENT"
+      ],
+      "size_bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "notes": ""
+    },
+    {
+      "path": "text/encoding_latin1.txt",
+      "category": "text",
+      "purpose": "Latin-1 encoded input must not be silently treated as UTF-8",
+      "requirements": [
+        "UNICODE"
+      ],
+      "size_bytes": 23,
+      "sha256": "76a8c7485c038b83716789df1b51f621c298d06f2f24c087403c1ee52b9c391b",
+      "notes": "bytes are latin-1, not valid UTF-8"
+    },
+    {
+      "path": "text/isolation_a.txt",
+      "category": "text",
+      "purpose": "Cross-document isolation: A's secret must not appear in B's output",
+      "requirements": [
+        "ISOLATION",
+        "ISOLATION-TEST"
+      ],
+      "size_bytes": 59,
+      "sha256": "32049b53612cd48b73b6448192e76ced3a42aae4816bb6e3782fbbcd8438336b",
+      "notes": ""
+    },
+    {
+      "path": "text/isolation_b.txt",
+      "category": "text",
+      "purpose": "Cross-document isolation: B's secret must not appear in A's output",
+      "requirements": [
+        "ISOLATION",
+        "ISOLATION-TEST"
+      ],
+      "size_bytes": 57,
+      "sha256": "612dc2550a093973d596cab1dfa7aa1ae7ce0a63e4ce02fce56a1f66e6fbc87d",
+      "notes": ""
+    },
+    {
+      "path": "text/key_value.txt",
+      "category": "text",
+      "purpose": "Structured key=value text for field-aware detection",
+      "requirements": [
+        "RED-001",
+        "PII"
+      ],
+      "size_bytes": 117,
+      "sha256": "cc708a6dbedd6631cde37e54e316ae98675ee5630f5827fa4eb659cf29f7de03",
+      "notes": ""
+    },
+    {
+      "path": "text/large_1mb.txt",
+      "category": "text",
+      "purpose": "~1 MB input to exercise bounded memory and streaming behaviour",
+      "requirements": [
+        "RESOURCE_LIMITS",
+        "LARGE"
+      ],
+      "size_bytes": 900131,
+      "sha256": "96bfb22e32ca300334466ce0d316f37ed0151341ef7e3cf17db455a78fff6f35",
+      "notes": "deterministic, seeded"
+    },
+    {
+      "path": "text/line_endings_crlf.txt",
+      "category": "text",
+      "purpose": "CRLF line endings must be preserved",
+      "requirements": [
+        "TXT",
+        "CORRUPTION"
+      ],
+      "size_bytes": 25,
+      "sha256": "e009b684fb5a75489dc5f92f06a3ea9afb0a443bdc685942ce73f4e1baac0cb8",
+      "notes": ""
+    },
+    {
+      "path": "text/line_endings_lf.txt",
+      "category": "text",
+      "purpose": "LF line endings must be preserved",
+      "requirements": [
+        "TXT",
+        "CORRUPTION"
+      ],
+      "size_bytes": 22,
+      "sha256": "37e76e5d3028f86b460260358ce4ef23d211effbf96b5d97b7e08c6d272af074",
+      "notes": ""
+    },
+    {
+      "path": "text/line_endings_mixed.txt",
+      "category": "text",
+      "purpose": "Mixed LF and CRLF must be preserved byte-for-byte",
+      "requirements": [
+        "TXT",
+        "CORRUPTION"
+      ],
+      "size_bytes": 44,
+      "sha256": "b33e19c2e13534a68cb8106c9134d13f7ac07f78d5310d3b32368b990f4b2bc0",
+      "notes": ""
+    },
+    {
+      "path": "text/negative_absent.txt",
+      "category": "text",
+      "purpose": "Negative case: rule matches nothing, output must be unchanged",
+      "requirements": [
+        "RED-003"
+      ],
+      "size_bytes": 52,
+      "sha256": "3d5625f9a4418a27dc12a45573a824a22ec382b879365f7628b462cf48479bbd",
+      "notes": ""
+    },
+    {
+      "path": "text/negative_false_positive.txt",
+      "category": "text",
+      "purpose": "Legitimate data that must NOT be redacted by PII presets",
+      "requirements": [
+        "FALSE_POSITIVE"
+      ],
+      "size_bytes": 94,
+      "sha256": "20610a8e2d8e57f07d62caf1787c4639980c493c36fcc76cc3df49a1b13a6393",
+      "notes": ""
+    },
+    {
+      "path": "text/negative_substring.txt",
+      "category": "text",
+      "purpose": "Word-boundary case: substring must not match when boundary is on",
+      "requirements": [
+        "RED-007"
+      ],
+      "size_bytes": 71,
+      "sha256": "bf9c712ec9db4066f59f2cb98649925c4e040f2d84792604e040872b468e20e8",
+      "notes": ""
+    },
+    {
+      "path": "text/overlapping.txt",
+      "category": "text",
+      "purpose": "Overlapping matches must resolve deterministically without corruption",
+      "requirements": [
+        "OVERLAP"
+      ],
+      "size_bytes": 11,
+      "sha256": "5ff465392ea798f0a48607e9e15f62e6c7e2f1503b28e47527a38ef03fadab7c",
+      "notes": ""
+    },
+    {
+      "path": "text/phrase_match.txt",
+      "category": "text",
+      "purpose": "Multi-word phrase must match as a unit",
+      "requirements": [
+        "RED-006"
+      ],
+      "size_bytes": 72,
+      "sha256": "d09eceeb3b51065b02b1f907a0a5545d6e5d088268f74011aef80487e4689f59",
+      "notes": ""
+    },
+    {
+      "path": "text/positive_basic.txt",
+      "category": "text",
+      "purpose": "Ordinary positive case: single occurrence with surrounding content",
+      "requirements": [
+        "RED-001",
+        "CORRUPTION"
+      ],
+      "size_bytes": 80,
+      "sha256": "4660b0b0bf39ec357b5eec26b0fadf257074576112dc32031df5e9bf7a1ce951",
+      "notes": ""
+    },
+    {
+      "path": "text/positive_multiple.txt",
+      "category": "text",
+      "purpose": "Multiple occurrences must all be redacted",
+      "requirements": [
+        "RED-002"
+      ],
+      "size_bytes": 77,
+      "sha256": "3d98b354b72171aa18ee217237039cad162986e07c9ee4b84b48deb73098b2c4",
+      "notes": ""
+    },
+    {
+      "path": "text/regex_invalid.txt",
+      "category": "text",
+      "purpose": "Invalid regex input must be rejected, not crash",
+      "requirements": [
+        "RED-REGEX-002"
+      ],
+      "size_bytes": 66,
+      "sha256": "6f1b898b4fb85b24081114b944c7d99a6970c1152efb632104e40ab7d95dd1a2",
+      "notes": ""
+    },
+    {
+      "path": "text/regex_valid.txt",
+      "category": "text",
+      "purpose": "Valid regex targets: email, card, IPv4 (RFC 5737 range)",
+      "requirements": [
+        "RED-REGEX-001"
+      ],
+      "size_bytes": 121,
+      "sha256": "bc59b0b15954f41ef24fb7b2d6c9dbe917b7a7ee8fdfd182efc67c8d47e93bd6",
+      "notes": ""
+    },
+    {
+      "path": "text/special_chars.txt",
+      "category": "text",
+      "purpose": "Special characters must be treated literally, not as regex syntax",
+      "requirements": [
+        "RED-008"
+      ],
+      "size_bytes": 77,
+      "sha256": "81d385f82b907d3253b39a5239c8d4c4cc0fd1baa538bffde87924a7c3c4786e",
+      "notes": ""
+    },
+    {
+      "path": "text/unicode_astral.txt",
+      "category": "text",
+      "purpose": "Astral-plane (surrogate pair) content",
+      "requirements": [
+        "UNICODE"
+      ],
+      "size_bytes": 29,
+      "sha256": "b64fe46e44570417192d37007cee87566ac4d77d2b066522bf1c312b11ba5f37",
+      "notes": ""
+    },
+    {
+      "path": "text/unicode_bom.txt",
+      "category": "text",
+      "purpose": "UTF-8 BOM prefix must be preserved and not duplicated",
+      "requirements": [
+        "UNICODE"
+      ],
+      "size_bytes": 31,
+      "sha256": "6662cb30f354002e55d23aa660106a89ff3ada23c3a8de2c84691b8ad3f6ce09",
+      "notes": ""
+    },
+    {
+      "path": "text/unicode_combining.txt",
+      "category": "text",
+      "purpose": "Combining diacritics adjacent to the target",
+      "requirements": [
+        "UNICODE"
+      ],
+      "size_bytes": 25,
+      "sha256": "124630b71e88595ac7d13656cffcf33e52409119307c6b7ea288735c3c751e3f",
+      "notes": ""
+    },
+    {
+      "path": "text/unicode_nfc.txt",
+      "category": "text",
+      "purpose": "NFC accented and CJK content must survive redaction",
+      "requirements": [
+        "UNICODE",
+        "RED-009"
+      ],
+      "size_bytes": 48,
+      "sha256": "1bea1da291d6b339aee6fcf758bb6a0cce7821fba64c49ee6b467a5e3e8709ec",
+      "notes": ""
+    },
+    {
+      "path": "text/unicode_nfd.txt",
+      "category": "text",
+      "purpose": "NFD decomposed content must survive redaction",
+      "requirements": [
+        "UNICODE",
+        "RED-009"
+      ],
+      "size_bytes": 45,
+      "sha256": "7abb497bf4aa6c20e8b46ec310723e0d4f531d762a5fbaae2c4113f7db64c825",
+      "notes": ""
+    },
+    {
+      "path": "text/unicode_rtl.txt",
+      "category": "text",
+      "purpose": "RTL script surrounding an ASCII target",
+      "requirements": [
+        "UNICODE"
+      ],
+      "size_bytes": 33,
+      "sha256": "8536e38e961a5bb4e60b7cdd51fdc19b3941a01c324109fec97b99f15fd51952",
+      "notes": ""
+    },
+    {
+      "path": "text/unicode_zero_width.txt",
+      "category": "text",
+      "purpose": "Zero-width space inside a keyword: must not match, must not corrupt",
+      "requirements": [
+        "UNICODE"
+      ],
+      "size_bytes": 22,
+      "sha256": "94c94936ef1b83386886aaf40a69384cb2141f4b9ad34da0f7aad2fa1766dd19",
+      "notes": ""
+    },
+    {
+      "path": "text/whitespace_only.txt",
+      "category": "text",
+      "purpose": "Whitespace-only document",
+      "requirements": [
+        "MALFORMED_DOCUMENT",
+        "CORRUPTION"
+      ],
+      "size_bytes": 12,
+      "sha256": "be81c0107bb14da866e3e6d67cad5b778b809615526438c61f1ad519f998ffe5",
+      "notes": ""
+    }
+  ]
+}

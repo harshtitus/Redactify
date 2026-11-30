@@ -1,0 +1,21 @@
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf
+*.docx binary
+*.pdf binary
+*.xlsx binary
+*.pptx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tif binary
+*.tiff binary
+*.bmp binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.onnx binary
+*.zip binary
+tests/fixtures/** -text
+Agents/tests/fixtures/** -text

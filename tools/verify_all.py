@@ -1,0 +1,320 @@
+"""One-command Redactify verification gate. One line per check, details only
+for a failure, exit code 1 if anything failed.
+
+Python port of ``tools/verify_all.ps1`` (Windows parity).
+
+Options mirror the .ps1 switches:
+
+--quick               Skip the test suites (syntax, cargo check and tsc only).
+--skip-quality-gates  Skip the TRD §20 quality gates verification.
+
+Read-only: runs checks, edits nothing. Safe to run from any directory; it
+changes to the repo root first.
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import List, Optional, Sequence, Tuple
+
+DETAIL_INDENT = "    "
+DETAIL_LIMIT = 15
+PROTECTED_DIFF_FAIL_DETAIL_LIMIT = 5
+
+# Same list as $protected in tools/verify_all.ps1, which is the single source
+# for the protected list. Do not re-list the paths elsewhere.
+_PROTECTED = (
+    "AGENTS.md",
+    "tests/fixtures",
+    "Agents/tests/fixtures",
+    "Agents/config/default-presets.json",
+    "Agents/PROTECTED.sha256",
+    "docs/REDACTIFY_TRD_1_4.md",
+    "docs/REDACTIFY_CONOPS.md",
+    "Archive/",
+    ".github/hooks/**",
+    ".github/agents",
+)
+
+
+def protected_paths() -> List[str]:
+    """The protected paths, identical to the .ps1's $protected array."""
+    return list(_PROTECTED)
+
+
+def find_tool(name: str) -> Optional[str]:
+    """Locate an external tool on PATH (cargo, npx, git, ...)."""
+    return shutil.which(name)
+
+
+def find_interpreter(repo_root: Path, is_windows: Optional[bool] = None) -> Path:
+    """Return the Python interpreter to drive the checks with.
+
+    If this script itself runs inside the repo's ``.venv``, ``sys.executable``
+    is already the right interpreter. Otherwise fall back to the venv layout:
+    ``.venv/Scripts/python.exe`` on Windows, ``.venv/bin/python`` elsewhere
+    (the .ps1 hardcodes the Windows form; this generalises it per OS).
+    """
+    if is_windows is None:
+        is_windows = os.name == "nt"
+    venv_dir = repo_root / ".venv"
+    exe = Path(sys.executable)
+    try:
+        exe.relative_to(venv_dir)
+        return exe
+    except ValueError:
+        pass
+    if is_windows:
+        return venv_dir / "Scripts" / "python.exe"
+    return venv_dir / "bin" / "python"
+
+
+def default_ocr_bin() -> Optional[str]:
+    """The .ps1's default Windows Tesseract path, when it actually exists.
+
+    Decision: the engine's ``configure_tesseract()`` only reads
+    ``REDACTIFY_OCR_BIN`` and never probes an install path itself, so the gate
+    must keep supplying the same default the .ps1 did -- but only when the
+    variable is unset and the path exists. The env var is what
+    ``configure_tesseract()`` applies to pytesseract, so the lookup is still
+    done through the engine's own mechanism.
+    """
+    if os.name != "nt":
+        return None
+    candidate = Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
+    if candidate.is_file():
+        return str(candidate)
+    return None
+
+
+def resolve_tool_cmd(cmd: Sequence[str]) -> Optional[List[str]]:
+    """Replace a bare command name with its full PATH resolution.
+
+    PowerShell resolves ``npx`` to ``npx.cmd`` when invoking a check; raw
+    subprocess does not, so the resolved path must be substituted (None when
+    the tool is missing, which the .ps1 reports as exit 127).
+    """
+    resolved = find_tool(cmd[0])
+    if resolved is None:
+        return None
+    return [resolved, *cmd[1:]]
+
+
+def format_check_line(name: str, status: str, code: int) -> str:
+    """'{0,-18} {1} (exit {2})' as in the .ps1."""
+    return "{:<18} {} (exit {})".format(name, status, code)
+
+
+def _useful_lines(raw: Sequence[str]) -> List[str]:
+    return [line for line in raw if line.strip()]
+
+
+def run_check(name: str, cmd: Sequence[str], show_tail: bool = False) -> Tuple[str, int, List[str]]:
+    """Run one check. Returns (status, exit_code, detail lines).
+
+    Detail lines are the filtered, non-blank output, truncated to the first
+    15 lines (or the last 15 for test runners whose summary comes last). The
+    caller applies the 4-space indent when printing.
+    """
+    try:
+        proc = subprocess.run(
+            list(cmd),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+        )
+        code = proc.returncode
+        lines = _useful_lines(proc.stdout.splitlines())
+    except OSError as exc:
+        code = 127
+        lines = [str(exc)]
+
+    status = "PASS" if code == 0 else "FAIL"
+    if code != 0:
+        shown = lines[-DETAIL_LIMIT:] if show_tail else lines[:DETAIL_LIMIT]
+        return status, code, shown
+    return status, code, []
+
+
+def evaluate_protected_diff(repo_root: Path, git_exe: str) -> Tuple[str, Optional[int], List[str]]:
+    """Protected-paths diff. Returns (status, exit code, output lines).
+
+    Status is 'SKIP' (not a repo / no commits), 'FAIL' (git error),
+    'CHANGED' (protected files touched) or 'PASS' (clean). The returned lines
+    are already formatted and printed as-is, matching the .ps1's plain
+    'protected-diff ...' lines.
+    """
+
+    def git(args: Sequence[str]) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [git_exe, *args],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            cwd=str(repo_root),
+        )
+
+    if git_exe is None:
+        return (
+            "SKIP",
+            None,
+            ["protected-diff SKIP (git not found on PATH: protected files are NOT being checked)"],
+        )
+
+    in_repo = git(["rev-parse", "--is-inside-work-tree"]).returncode == 0
+    has_commit = False
+    if in_repo:
+        has_commit = git(["rev-parse", "--verify", "HEAD"]).returncode == 0
+
+    if not in_repo:
+        return (
+            "SKIP",
+            None,
+            ["protected-diff SKIP (not a git repository: protected files are NOT being checked)"],
+        )
+    if not has_commit:
+        return (
+            "SKIP",
+            None,
+            ["protected-diff SKIP (no commits yet: nothing to compare against)"],
+        )
+
+    proc = git(["diff", "HEAD", "--stat", "--", *protected_paths()])
+    lines = _useful_lines(proc.stdout.splitlines())
+    if proc.returncode != 0:
+        detail = [DETAIL_INDENT + line for line in lines[:PROTECTED_DIFF_FAIL_DETAIL_LIMIT]]
+        return "FAIL", proc.returncode, ["protected-diff FAIL (git exit {})".format(proc.returncode)] + detail
+    if lines:
+        return "FAIL", proc.returncode, ["protected-diff CHANGED"] + [DETAIL_INDENT + line for line in lines]
+    return "PASS", 0, ["protected-diff clean"]
+
+
+def ensure_ocr_env() -> None:
+    """Set REDACTIFY_OCR_BIN if unset and the default install path exists.
+
+    Mirrors the .ps1: the variable wins, the default is only a fallback, and
+    it is set for this process so the pytest run inherits the same binary.
+    configure_tesseract() (run by the ocr-engine check) applies it.
+    """
+    if not os.environ.get("REDACTIFY_OCR_BIN"):
+        default = default_ocr_bin()
+        if default:
+            os.environ["REDACTIFY_OCR_BIN"] = default
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--quick", action="store_true", help="skip the test suites")
+    parser.add_argument(
+        "--skip-quality-gates", action="store_true", help="skip the TRD §20 quality gates verification"
+    )
+    args = parser.parse_args(argv)
+
+    repo_root = Path(__file__).resolve().parent.parent
+    os.chdir(repo_root)
+
+    py = str(find_interpreter(repo_root))
+    manifest = "src-tauri/Cargo.toml"
+    failed = False
+    warned = False
+
+    checks: List[Tuple[str, List[str], bool]] = [
+        ("py-syntax", [py, "tools/check_syntax.py"], False),
+        ("cargo-check", ["cargo", "check", "--manifest-path", manifest, "--message-format=short", "-q"], False),
+        ("tsc", ["npx", "tsc", "--noEmit", "--pretty", "false"], False),
+        # The frontend suite was previously invisible to this gate: tsc
+        # type-checks src/ but runs no tests, so 35 failing vitest cases still
+        # printed RESULT: PASS.
+        ("vitest", ["npx", "vitest", "run", "--reporter=basic"], True),
+    ]
+
+    for name, cmd, show_tail in checks:
+        resolved = resolve_tool_cmd(cmd)
+        if resolved is None:
+            status, code, detail = "FAIL", 127, ["'{}' not found on PATH".format(cmd[0])]
+        else:
+            status, code, detail = run_check(name, resolved, show_tail=show_tail)
+        print(format_check_line(name, status, code))
+        if code != 0:
+            failed = True
+            for line in detail:
+                print(DETAIL_INDENT + line)
+
+    # OCR is required (owner decision 2026-11-15): a missing Tesseract FAILS
+    # the gate instead of letting pytest skip the OCR tests. Probed through
+    # the engine's own configuration.
+    ensure_ocr_env()
+    ocr_probe = (
+        "import pytesseract; from redactify.formats.image_format import configure_tesseract; "
+        "configure_tesseract(); print(pytesseract.get_tesseract_version())"
+    )
+    name, cmd, show_tail = "ocr-engine", [py, "-c", ocr_probe], False
+    status, code, detail = run_check(name, cmd, show_tail=show_tail)
+    print(format_check_line(name, status, code))
+    if code != 0:
+        failed = True
+        for line in detail:
+            print(DETAIL_INDENT + line)
+
+    if not args.skip_quality_gates:
+        for name, cmd, show_tail in [
+            ("quality-gates", [py, "tools/verify_quality_gates.py"], True),
+            ("qg-lang-py", [py, "tools/verify_quality_gates.py", "--language-checkers", "--skip-rust"], True),
+            ("audit-cov", [py, "tools/audit_test_coverage.py"], True),
+        ]:
+            resolved = resolve_tool_cmd(cmd)
+            if resolved is None:
+                status, code, detail = "FAIL", 127, ["'{}' not found on PATH".format(cmd[0])]
+            else:
+                status, code, detail = run_check(name, resolved, show_tail=show_tail)
+            print(format_check_line(name, status, code))
+            if code != 0:
+                failed = True
+                for line in detail:
+                    print(DETAIL_INDENT + line)
+
+    if not args.quick:
+        for name, cmd, show_tail in [
+            ("cargo-test", ["cargo", "test", "--manifest-path", manifest, "-q"], True),
+            ("pytest", [py, "-m", "pytest", "-q"], True),
+        ]:
+            exe_missing = find_tool(cmd[0]) is None and cmd[0] != py
+            if exe_missing:
+                status, code, detail = "FAIL", 127, ["'{}' not found on PATH".format(cmd[0])]
+            else:
+                status, code, detail = run_check(name, cmd, show_tail=show_tail)
+            print(format_check_line(name, status, code))
+            if code != 0:
+                failed = True
+                for line in detail:
+                    print(DETAIL_INDENT + line)
+
+    # Protected paths must be untouched. CHANGED is expected only if YOU
+    # edited one. Needs a git repository with at least one commit; without one
+    # it cannot check, and says so instead of failing.
+    git_exe = find_tool("git")
+    status, code, lines = evaluate_protected_diff(repo_root, git_exe)
+    for line in lines:
+        print(line)
+    if status in ("FAIL", "CHANGED"):
+        failed = True
+    elif status == "SKIP":
+        warned = True
+
+    if failed:
+        print("RESULT: FAIL")
+        return 1
+    if warned:
+        print("RESULT: PASS (with warnings)")
+        return 0
+    print("RESULT: PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

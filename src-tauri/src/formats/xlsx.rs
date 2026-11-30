@@ -1,0 +1,438 @@
+//! XLSX adapter (TRD section 29).
+//!
+//! Supports worksheets, shared strings, inline strings, comments, hidden
+//! sheets and workbook metadata. Hidden sheets are processed like visible
+//! ones: "hidden" is a view setting, not a protection, so a value on a hidden
+//! sheet would otherwise survive sanitisation.
+
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+use crate::error::{RedactifyError, Result};
+use crate::formats::traits::{ContentSegment, DocumentAdapter, UnsupportedContent};
+use crate::models::DocumentLocation;
+
+/// Adapter for `.xlsx` and `.xlsm` files.
+pub struct XlsxAdapter {
+    path: PathBuf,
+    /// part name -> XML
+    parts: HashMap<String, String>,
+    segments: Vec<ContentSegment>,
+    /// segment_id -> (part name, byte range)
+    locations: HashMap<String, String>,
+    formula_touched: bool,
+    /// Archive members that are neither XML nor relationships: charts,
+    /// pivot caches, embedded objects, media.
+    binary_parts: Vec<String>,
+}
+
+impl XlsxAdapter {
+    /// Build an adapter for `path`.
+    pub fn new(path: &Path) -> Result<Self> {
+        Ok(Self {
+            path: path.to_path_buf(),
+            parts: HashMap::new(),
+            segments: Vec::new(),
+            locations: HashMap::new(),
+            formula_touched: false,
+            binary_parts: Vec::new(),
+        })
+    }
+
+    /// Text nodes in a worksheet or shared-strings part.
+    fn text_nodes(xml: &str) -> Vec<(usize, usize, String)> {
+        let mut nodes = Vec::new();
+        for tag in ["<t>", "<t ", "<v>"] {
+            let mut cursor = 0;
+            while let Some(open) = xml[cursor..].find(tag) {
+                let open = cursor + open;
+                let Some(gt) = xml[open..].find('>') else {
+                    break;
+                };
+                let body_start = open + gt + 1;
+                let close = if tag.starts_with("<t") {
+                    "</t>"
+                } else {
+                    "</v>"
+                };
+                let Some(end) = xml[body_start..].find(close) else {
+                    break;
+                };
+                let body_end = body_start + end;
+                // The segment is the decoded text; it is encoded once on
+                // write (D-127).
+                nodes.push((body_start, body_end, super::unescape_xml_text(&xml[body_start..body_end])));
+                cursor = body_end;
+            }
+        }
+        nodes.sort_by_key(|(start, _, _)| *start);
+        nodes
+    }
+}
+
+impl DocumentAdapter for XlsxAdapter {
+    fn format_name(&self) -> &'static str {
+        "xlsx"
+    }
+
+    fn open(&mut self) -> Result<()> {
+        let file = std::fs::File::open(&self.path)?;
+        let mut archive =
+            zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
+
+        // A member-count flood is refused before any member is opened.
+        super::check_member_count(archive.len())?;
+
+        if archive.by_name("[Content_Types].xml").is_err()
+            || archive.by_name("xl/workbook.xml").is_err()
+        {
+            return Err(RedactifyError::CorruptedDocument);
+        }
+
+        // Record the members no text extraction reaches, so the adapter can
+        // report them as uninspected instead of staying silent about them.
+        self.binary_parts = super::zip_non_text_members(&self.path);
+
+        let names: Vec<String> = (0..archive.len())
+            .filter_map(|index| {
+                archive
+                    .by_index(index)
+                    .ok()
+                    .and_then(|entry| entry.name().ok().map(|name| name.to_string()))
+            })
+            .filter(|name| {
+                name.starts_with("xl/worksheets/")
+                    || name == "xl/sharedStrings.xml"
+                    || name.starts_with("xl/comments")
+                    || name.starts_with("xl/chartsheets/")
+            })
+            .collect();
+
+        for name in names {
+            let Ok(mut entry) = archive.by_name(&name) else {
+                continue;
+            };
+            // Bounded read: a part whose decompressed size exceeds the
+            // resource limit is a decompression attack, not a document.
+            let bytes = super::read_member_bounded(&mut entry)?;
+            let buffer = String::from_utf8(bytes)
+                .map_err(|_| RedactifyError::CorruptedDocument)?;
+
+            let nodes = Self::text_nodes(&buffer);
+            for (index, (_, _, text)) in nodes.into_iter().enumerate() {
+                if text.is_empty() {
+                    continue;
+                }
+                let segment_id = format!("{name}#{index}");
+                self.segments.push(ContentSegment {
+                    segment_id: segment_id.clone(),
+                    content: text,
+                    location: DocumentLocation::Spreadsheet {
+                        sheet: name.clone(),
+                        cell: index.to_string(),
+                    },
+                    segment_type: "xlsx_cell".to_string(),
+                });
+                self.locations.insert(segment_id, name.clone());
+            }
+            self.parts.insert(name, buffer);
+        }
+
+        if self.parts.is_empty() {
+            return Err(RedactifyError::CorruptedDocument);
+        }
+        Ok(())
+    }
+
+    fn segments(&self) -> Vec<ContentSegment> {
+        self.segments.clone()
+    }
+
+    fn replace_segment(&mut self, segment_id: &str, new_content: &str) -> Result<()> {
+        let part_name = self
+            .locations
+            .get(segment_id)
+            .ok_or(RedactifyError::InvalidDocument)?
+            .clone();
+
+        // Re-locate the node, because earlier replacements in the same part
+        // shift later offsets.
+        let index: usize = segment_id
+            .rsplit_once('#')
+            .and_then(|(_, value)| value.parse().ok())
+            .ok_or(RedactifyError::InvalidDocument)?;
+
+        let xml = self
+            .parts
+            .get_mut(&part_name)
+            .ok_or(RedactifyError::InvalidDocument)?;
+        let nodes = Self::text_nodes(xml);
+        let (start, end, original) = nodes
+            .get(index)
+            .cloned()
+            .ok_or(RedactifyError::InvalidDocument)?;
+
+        if original.starts_with('=') {
+            self.formula_touched = true;
+        }
+
+        let escaped = super::escape_xml_text(new_content);
+        xml.replace_range(start..end, &escaped);
+
+        if let Some(segment) = self
+            .segments
+            .iter_mut()
+            .find(|segment| segment.segment_id == segment_id)
+        {
+            segment.content = new_content.to_string();
+        }
+        Ok(())
+    }
+
+    fn sanitize_metadata(&mut self) -> Result<()> {
+        let file = std::fs::File::open(&self.path)?;
+        let mut archive =
+            zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
+        let Ok(mut entry) = archive.by_name("docProps/core.xml") else {
+            return Ok(());
+        };
+        let mut buffer = String::new();
+        entry
+            .read_to_string(&mut buffer)
+            .map_err(|_| RedactifyError::CorruptedDocument)?;
+        drop(entry);
+        drop(archive);
+
+        for tag in [
+            "dc:creator",
+            "cp:lastModifiedBy",
+            "dc:title",
+            "dc:subject",
+            "dc:description",
+            "cp:keywords",
+            "cp:category",
+            "dc:identifier",
+            "dc:language",
+        ] {
+            let open = format!("<{tag}");
+            let close = format!("</{tag}>");
+            let mut cursor = 0;
+            while let Some(start) = buffer[cursor..].find(&open) {
+                let start = cursor + start;
+                let Some(gt) = buffer[start..].find('>') else {
+                    break;
+                };
+                let body_start = start + gt + 1;
+                let Some(end) = buffer[body_start..].find(&close) else {
+                    break;
+                };
+                let body_end = body_start + end;
+                buffer.replace_range(body_start..body_end, "");
+                cursor = body_end;
+            }
+        }
+        self.parts.insert("docProps/core.xml".to_string(), buffer);
+        Ok(())
+    }
+
+    fn save(&self, destination: &Path) -> Result<()> {
+        super::ensure_parent_dir(destination)?;
+
+        let source = std::fs::File::open(&self.path)?;
+        let mut archive =
+            zip::ZipArchive::new(source).map_err(|_| RedactifyError::CorruptedDocument)?;
+
+        let file = std::fs::File::create(destination)?;
+        let mut writer = zip::ZipWriter::new(file);
+        let options: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .last_modified_time(
+                zip::DateTime::from_date_and_time(1980, 1, 1, 0, 0, 0)
+                    .map_err(|_| RedactifyError::IoError)?,
+            );
+
+        for index in 0..archive.len() {
+            let mut entry = archive
+                .by_index(index)
+                .map_err(|_| RedactifyError::CorruptedDocument)?;
+            // zip 9 returns the member name as a Result: a name that cannot
+            // be decoded is a malformed archive, not a writable part.
+            let name = entry
+                .name()
+                .map_err(|_| RedactifyError::CorruptedDocument)?
+                .to_string();
+            let mut contents = Vec::new();
+            entry
+                .read_to_end(&mut contents)
+                .map_err(|_| RedactifyError::IoError)?;
+            drop(entry);
+
+            if let Some(replacement) = self.parts.get(&name) {
+                contents = replacement.as_bytes().to_vec();
+            }
+
+            writer
+                .start_file(&name, options)
+                .map_err(|_| RedactifyError::IoError)?;
+            writer
+                .write_all(&contents)
+                .map_err(|_| RedactifyError::IoError)?;
+        }
+
+        writer.finish().map_err(|_| RedactifyError::IoError)?;
+        Ok(())
+    }
+
+    fn unsupported_content(&self) -> Vec<UnsupportedContent> {
+        let mut warnings = Vec::new();
+        // Only the members that actually exist are uninspected; a workbook
+        // with no charts, media or embedded objects was inspected in full.
+        if !self.binary_parts.is_empty() {
+            // One sentence, one count, and the same closing clause as DOCX:
+            // `save` copies every member it does not replace, and a non-text
+            // member is never in `parts`, so these reach the output verbatim.
+            warnings.push(UnsupportedContent::new(
+                self.binary_parts.len(),
+                format!(
+                    "{} package member(s) are not text (charts, pivot caches or embedded objects) \
+                     and were not inspected: {:?}. They are carried over to the output unchanged, \
+                     because redaction cannot scan them; review them yourself before distributing.",
+                    self.binary_parts.len(),
+                    self.binary_parts
+                ),
+            ));
+        }
+        if self.formula_touched {
+            warnings.push(UnsupportedContent::one(
+                "A formula was modified. This may change workbook behaviour; review the \
+                 affected cells.",
+            ));
+        }
+        warnings
+    }
+
+    /// The core properties as they now stand (TRD section 57, input (2)). A
+    /// job that sanitised metadata blanked them, so the scan finds nothing; a
+    /// job that did not leaves the original values for the rules to find.
+    fn metadata_fields(&self) -> Vec<String> {
+        let Ok(file) = std::fs::File::open(&self.path) else {
+            return Vec::new();
+        };
+        let Ok(mut archive) = zip::ZipArchive::new(file) else {
+            return Vec::new();
+        };
+        let Ok(mut entry) = archive.by_name("docProps/core.xml") else {
+            return Vec::new();
+        };
+        let mut buffer = String::new();
+        if entry.read_to_string(&mut buffer).is_err() {
+            return Vec::new();
+        }
+        super::ooxml_property_values(
+            &buffer,
+            &[
+                "dc:creator",
+                "cp:lastModifiedBy",
+                "dc:title",
+                "dc:subject",
+                "dc:description",
+                "cp:keywords",
+                "cp:category",
+                "dc:identifier",
+                "dc:language",
+            ],
+        )
+    }
+
+    fn metadata_inspectable(&self) -> bool {
+        true
+    }
+
+    /// Whether the comments were inspected (TRD section 27).
+    ///
+    /// Every `xl/comments*` member is read as a content segment, so its text
+    /// passes through the same rules as cell text.
+    fn annotations_inspectable(&self) -> bool {
+        true
+    }
+
+    /// Nothing, deliberately.
+    ///
+    /// A comment is already a content segment, so returning it here as well
+    /// would have verification count one value twice. See the DOCX adapter for
+    /// the same reasoning.
+    fn annotations_fields(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Every member's decompressed bytes (TRD section 57, input (3)): a value
+    /// in a property part, a settings part or any other XML member is caught
+    /// here even though it is no cell text.
+    fn raw_container_bytes(&self) -> Result<Vec<Vec<u8>>> {
+        super::zip_member_bytes(&self.path)
+    }
+
+    fn raw_content_inspectable(&self) -> bool {
+        true
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use std::io::Write;
+    use std::path::Path;
+
+    /// A minimal workbook whose one shared string is `shared_xml` (raw XML text).
+    pub(crate) fn write_xlsx(path: &Path, shared_xml: &str) {
+        let file = std::fs::File::create(path).unwrap();
+        let mut writer = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, body) in [
+            ("[Content_Types].xml", "<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"></Types>".to_string()),
+            ("xl/workbook.xml", "<workbook/>".to_string()),
+            ("xl/sharedStrings.xml", format!("<sst><si><t>{shared_xml}</t></si></sst>")),
+            ("xl/worksheets/sheet1.xml", "<worksheet><sheetData><row><c t=\"s\"><v>0</v></c></row></sheetData></worksheet>".to_string()),
+        ] {
+            writer.start_file(name, options).unwrap();
+            writer.write_all(body.as_bytes()).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod d127_entities {
+    //! D-127: a cell's text is decoded for matching and encoded once on write.
+    use super::*;
+    use std::io::Read;
+
+    fn shared(path: &Path) -> String {
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        let mut text = String::new();
+        archive.by_name("xl/sharedStrings.xml").unwrap().read_to_string(&mut text).unwrap();
+        text
+    }
+
+    #[test]
+    fn an_entity_in_a_cell_is_decoded_for_matching_and_written_back_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.xlsx");
+        test_support::write_xlsx(&path, "Smith &amp; Sons &lt;UK&gt; 123");
+        let mut adapter = XlsxAdapter::new(&path).unwrap();
+        adapter.open().unwrap();
+        let cell = adapter.segments().into_iter().find(|s| s.content.contains("Sons")).unwrap();
+        assert_eq!(cell.content, "Smith & Sons <UK> 123", "the segment is the decoded text");
+        adapter.replace_segment(&cell.segment_id, "[RDT-ORG-0001] 123").unwrap();
+        let out = dir.path().join("b.xlsx");
+        adapter.save(&out).unwrap();
+        assert!(shared(&out).contains("<t>[RDT-ORG-0001] 123</t>"), "{}", shared(&out));
+        let mut again = XlsxAdapter::new(&out).unwrap();
+        again.open().unwrap();
+        let restored_cell = again.segments().into_iter().find(|s| s.content.contains("123")).unwrap();
+        again.replace_segment(&restored_cell.segment_id, "Smith & Sons <UK> 123").unwrap();
+        let back = dir.path().join("c.xlsx");
+        again.save(&back).unwrap();
+        assert!(shared(&back).contains("<t>Smith &amp; Sons &lt;UK&gt; 123</t>"), "{}", shared(&back));
+    }
+}

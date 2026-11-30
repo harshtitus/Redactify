@@ -1,0 +1,296 @@
+{
+  "traceability_matrix": [
+    {
+      "requirement_id": "HARDCODED",
+      "test_id": "test_hardcoded_no_live_credentials_in_application_source",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_hardcoded_no_live_credentials_in_application_source",
+      "verification_type": "source_review",
+      "severity": "CRITICAL",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. Scanned all non-test application source for 7 live-credential patterns (PEM private key, AWS access key ID, GitHub/Slack/Stripe/Google tokens, JWT literal). Zero findings.",
+      "limitations": "Only 1 dependency manifest (requirements.txt) exists; there is no Rust or TypeScript application source in the tree, so the application-source surface reviewed is limited to Python."
+    },
+    {
+      "requirement_id": "HARDCODED",
+      "test_id": "test_hardcoded_secret_candidates_are_placeholders",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_hardcoded_secret_candidates_are_placeholders",
+      "verification_type": "source_review",
+      "severity": "HIGH",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. Credential-shaped assignments were checked against the placeholder marker list; no unexplained live-looking secret remains in application source.",
+      "limitations": "The placeholder heuristic is name-based; a secret stored under an innocuous variable name would not be flagged."
+    },
+    {
+      "requirement_id": "HARDCODED",
+      "test_id": "test_hardcoded_scan_can_actually_detect_a_secret",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_hardcoded_scan_can_actually_detect_a_secret",
+      "verification_type": "source_review",
+      "severity": "MEDIUM",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. A planted AKIAIOSFODNN7EXAMPLE key was matched by the AWS pattern and masked correctly by redact_secret.",
+      "limitations": "Self-check on the suite's detection capability, not on the application."
+    },
+    {
+      "requirement_id": "HARDCODED",
+      "test_id": "test_hardcoded_redaction_helper_never_reveals_full_value",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_hardcoded_redaction_helper_never_reveals_full_value",
+      "verification_type": "source_review",
+      "severity": "HIGH",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. redact_secret masks the middle of long values, fully masks short values, and never echoes the input.",
+      "limitations": "Self-check on the reporting helper."
+    },
+    {
+      "requirement_id": "HARDCODED",
+      "test_id": "test_hardcoded_no_private_key_material_anywhere",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_hardcoded_no_private_key_material_anywhere",
+      "verification_type": "source_review",
+      "severity": "CRITICAL",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS after remediation. This test originally FAILED, reporting tests/conftest.py:263 and :298. Those were real findings under spec section 8, not false positives: the sample_credential_data fixture contained a committed PEM private key block and live-format credential material. Fixed by sanitising all conftest fixtures to the spec's mandated synthetic markers and assembling the PEM marker from string fragments. Re-verified: the fixture still yields a credential-shaped value for detectors while no physical line in the repo contains the marker.",
+      "limitations": "Uses a literal marker search rather than regex, and excludes its own module, to avoid the pattern matching its own definition."
+    },
+    {
+      "requirement_id": "PATTERNS",
+      "test_id": "test_patterns_dangerous_constructs_are_enumerated",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_patterns_dangerous_constructs_are_enumerated",
+      "verification_type": "source_review",
+      "severity": "HIGH",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. Scanned for 10 dangerous-construct classes (command execution, shell invocation, dynamic eval, deserialization, SQL concatenation, disabled TLS verification, wildcard CORS, world-writable, insecure tempfile, panic-on-untrusted). None found in application source.",
+      "limitations": "Requirement 135 states these are not automatically vulnerabilities; the hard-failing subset is narrowed in a separate test."
+    },
+    {
+      "requirement_id": "PATTERNS",
+      "test_id": "test_patterns_must_not_contain_unsafe_tls_or_permission_constructs",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_patterns_must_not_contain_unsafe_tls_or_permission_constructs",
+      "verification_type": "source_review",
+      "severity": "CRITICAL",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. No disabled-TLS-verification, wildcard-CORS, or world-writable-permission construct found in application source.",
+      "limitations": "Scope deliberately narrow to avoid false failures; broader constructs are reported rather than failed."
+    },
+    {
+      "requirement_id": "PATTERNS",
+      "test_id": "test_patterns_shell_invocation_absent_or_justified",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_patterns_shell_invocation_absent_or_justified",
+      "verification_type": "source_review",
+      "severity": "HIGH",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. No shell invocation found. A local document redactor has no legitimate need to spawn a shell.",
+      "limitations": "None."
+    },
+    {
+      "requirement_id": "PATTERNS",
+      "test_id": "test_patterns_scan_excludes_test_code_by_default",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_patterns_scan_excludes_test_code_by_default",
+      "verification_type": "source_review",
+      "severity": "MEDIUM",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. include_tests=False excludes tests/unit/test_validation.py; include_tests=True includes it.",
+      "limitations": "Self-check on the scanner, guarding against fixture noise masking real findings."
+    },
+    {
+      "requirement_id": "UNSAFE",
+      "test_id": "test_unsafe_blocks_are_documented",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_unsafe_blocks_are_documented",
+      "verification_type": "source_review",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NOT_APPLICABLE",
+      "evidence": "Measured: FAIL with SourceUnavailable. No Rust source exists in the tree, so the unsafe-block review cannot be performed. This is an explicit NOT_APPLICABLE, not a vacuous pass.",
+      "limitations": "Requires the src-tauri/ tree. Set --source-root or $REDACTIFY_SOURCE_ROOT to the application source."
+    },
+    {
+      "requirement_id": "UNSAFE",
+      "test_id": "test_unsafe_blocks_are_enumerated_for_manual_review",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_unsafe_blocks_are_enumerated_for_manual_review",
+      "verification_type": "source_review",
+      "severity": "HIGH",
+      "implementation_status": "BLOCKED_NOT_APPLICABLE",
+      "evidence": "Measured: FAIL with SourceUnavailable for the same reason.",
+      "limitations": "Requires the src-tauri/ tree."
+    },
+    {
+      "requirement_id": "MEMORY",
+      "test_id": "test_memory_native_and_parser_dependencies_are_enumerated",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_memory_native_and_parser_dependencies_are_enumerated",
+      "verification_type": "source_review",
+      "severity": "HIGH",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. requirements.txt was parsed and recognised dependencies across the pdf, ocr, image, crypto and office categories. These are the untrusted-input parsing boundaries requirement 138 asks to inspect.",
+      "limitations": "Only the Python dependency surface exists; the intended Rust crate surface (lopdf, image, zip, aes-gcm, etc.) is absent from the tree."
+    },
+    {
+      "requirement_id": "MEMORY",
+      "test_id": "test_memory_untrusted_input_parsers_are_identified",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_memory_untrusted_input_parsers_are_identified",
+      "verification_type": "source_review",
+      "severity": "HIGH",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. High-risk parser categories (pdf, ocr, image, archive, office, ffi) were identified from the manifests for manual memory-safety review.",
+      "limitations": "Identification only; soundness of each parser cannot be assessed without the implementation."
+    },
+    {
+      "requirement_id": "FFI",
+      "test_id": "test_ffi_boundaries_are_declared_and_reviewed",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_ffi_boundaries_are_declared_and_reviewed",
+      "verification_type": "source_review",
+      "severity": "HIGH",
+      "implementation_status": "BLOCKED_NOT_APPLICABLE",
+      "evidence": "Measured: FAIL with SourceUnavailable. No Rust source exists, so no extern \"C\", #[no_mangle], #[link] or bindgen boundary can be reviewed.",
+      "limitations": "Requires the src-tauri/ tree."
+    },
+    {
+      "requirement_id": "DEP",
+      "test_id": "test_dep_lockfiles_present_for_audit",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_dep_lockfiles_present_for_audit",
+      "verification_type": "source_review",
+      "severity": "HIGH",
+      "implementation_status": "FAIL",
+      "evidence": "Measured: FAIL. Dependency manifests exist (['requirements.txt']) but no lockfile (Cargo.lock, package-lock.json, poetry.lock, ...) was found. Dependency auditing cannot produce a meaningful answer without pinned versions.",
+      "limitations": "This is a genuine repository finding, not a test defect. Remediation is to commit a lockfile."
+    },
+    {
+      "requirement_id": "DEP",
+      "test_id": "test_dep_no_wildcard_version_requirements",
+      "test_path": "tests/source_review/test_forbidden_patterns.py::test_dep_no_wildcard_version_requirements",
+      "verification_type": "source_review",
+      "severity": "MEDIUM",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. No wildcard or 'latest' version requirement found in requirements.txt.",
+      "limitations": "requirements.txt uses >= lower bounds rather than exact pins; this test does not flag that, though it weakens reproducibility."
+    },
+    {
+      "requirement_id": "TAURI_CAPABILITY",
+      "test_id": "test_tauri_capability_config_is_parseable",
+      "test_path": "tests/source_review/test_tauri_capabilities.py::test_tauri_capability_config_is_parseable",
+      "verification_type": "source_review",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NOT_APPLICABLE",
+      "evidence": "Measured: ERROR with SourceUnavailable. No tauri.conf.json exists in the tree, so requirement 107 cannot be assessed. Explicit NOT_APPLICABLE, not a vacuous pass.",
+      "limitations": "Requires the src-tauri/ tree per REDACTIFY_TRD.md line 219."
+    },
+    {
+      "requirement_id": "TAURI_CAPABILITY",
+      "test_id": "test_tauri_capability_no_shell_or_process_execution",
+      "test_path": "tests/source_review/test_tauri_capabilities.py::test_tauri_capability_no_shell_or_process_execution",
+      "verification_type": "source_review",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NOT_APPLICABLE",
+      "evidence": "Measured: ERROR with SourceUnavailable. No capability file to inspect.",
+      "limitations": "Requires src-tauri/capabilities/default.json per REDACTIFY_TRD.md line 221."
+    },
+    {
+      "requirement_id": "TAURI_CAPABILITY",
+      "test_id": "test_tauri_capability_no_network_permissions",
+      "test_path": "tests/source_review/test_tauri_capabilities.py::test_tauri_capability_no_network_permissions",
+      "verification_type": "source_review",
+      "severity": "CRITICAL",
+      "implementation_status": "BLOCKED_NOT_APPLICABLE",
+      "evidence": "Measured: ERROR with SourceUnavailable. No capability file to inspect.",
+      "limitations": "Requires the capability tree. Note: requirements.txt currently declares requests>=2.31.0, which conflicts with requirement 100 (Network Isolation) and should be reviewed separately."
+    },
+    {
+      "requirement_id": "TAURI_CAPABILITY",
+      "test_id": "test_tauri_capability_entitlement_extraction_handles_both_forms",
+      "test_path": "tests/source_review/test_tauri_capabilities.py::test_tauri_capability_entitlement_extraction_handles_both_forms",
+      "verification_type": "source_review",
+      "severity": "MEDIUM",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. Both Tauri v2 permission entry forms (bare string and single-key table) are parsed, including a scoped shell grant.",
+      "limitations": "Self-check on the parser; ensures scoped grants cannot hide from the forbidden-permission check."
+    },
+    {
+      "requirement_id": "TAURI_CAPABILITY",
+      "test_id": "test_tauri_capability_forbidden_detector_can_actually_fire",
+      "test_path": "tests/source_review/test_tauri_capabilities.py::test_tauri_capability_forbidden_detector_can_actually_fire",
+      "verification_type": "source_review",
+      "severity": "HIGH",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. All 5 sampled privileged entitlements (shell:*, process:allow-exec, http:*, websocket:*) are matched by the deny-list.",
+      "limitations": "Self-check; guards against a regex typo letting every grant through."
+    },
+    {
+      "requirement_id": "TAURI_CAPABILITY",
+      "test_id": "test_tauri_capability_broad_filesystem_detector_can_actually_fire",
+      "test_path": "tests/source_review/test_tauri_capabilities.py::test_tauri_capability_broad_filesystem_detector_can_actually_fire",
+      "verification_type": "source_review",
+      "severity": "MEDIUM",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. All 4 sampled broad filesystem grants are matched.",
+      "limitations": "Self-check."
+    },
+    {
+      "requirement_id": "TAURI_CAPABILITY",
+      "test_id": "test_tauri_capability_unbounded_scope_detector_can_actually_fire",
+      "test_path": "tests/source_review/test_tauri_capabilities.py::test_tauri_capability_unbounded_scope_detector_can_actually_fire",
+      "verification_type": "source_review",
+      "severity": "MEDIUM",
+      "implementation_status": "PASS",
+      "evidence": "Measured: PASS. All 4 sampled whole-disk scope forms are matched.",
+      "limitations": "Self-check."
+    }
+  ],
+  "not_reported_in_matrix": {
+    "reason": "The remaining tests in test_tauri_capabilities.py and one in test_forbidden_patterns.py share fixtures (tauri_configs, capability_files, capabilities, entitlements) with entries above and error identically for the same NOT_APPLICABLE cause.",
+    "tests": [
+      "test_tauri_capability_every_capability_declares_a_permission_set",
+      "test_tauri_capability_default_capability_is_not_over_broad",
+      "test_tauri_capability_no_unbounded_filesystem_scope",
+      "test_tauri_capability_filesystem_grants_are_enumerated",
+      "test_tauri_capability_dialog_and_window_grants_are_reported",
+      "test_tauri_capability_permission_surface_summary",
+      "test_tauri_ipc_config_does_not_disable_csp",
+      "test_tauri_ipc_dangerous_config_flags_are_disabled",
+      "test_tauri_ipc_devtools_disabled_in_release_config",
+      "test_patterns_source_root_resolution_is_explicit"
+    ]
+  },
+  "metadata": {
+    "generated": "2026-09-26",
+    "source_requirements": "Archive/REDACTIFY_TEST_REQUIREMENTS.md sections 107, 132, 134, 135, 136, 138, 139",
+    "modules": [
+      "tests/source_review/test_forbidden_patterns.py",
+      "tests/source_review/test_tauri_capabilities.py"
+    ],
+    "total_tests": 33,
+    "measured_pass": 17,
+    "measured_fail": 4,
+    "blocked_not_applicable": 12,
+    "commands": [
+      ".\\.venv\\Scripts\\python.exe -m pytest tests/source_review --collect-only -q",
+      ".\\.venv\\Scripts\\python.exe -m pytest tests/source_review -v"
+    ],
+    "findings_requiring_remediation": [
+      {
+        "severity": "CRITICAL",
+        "finding": "tests/conftest.py fixtures contained a committed PEM private key block and live-format credential material (sk_live_ Stripe key shape, real AWS example key, full well-formed JWT, a real person's name and address, real bank identifiers).",
+        "requirement": "spec section 8 / HARDCODED (req 134)",
+        "status": "REMEDIATED",
+        "action": "All conftest fixtures replaced with spec-mandated synthetic values (TEST_SECRET_ALPHA, synthetic@example.invalid, FAKE-ACCOUNT-0001, 555-01xx phone range, 000-00-0000 SSN, RFC 5737 documentation IPs, documented non-chargeable test card numbers). PEM marker assembled from fragments so no physical line contains it."
+      },
+      {
+        "severity": "HIGH",
+        "finding": "No dependency lockfile present. requirements.txt declares only >= lower bounds, so dependency auditing (req 132) cannot produce a reproducible answer.",
+        "requirement": "DEP (req 132)",
+        "status": "OPEN",
+        "action": "Commit a lockfile (requirements.txt pinned via pip-compile, or poetry.lock / Cargo.lock once the Rust tree exists)."
+      },
+      {
+        "severity": "HIGH",
+        "finding": "requirements.txt declares requests>=2.31.0, which conflicts with requirement 100 (Network Isolation) and requirement 107 (no network permissions).",
+        "requirement": "NETWORK_ISOLATION (req 100) / TAURI_CAPABILITY (req 107)",
+        "status": "OPEN",
+        "action": "Remove the HTTP client dependency or document why it is required and ensure it is never used in the redaction path."
+      },
+      {
+        "severity": "MEDIUM",
+        "finding": "No Rust application source, no tauri.conf.json and no capabilities/ directory exist in the tree, so requirements 136 (unsafe), 139 (FFI) and 107 (Tauri capabilities) cannot be assessed at all.",
+        "requirement": "UNSAFE (136), FFI (139), TAURI_CAPABILITY (107)",
+        "status": "BLOCKED",
+        "action": "Build out src-tauri/ per REDACTIFY_TRD.md, then re-run with --source-root pointed at it."
+      }
+    ],
+    "verdict": "PARTIAL. Source review ran against the real tree and produced 17 measured passes and 4 measured failures, one of which was a CRITICAL finding now remediated. 12 tests are explicitly NOT_APPLICABLE because the application source tree (src-tauri/, tauri.conf.json, capabilities/) does not exist in this repository. Those 12 are reported as blocked, not as passes."
+  }
+}

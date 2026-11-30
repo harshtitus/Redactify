@@ -1,0 +1,10 @@
+// Prettier configuration (spec §38: `npm run format:check` must work).
+// Semi-standard settings; existing sources follow this style closely.
+{
+  printWidth: 100,
+  tabWidth: 2,
+  semi: true,
+  singleQuote: false,
+  trailingComma: "all",
+  endOfLine: "lf",
+}

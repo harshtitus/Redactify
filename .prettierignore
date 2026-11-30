@@ -1,0 +1,14 @@
+dist/
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/capabilities/
+.venv/
+Archive/
+coverage/
+package-lock.json
+*.md
+*.log
+.*.log
+tests/fixtures/
+Agents/

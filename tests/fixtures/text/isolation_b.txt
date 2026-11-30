@@ -1,0 +1,1 @@
+Document B contains TEST_SECRET_BETA and DOC-BETA-0002.

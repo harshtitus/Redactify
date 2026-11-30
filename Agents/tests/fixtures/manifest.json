@@ -1,0 +1,1197 @@
+{
+  "schema_version": 1,
+  "fixed_tag": "[REDACTED]",
+  "blank_char": " ",
+  "rules_file": "rules/fixture-rules.json",
+  "offsets": "UTF-8 byte offsets within the segment",
+  "cases": [
+    {
+      "name": "basic.txt",
+      "format": "txt",
+      "input": "input/basic.txt",
+      "compare": "bytes",
+      "roundtrip_compare": "bytes",
+      "modes": {
+        "fixed": {
+          "file": "expected/fixed/basic.txt",
+          "replacements": [
+            {
+              "redacted_start": 30,
+              "redacted_end": 40,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 49,
+              "redacted_end": 59,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 75,
+              "redacted_end": 85,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 94,
+              "redacted_end": 104,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 110,
+              "redacted_end": 120,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 127,
+              "redacted_end": 137,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 201,
+              "redacted_end": 211,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 267,
+              "redacted_end": 277,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 282,
+              "redacted_end": 292,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 296,
+              "redacted_end": 306,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 313,
+              "redacted_end": 323,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 328,
+              "redacted_end": 338,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 355,
+              "redacted_end": 365,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            }
+          ]
+        },
+        "labelled": {
+          "file": "expected/labelled/basic.txt",
+          "replacements": [
+            {
+              "redacted_start": 30,
+              "redacted_end": 51,
+              "replacement": "[REDACTED-EMAIL-0001]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 60,
+              "redacted_end": 81,
+              "replacement": "[REDACTED-EMAIL-0001]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 97,
+              "redacted_end": 118,
+              "replacement": "[REDACTED-EMAIL-0002]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 127,
+              "redacted_end": 152,
+              "replacement": "[REDACTED-AU-MOBILE-0003]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 158,
+              "redacted_end": 183,
+              "replacement": "[REDACTED-AU-MOBILE-0004]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 190,
+              "redacted_end": 213,
+              "replacement": "[REDACTED-CARD-NO-0005]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 277,
+              "redacted_end": 299,
+              "replacement": "[REDACTED-AU-TFN-0006]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 355,
+              "redacted_end": 375,
+              "replacement": "[REDACTED-NAME-0007]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 380,
+              "redacted_end": 400,
+              "replacement": "[REDACTED-NAME-0008]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 404,
+              "redacted_end": 414,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 421,
+              "redacted_end": 444,
+              "replacement": "[REDACTED-PROJECT-0009]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 449,
+              "redacted_end": 472,
+              "replacement": "[REDACTED-PROJECT-0010]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 489,
+              "redacted_end": 509,
+              "replacement": "[REDACTED-NAME-0008]",
+              "segment_id": "text"
+            }
+          ]
+        },
+        "blank": {
+          "file": "expected/blank/basic.txt",
+          "replacements": [
+            {
+              "redacted_start": 30,
+              "redacted_end": 53,
+              "replacement": "                       ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 62,
+              "redacted_end": 85,
+              "replacement": "                       ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 101,
+              "redacted_end": 124,
+              "replacement": "                       ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 133,
+              "redacted_end": 145,
+              "replacement": "            ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 151,
+              "redacted_end": 166,
+              "replacement": "               ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 173,
+              "redacted_end": 192,
+              "replacement": "                   ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 256,
+              "redacted_end": 267,
+              "replacement": "           ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 323,
+              "redacted_end": 333,
+              "replacement": "          ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 338,
+              "redacted_end": 342,
+              "replacement": "    ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 346,
+              "redacted_end": 358,
+              "replacement": "            ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 365,
+              "redacted_end": 379,
+              "replacement": "       \n      ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 384,
+              "redacted_end": 398,
+              "replacement": "              ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 415,
+              "redacted_end": 419,
+              "replacement": "    ",
+              "segment_id": "text"
+            }
+          ]
+        }
+      },
+      "spans": [
+        {
+          "rule_id": "preset:pii-au:email",
+          "start": 30,
+          "end": 53,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:email",
+          "start": 62,
+          "end": 85,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:email",
+          "start": 101,
+          "end": 124,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:au-mobile",
+          "start": 133,
+          "end": 145,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:au-mobile",
+          "start": 151,
+          "end": 166,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:card",
+          "start": 173,
+          "end": 192,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:au-tfn",
+          "start": 256,
+          "end": 267,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:john-smith",
+          "start": 323,
+          "end": 333,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:john",
+          "start": 338,
+          "end": 342,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:acme",
+          "start": 346,
+          "end": 358,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:falcon",
+          "start": 365,
+          "end": 379,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:falcon",
+          "start": 384,
+          "end": 398,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:john",
+          "start": 415,
+          "end": 419,
+          "segment_id": "text"
+        }
+      ]
+    },
+    {
+      "name": "basic_crlf.txt",
+      "format": "txt",
+      "input": "input/basic_crlf.txt",
+      "compare": "bytes",
+      "roundtrip_compare": "bytes",
+      "modes": {
+        "fixed": {
+          "file": "expected/fixed/basic_crlf.txt",
+          "replacements": [
+            {
+              "redacted_start": 31,
+              "redacted_end": 41,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 50,
+              "redacted_end": 60,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 77,
+              "redacted_end": 87,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 97,
+              "redacted_end": 107,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 113,
+              "redacted_end": 123,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 131,
+              "redacted_end": 141,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 206,
+              "redacted_end": 216,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 273,
+              "redacted_end": 283,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 288,
+              "redacted_end": 298,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 302,
+              "redacted_end": 312,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 319,
+              "redacted_end": 329,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 334,
+              "redacted_end": 344,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 362,
+              "redacted_end": 372,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            }
+          ]
+        },
+        "labelled": {
+          "file": "expected/labelled/basic_crlf.txt",
+          "replacements": [
+            {
+              "redacted_start": 31,
+              "redacted_end": 52,
+              "replacement": "[REDACTED-EMAIL-0001]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 61,
+              "redacted_end": 82,
+              "replacement": "[REDACTED-EMAIL-0001]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 99,
+              "redacted_end": 120,
+              "replacement": "[REDACTED-EMAIL-0002]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 130,
+              "redacted_end": 155,
+              "replacement": "[REDACTED-AU-MOBILE-0003]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 161,
+              "redacted_end": 186,
+              "replacement": "[REDACTED-AU-MOBILE-0004]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 194,
+              "redacted_end": 217,
+              "replacement": "[REDACTED-CARD-NO-0005]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 282,
+              "redacted_end": 304,
+              "replacement": "[REDACTED-AU-TFN-0006]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 361,
+              "redacted_end": 381,
+              "replacement": "[REDACTED-NAME-0007]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 386,
+              "redacted_end": 406,
+              "replacement": "[REDACTED-NAME-0008]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 410,
+              "redacted_end": 420,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 427,
+              "redacted_end": 450,
+              "replacement": "[REDACTED-PROJECT-0009]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 455,
+              "redacted_end": 478,
+              "replacement": "[REDACTED-PROJECT-0010]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 496,
+              "redacted_end": 516,
+              "replacement": "[REDACTED-NAME-0008]",
+              "segment_id": "text"
+            }
+          ]
+        },
+        "blank": {
+          "file": "expected/blank/basic_crlf.txt",
+          "replacements": [
+            {
+              "redacted_start": 31,
+              "redacted_end": 54,
+              "replacement": "                       ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 63,
+              "redacted_end": 86,
+              "replacement": "                       ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 103,
+              "redacted_end": 126,
+              "replacement": "                       ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 136,
+              "redacted_end": 148,
+              "replacement": "            ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 154,
+              "redacted_end": 169,
+              "replacement": "               ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 177,
+              "redacted_end": 196,
+              "replacement": "                   ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 261,
+              "redacted_end": 272,
+              "replacement": "           ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 329,
+              "redacted_end": 339,
+              "replacement": "          ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 344,
+              "redacted_end": 348,
+              "replacement": "    ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 352,
+              "redacted_end": 364,
+              "replacement": "            ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 371,
+              "redacted_end": 386,
+              "replacement": "       \r\n      ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 391,
+              "redacted_end": 405,
+              "replacement": "              ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 423,
+              "redacted_end": 427,
+              "replacement": "    ",
+              "segment_id": "text"
+            }
+          ]
+        }
+      },
+      "spans": [
+        {
+          "rule_id": "preset:pii-au:email",
+          "start": 31,
+          "end": 54,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:email",
+          "start": 63,
+          "end": 86,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:email",
+          "start": 103,
+          "end": 126,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:au-mobile",
+          "start": 136,
+          "end": 148,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:au-mobile",
+          "start": 154,
+          "end": 169,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:card",
+          "start": 177,
+          "end": 196,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:au-tfn",
+          "start": 261,
+          "end": 272,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:john-smith",
+          "start": 329,
+          "end": 339,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:john",
+          "start": 344,
+          "end": 348,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:acme",
+          "start": 352,
+          "end": 364,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:falcon",
+          "start": 371,
+          "end": 386,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:falcon",
+          "start": 391,
+          "end": 405,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:john",
+          "start": 423,
+          "end": 427,
+          "segment_id": "text"
+        }
+      ]
+    },
+    {
+      "name": "people.csv",
+      "format": "csv",
+      "input": "input/people.csv",
+      "compare": "csv-semantic",
+      "roundtrip_compare": "bytes",
+      "modes": {
+        "fixed": {
+          "file": "expected/fixed/people.csv",
+          "replacements": [
+            {
+              "redacted_start": 0,
+              "redacted_end": 10,
+              "replacement": "[REDACTED]",
+              "segment_id": "csv:r1:c2"
+            },
+            {
+              "redacted_start": 5,
+              "redacted_end": 15,
+              "replacement": "[REDACTED]",
+              "segment_id": "csv:r1:c3"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 10,
+              "replacement": "[REDACTED]",
+              "segment_id": "csv:r2:c1"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 10,
+              "replacement": "[REDACTED]",
+              "segment_id": "csv:r2:c2"
+            },
+            {
+              "redacted_start": 9,
+              "redacted_end": 19,
+              "replacement": "[REDACTED]",
+              "segment_id": "csv:r2:c3"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 10,
+              "replacement": "[REDACTED]",
+              "segment_id": "csv:r3:c1"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 10,
+              "replacement": "[REDACTED]",
+              "segment_id": "csv:r3:c2"
+            }
+          ]
+        },
+        "labelled": {
+          "file": "expected/labelled/people.csv",
+          "replacements": [
+            {
+              "redacted_start": 0,
+              "redacted_end": 21,
+              "replacement": "[REDACTED-EMAIL-0001]",
+              "segment_id": "csv:r1:c2"
+            },
+            {
+              "redacted_start": 5,
+              "redacted_end": 30,
+              "replacement": "[REDACTED-AU-MOBILE-0002]",
+              "segment_id": "csv:r1:c3"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 20,
+              "replacement": "[REDACTED-NAME-0003]",
+              "segment_id": "csv:r2:c1"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 21,
+              "replacement": "[REDACTED-EMAIL-0004]",
+              "segment_id": "csv:r2:c2"
+            },
+            {
+              "redacted_start": 9,
+              "redacted_end": 32,
+              "replacement": "[REDACTED-PROJECT-0005]",
+              "segment_id": "csv:r2:c3"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 10,
+              "replacement": "[REDACTED]",
+              "segment_id": "csv:r3:c1"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 21,
+              "replacement": "[REDACTED-EMAIL-0001]",
+              "segment_id": "csv:r3:c2"
+            }
+          ]
+        },
+        "blank": {
+          "file": "expected/blank/people.csv",
+          "replacements": [
+            {
+              "redacted_start": 0,
+              "redacted_end": 23,
+              "replacement": "                       ",
+              "segment_id": "csv:r1:c2"
+            },
+            {
+              "redacted_start": 5,
+              "redacted_end": 17,
+              "replacement": "            ",
+              "segment_id": "csv:r1:c3"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 10,
+              "replacement": "          ",
+              "segment_id": "csv:r2:c1"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 14,
+              "replacement": "              ",
+              "segment_id": "csv:r2:c2"
+            },
+            {
+              "redacted_start": 9,
+              "redacted_end": 23,
+              "replacement": "              ",
+              "segment_id": "csv:r2:c3"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 12,
+              "replacement": "            ",
+              "segment_id": "csv:r3:c1"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 23,
+              "replacement": "                       ",
+              "segment_id": "csv:r3:c2"
+            }
+          ]
+        }
+      },
+      "spans": [
+        {
+          "rule_id": "preset:pii-au:email",
+          "start": 0,
+          "end": 23,
+          "segment_id": "csv:r1:c2"
+        },
+        {
+          "rule_id": "preset:pii-au:au-mobile",
+          "start": 5,
+          "end": 17,
+          "segment_id": "csv:r1:c3"
+        },
+        {
+          "rule_id": "custom:john-smith",
+          "start": 0,
+          "end": 10,
+          "segment_id": "csv:r2:c1"
+        },
+        {
+          "rule_id": "preset:pii-au:email",
+          "start": 0,
+          "end": 14,
+          "segment_id": "csv:r2:c2"
+        },
+        {
+          "rule_id": "custom:falcon",
+          "start": 9,
+          "end": 23,
+          "segment_id": "csv:r2:c3"
+        },
+        {
+          "rule_id": "custom:acme",
+          "start": 0,
+          "end": 12,
+          "segment_id": "csv:r3:c1"
+        },
+        {
+          "rule_id": "preset:pii-au:email",
+          "start": 0,
+          "end": 23,
+          "segment_id": "csv:r3:c2"
+        }
+      ]
+    },
+    {
+      "name": "record.json",
+      "format": "json",
+      "input": "input/record.json",
+      "compare": "json-semantic",
+      "roundtrip_compare": "bytes",
+      "modes": {
+        "fixed": {
+          "file": "expected/fixed/record.json",
+          "replacements": [
+            {
+              "redacted_start": 0,
+              "redacted_end": 10,
+              "replacement": "[REDACTED]",
+              "segment_id": "/contact/email"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 10,
+              "replacement": "[REDACTED]",
+              "segment_id": "/contact/phones/0"
+            },
+            {
+              "redacted_start": 5,
+              "redacted_end": 15,
+              "replacement": "[REDACTED]",
+              "segment_id": "/notes"
+            },
+            {
+              "redacted_start": 25,
+              "redacted_end": 35,
+              "replacement": "[REDACTED]",
+              "segment_id": "/notes"
+            }
+          ]
+        },
+        "labelled": {
+          "file": "expected/labelled/record.json",
+          "replacements": [
+            {
+              "redacted_start": 0,
+              "redacted_end": 21,
+              "replacement": "[REDACTED-EMAIL-0001]",
+              "segment_id": "/contact/email"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 25,
+              "replacement": "[REDACTED-AU-MOBILE-0002]",
+              "segment_id": "/contact/phones/0"
+            },
+            {
+              "redacted_start": 5,
+              "redacted_end": 28,
+              "replacement": "[REDACTED-CARD-NO-0003]",
+              "segment_id": "/notes"
+            },
+            {
+              "redacted_start": 38,
+              "redacted_end": 61,
+              "replacement": "[REDACTED-PROJECT-0004]",
+              "segment_id": "/notes"
+            }
+          ]
+        },
+        "blank": {
+          "file": "expected/blank/record.json",
+          "replacements": [
+            {
+              "redacted_start": 0,
+              "redacted_end": 23,
+              "replacement": "                       ",
+              "segment_id": "/contact/email"
+            },
+            {
+              "redacted_start": 0,
+              "redacted_end": 12,
+              "replacement": "            ",
+              "segment_id": "/contact/phones/0"
+            },
+            {
+              "redacted_start": 5,
+              "redacted_end": 24,
+              "replacement": "                   ",
+              "segment_id": "/notes"
+            },
+            {
+              "redacted_start": 34,
+              "redacted_end": 48,
+              "replacement": "              ",
+              "segment_id": "/notes"
+            }
+          ]
+        }
+      },
+      "spans": [
+        {
+          "rule_id": "preset:pii-au:email",
+          "start": 0,
+          "end": 23,
+          "segment_id": "/contact/email"
+        },
+        {
+          "rule_id": "preset:pii-au:au-mobile",
+          "start": 0,
+          "end": 12,
+          "segment_id": "/contact/phones/0"
+        },
+        {
+          "rule_id": "preset:pii-au:card",
+          "start": 5,
+          "end": 24,
+          "segment_id": "/notes"
+        },
+        {
+          "rule_id": "custom:falcon",
+          "start": 34,
+          "end": 48,
+          "segment_id": "/notes"
+        }
+      ]
+    },
+    {
+      "name": "notes.md",
+      "format": "md",
+      "input": "input/notes.md",
+      "compare": "bytes",
+      "roundtrip_compare": "bytes",
+      "modes": {
+        "fixed": {
+          "file": "expected/fixed/notes.md",
+          "replacements": [
+            {
+              "redacted_start": 12,
+              "redacted_end": 22,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 55,
+              "redacted_end": 65,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 81,
+              "redacted_end": 91,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 97,
+              "redacted_end": 107,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 112,
+              "redacted_end": 122,
+              "replacement": "[REDACTED]",
+              "segment_id": "text"
+            }
+          ]
+        },
+        "labelled": {
+          "file": "expected/labelled/notes.md",
+          "replacements": [
+            {
+              "redacted_start": 12,
+              "redacted_end": 35,
+              "replacement": "[REDACTED-PROJECT-0001]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 68,
+              "redacted_end": 89,
+              "replacement": "[REDACTED-EMAIL-0002]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 105,
+              "redacted_end": 128,
+              "replacement": "[REDACTED-CARD-NO-0003]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 134,
+              "redacted_end": 154,
+              "replacement": "[REDACTED-NAME-0004]",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 159,
+              "redacted_end": 179,
+              "replacement": "[REDACTED-NAME-0005]",
+              "segment_id": "text"
+            }
+          ]
+        },
+        "blank": {
+          "file": "expected/blank/notes.md",
+          "replacements": [
+            {
+              "redacted_start": 12,
+              "redacted_end": 26,
+              "replacement": "              ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 59,
+              "redacted_end": 82,
+              "replacement": "                       ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 98,
+              "redacted_end": 117,
+              "replacement": "                   ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 123,
+              "redacted_end": 133,
+              "replacement": "          ",
+              "segment_id": "text"
+            },
+            {
+              "redacted_start": 138,
+              "redacted_end": 142,
+              "replacement": "    ",
+              "segment_id": "text"
+            }
+          ]
+        }
+      },
+      "spans": [
+        {
+          "rule_id": "custom:falcon",
+          "start": 12,
+          "end": 26,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:email",
+          "start": 59,
+          "end": 82,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "preset:pii-au:card",
+          "start": 98,
+          "end": 117,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:john-smith",
+          "start": 123,
+          "end": 133,
+          "segment_id": "text"
+        },
+        {
+          "rule_id": "custom:john",
+          "start": 138,
+          "end": 142,
+          "segment_id": "text"
+        }
+      ]
+    },
+    {
+      "name": "empty.txt",
+      "format": "txt",
+      "input": "input/empty.txt",
+      "compare": "bytes",
+      "roundtrip_compare": "bytes",
+      "modes": {
+        "fixed": {
+          "file": "expected/fixed/empty.txt",
+          "replacements": []
+        },
+        "labelled": {
+          "file": "expected/labelled/empty.txt",
+          "replacements": []
+        },
+        "blank": {
+          "file": "expected/blank/empty.txt",
+          "replacements": []
+        }
+      },
+      "spans": []
+    }
+  ],
+  "guard_cases": [
+    {
+      "name": "non_canonical.json",
+      "format": "json",
+      "input": "input/non_canonical.json",
+      "irreversible_expected": "expected/fixed/non_canonical.json",
+      "compare": "json-semantic",
+      "reversible_error": "NOT_ROUND_TRIP_SAFE"
+    },
+    {
+      "name": "no_final_newline.csv",
+      "format": "csv",
+      "input": "input/no_final_newline.csv",
+      "irreversible_expected": "expected/fixed/no_final_newline.csv",
+      "compare": "csv-semantic",
+      "reversible_error": "NOT_ROUND_TRIP_SAFE"
+    }
+  ],
+  "error_cases": [
+    {
+      "input": "input/invalid_utf8.txt",
+      "error": "INVALID_ENCODING"
+    },
+    {
+      "input": "input/broken.json",
+      "error": "INVALID_DOCUMENT"
+    }
+  ]
+}
