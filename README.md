@@ -1,11 +1,11 @@
 <p align="center">
-  <a href="https://github.com/redactify/redactify/releases">
+  <a href="https://github.com/harshtitus/Redactify/releases">
     <img src="src-tauri/icons/redactify-banner.png" alt="Redactify" width="1000">
   </a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/redactify/redactify/releases"><img src="https://img.shields.io/github/v/release/redactify/redactify?style=for-the-badge&color=blue" alt="GitHub Release"></a>
+  <a href="https://github.com/harshtitus/Redactify/releases"><img src="https://img.shields.io/github/v/release/harshtitus/Redactify?style=for-the-badge&color=blue" alt="GitHub Release"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-blue?style=for-the-badge&logo=windows&logoColor=white" alt="Platform">
   <img src="https://img.shields.io/badge/offline-100%25-green?style=for-the-badge" alt="Offline">
   <img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="License">
@@ -21,8 +21,7 @@ cloud service or external API is used at any point.
 
 Redactify implements selected security controls informed by the Australian
 Information Security Manual (ISM). It is not claimed to be fully secure or
-ISM-certified. See [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md) and
-[`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
+ISM-certified. See [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md).
 
 ## Contents
 
@@ -71,14 +70,14 @@ ISM-certified. See [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md) and
 ## Install
 
 <p align="center">
-  <a href="https://github.com/redactify/redactify/releases"><img src="https://img.shields.io/github/v/release/redactify/redactify?style=for-the-badge&color=blue" alt="GitHub Release"></a>
-  <a href="https://github.com/redactify/redactify/releases"><img src="https://img.shields.io/badge/Windows%2010%2F11-1.0.0-blue?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11"></a>
-  <a href="https://github.com/redactify/redactify/releases"><img src="https://img.shields.io/badge/license-MIT-brightgreen?style=for-the-badge&logo=opensource&logoColor=white" alt="License"></a>
+  <a href="https://github.com/harshtitus/Redactify/releases"><img src="https://img.shields.io/github/v/release/harshtitus/Redactify?style=for-the-badge&color=blue" alt="GitHub Release"></a>
+  <a href="https://github.com/harshtitus/Redactify/releases"><img src="https://img.shields.io/badge/Windows%2010%2F11-1.0.0-blue?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-brightgreen?style=for-the-badge&logo=opensource&logoColor=white" alt="License"></a>
 </p>
 
 ### Download
 
-Download the latest release from [GitHub Releases](https://github.com/redactify/redactify/releases).
+Download the latest release from [GitHub Releases](https://github.com/harshtitus/Redactify/releases).
 
 ### Verify
 
@@ -427,7 +426,7 @@ scripts/generate-test-documents.ps1   regenerate the deterministic test fixtures
 ```
 
 The `tools/` directory also holds PDF and DOCX output probes (for example
-`tools/tag_sizes.py`). `src-tauri/examples/regenerate_test1.rs` and
+`tools/check_docx_layout.py`). `src-tauri/examples/regenerate_test1.rs` and
 `regenerate_test1_docx.rs` rebuild the local sample outputs; set
 `REDACTIFY_OUT` to write somewhere other than the repository root.
 
