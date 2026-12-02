@@ -227,7 +227,10 @@ pub fn restore_document_impl(
     let redacted = validate_path(&request.redacted_path, allowed_root.as_deref())?;
     let container = validate_path(&request.recovery_path, allowed_root.as_deref())?;
     let destination =
-        crate::commands::validate_output_path(&request.output_path, allowed_root.as_deref())?;
+        crate::commands::validate_output_path(
+            &crate::commands::beside_when_bare(&request.output_path, &redacted),
+            allowed_root.as_deref(),
+        )?;
 
     // Authenticate and decrypt. A wrong password or a tampered container fails
     // here, before any document is touched.

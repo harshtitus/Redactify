@@ -27,7 +27,7 @@ function describeLocation(match: MatchResult): string {
     case "text_offset":
       return `characters ${location.start}–${location.end}`;
     case "pdf":
-      return `page ${location.page}`;
+      return location.page === 0 ? "document properties" : `page ${location.page}`;
     case "spreadsheet":
       return `${location.sheet} ${location.cell}`;
     case "word":

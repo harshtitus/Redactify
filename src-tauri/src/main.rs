@@ -8,6 +8,9 @@
 // keeps a malformed document from leaving a partially unwound state. That makes
 // this attribute meaningful only in release.
 #![cfg_attr(not(debug_assertions), deny(warnings))]
+// Without this Windows builds a console-subsystem executable and opens a
+// terminal beside the app. Debug builds keep the console for log output.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
     redactify_lib::run()

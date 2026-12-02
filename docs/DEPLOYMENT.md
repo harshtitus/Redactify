@@ -48,7 +48,7 @@ npx tauri build   # frontend build (vite) + release Rust build + installers
 - The Vite build emits no source maps (`sourcemap: false`), so no source is
   shipped in the bundle.
 - `bundle.windows.webviewInstallMode = { "type": "offlineInstaller" }` embeds
-  the WebView2 offline installer (~127 MB added to NSIS, ~1 MB to MSI).
+  the WebView2 offline installer (each installer is about 300 MB, measured 2026-12-01).
 - `bundle.copyright`, `publisher`, and `homepage` are populated.
 - Version 1.0.0 in `tauri.conf.json`, `src-tauri/Cargo.toml`, and `package.json`.
 

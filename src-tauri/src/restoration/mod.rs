@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use crate::engine::pipeline::CancelToken;
 use crate::error::{RedactifyError, Result};
 use crate::formats::traits::TaggedReplacement;
-use crate::formats::{select_adapter, ContentSegment};
+use crate::formats::{select_adapter, select_rehydration_adapter, ContentSegment};
 use crate::reconciliation::{self, PlaceholderStatus, ReconciliationReport};
 use crate::recovery::RecoveryPayload;
 
@@ -223,7 +223,7 @@ pub struct ExtraOccurrence {
 /// other format (PDF, images) fails closed before any document is opened,
 /// with a code the interface can name.
 pub fn ensure_rehydration_format(format_name: &str) -> Result<()> {
-    const FIRST_RELEASE: [&str; 9] = ["docx", "txt", "md", "markdown", "csv", "json", "html", "pptx", "xlsx"];
+    const FIRST_RELEASE: [&str; 10] = ["docx", "txt", "md", "markdown", "csv", "json", "html", "pptx", "xlsx", "pdf"];
     if FIRST_RELEASE
         .iter()
         .any(|supported| supported.eq_ignore_ascii_case(format_name))
@@ -359,7 +359,7 @@ fn restore_run(
 
     // TRD 1.3 section 44.2 step 4: the returned document's format must match
     // the one the container was written for.
-    let mut adapter = select_adapter(returned)?;
+    let mut adapter = select_rehydration_adapter(returned)?;
     if !adapter
         .format_name()
         .eq_ignore_ascii_case(&payload.document.original_format)
@@ -732,7 +732,7 @@ fn restore_run(
     let restored_segments: Vec<ContentSegment> = if nothing_restored {
         Vec::new()
     } else {
-        let mut reopened = select_adapter(output)?;
+        let mut reopened = select_rehydration_adapter(output)?;
         reopened.open()?;
         reopened.segments()
     };
@@ -947,7 +947,7 @@ pub fn preview(returned: &Path, payload: &RecoveryPayload) -> Result<Rehydration
         .as_ref()
         .ok_or(RedactifyError::InvalidRecoveryFile)?;
     ensure_rehydration_path(returned)?;
-    let mut adapter = select_adapter(returned)?;
+    let mut adapter = select_rehydration_adapter(returned)?;
     if !adapter
         .format_name()
         .eq_ignore_ascii_case(&payload.document.original_format)
@@ -1152,14 +1152,15 @@ mod tests {
         );
     }
 
-    /// D-E A widened by D-116: DOCX, TXT, Markdown, CSV, JSON and HTML are
-    /// rehydrated. Every other format fails closed before any document is opened.
+    /// D-E A widened by D-116, D-128 and D-138: DOCX, TXT, Markdown, CSV, JSON,
+    /// HTML, PPTX, XLSX and PDF are rehydrated. Every other format fails closed
+    /// before any document is opened.
     #[test]
     fn wp2_unsupported_rehydration_format_is_refused() {
-        for allowed in ["docx", "txt", "md", "markdown", "csv", "json", "html", "pptx", "xlsx"] {
+        for allowed in ["docx", "txt", "md", "markdown", "csv", "json", "html", "pptx", "xlsx", "pdf"] {
             assert!(ensure_rehydration_format(allowed).is_ok(), "{allowed}");
         }
-        for blocked in ["pdf", "image", "png"] {
+        for blocked in ["image", "png"] {
             assert!(
                 matches!(
                     ensure_rehydration_format(blocked),
@@ -1403,10 +1404,10 @@ mod dev15_format_gate {
 
     #[test]
     fn the_gate_by_name_accepts_rated_formats_only_and_needs_no_file() {
-        for rated in ["a.docx", "a.txt", "a.md", "a.markdown", "a.csv", "a.tsv", "a.json", "a.html", "a.htm", "a.pptx", "a.xlsx", "a.xlsm"] {
+        for rated in ["a.docx", "a.txt", "a.md", "a.markdown", "a.csv", "a.tsv", "a.json", "a.html", "a.htm", "a.pptx", "a.xlsx", "a.xlsm", "a.pdf"] {
             assert!(ensure_rehydration_path(Path::new(rated)).is_ok(), "{rated}");
         }
-        for unrated in ["a.pdf", "a.png", "a.xyz", "noext"] {
+        for unrated in ["a.png", "a.jpg", "a.xyz", "noext"] {
             assert!(
                 matches!(ensure_rehydration_path(Path::new(unrated)), Err(RedactifyError::RehydrationFormatNotSupported)),
                 "{unrated} must be refused before anything is opened"
@@ -1428,10 +1429,10 @@ mod dev15_format_gate {
     #[test]
     fn restoring_an_unrated_returned_document_is_refused_before_it_is_opened() {
         // The path does not exist: a refusal proves nothing tried to open it.
-        let payload = super::tests::payload(vec![], "pdf");
+        let payload = super::tests::payload(vec![], "png");
         let error = ai_assisted_restore(
-            Path::new("C:/synthetic/missing.pdf"),
-            Path::new("C:/synthetic/out.pdf"),
+            Path::new("C:/synthetic/missing.png"),
+            Path::new("C:/synthetic/out.png"),
             &payload,
             &[],
             &RestorationApproval::default(),

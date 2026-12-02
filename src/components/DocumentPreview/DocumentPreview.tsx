@@ -19,6 +19,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { MatchSummary } from "../MatchSummary/MatchSummary";
 import { MatchViewer } from "../MatchViewer/MatchViewer";
 import { findInSegments } from "./previewSearch";
+import {
+  PROPERTIES_LABEL,
+  indexOfPageNumber,
+  pageNumberOfSegment,
+  pagedSegments,
+  propertiesSegment,
+} from "./previewPages";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useRuleStore } from "../../stores/ruleStore";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -136,7 +143,13 @@ export function DocumentPreview(): JSX.Element {
   const matches = useRuleStore((state) => state.matches);
   const warnings = useRuleStore((state) => state.warnings);
 
-  const [page, setPage] = useState(1);
+  const [page, setPageNumber] = useState(1);
+  // The document-properties block is a view of its own, not a page.
+  const [showProperties, setShowProperties] = useState(false);
+  const setPage = useCallback((value: number | ((current: number) => number)) => {
+    setShowProperties(false);
+    setPageNumber(value);
+  }, []);
   const [zoom, setZoom] = useState(1);
   const [query, setQuery] = useState("");
   const [activeHit, setActiveHit] = useState(0);
@@ -144,7 +157,18 @@ export function DocumentPreview(): JSX.Element {
   const contentRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
 
-  const segments = preview?.segments ?? [];
+  const allSegments = useMemo(() => preview?.segments ?? [], [preview]);
+  const segments = useMemo(() => pagedSegments(allSegments), [allSegments]);
+  const properties = useMemo(() => propertiesSegment(allSegments), [allSegments]);
+  // The page number a match location uses for the page on screen. It differs
+  // from the position when a page without text is skipped, and the properties
+  // block is page 0.
+  const currentSegment = showProperties ? properties : segments[page - 1];
+  const currentPageNumber = showProperties
+    ? 0
+    : currentSegment === undefined
+      ? page
+      : pageNumberOfSegment(currentSegment, page - 1);
 
   /** Matches that carry a page number, grouped by page. */
   const pageNumbers = useMemo(() => {
@@ -157,8 +181,8 @@ export function DocumentPreview(): JSX.Element {
   }, [matches]);
 
   const matchesOnPage = useMemo(
-    () => matches.filter((match) => (pageOf(match) ?? 1) === page),
-    [matches, page],
+    () => matches.filter((match) => (pageOf(match) ?? 1) === currentPageNumber),
+    [matches, currentPageNumber],
   );
 
   const totalPages = Math.max(
@@ -166,25 +190,41 @@ export function DocumentPreview(): JSX.Element {
     segments.length > 0 ? segments.length : pageNumbers.length > 0 ? Math.max(...pageNumbers) : 1,
   );
 
-  const hits = useMemo(() => findInSegments(segments, query), [segments, query]);
+  const hits = useMemo(() => findInSegments(allSegments, query), [allSegments, query]);
 
   // Only the hits on the page being rendered, each keeping the index it has in
   // the whole document so the active highlight still refers to the right one.
   const hitsOnPage = useMemo(() => {
-    const segment = segments[page - 1];
-    if (segment === undefined) return [];
+    if (currentSegment === undefined) return [];
     return hits
       .map((hit, globalIndex) => ({ ...hit, globalIndex }))
-      .filter((hit) => hit.segmentId === segment.segment_id);
-  }, [hits, segments, page]);
+      .filter((hit) => hit.segmentId === currentSegment.segment_id);
+  }, [hits, currentSegment]);
 
   /** Follow the active hit to the page that contains it. */
   useEffect(() => {
     const hit = hits[activeHit];
     if (hit === undefined) return;
+    if (properties !== undefined && properties.segment_id === hit.segmentId) {
+      setShowProperties(true);
+      return;
+    }
     const index = segments.findIndex((segment) => segment.segment_id === hit.segmentId);
     if (index !== -1) setPage(index + 1);
-  }, [activeHit, hits, segments]);
+  }, [activeHit, hits, segments, properties, setPage]);
+
+  /** A page number from the match list: 0 is the document properties. */
+  const selectPageNumber = useCallback(
+    (pageNumber: number) => {
+      if (pageNumber === 0) {
+        if (properties !== undefined) setShowProperties(true);
+        return;
+      }
+      const index = indexOfPageNumber(segments, pageNumber);
+      setPage(index === -1 ? pageNumber : index + 1);
+    },
+    [segments, properties, setPage],
+  );
 
   const stepHit = useCallback(
     (delta: number) => {
@@ -246,7 +286,7 @@ export function DocumentPreview(): JSX.Element {
     );
   }
 
-  const current = segments[page - 1];
+  const current = currentSegment;
 
   return (
     <section className="panel col" aria-labelledby="preview-heading">
@@ -258,18 +298,18 @@ export function DocumentPreview(): JSX.Element {
         <button
           type="button"
           onClick={() => setPage((value) => Math.max(1, value - 1))}
-          disabled={page <= 1}
+          disabled={!showProperties && page <= 1}
           aria-label="Previous page"
         >
           ‹
         </button>
         <span className="preview__page" aria-live="polite">
-          {page} / {totalPages}
+          {showProperties ? PROPERTIES_LABEL : `${page} / ${totalPages}`}
         </span>
         <button
           type="button"
           onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
-          disabled={page >= totalPages}
+          disabled={!showProperties && page >= totalPages}
           aria-label="Next page"
         >
           ›
@@ -405,14 +445,14 @@ export function DocumentPreview(): JSX.Element {
 
           {matches.length > 0 && (
             <p className="field__hint">
-              The page shows the document's own text, with detected values still in place, so you
-              can review them before converting.
+              Values the active rules detected are hidden in this preview and shown as •. Text no
+              rule has detected is shown as written, so it can still contain sensitive information.
             </p>
           )}
-          <MatchViewer matches={matchesOnPage} page={page} />
+          <MatchViewer matches={matchesOnPage} page={currentPageNumber} />
         </div>
 
-        <MatchSummary matches={matches} page={page} onSelectPage={setPage} />
+        <MatchSummary matches={matches} page={currentPageNumber} onSelectPage={selectPageNumber} />
       </div>
     </section>
   );

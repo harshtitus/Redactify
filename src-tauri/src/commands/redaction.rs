@@ -423,7 +423,7 @@ pub fn apply_redactions_impl(
                       document only."
             .to_string();
         if let Some(report) = outcome.verification.as_mut() {
-            report.warnings.push(crate::models::VerificationWarning::general(notice.clone()));
+            report.warnings.push(crate::models::VerificationWarning::notice(notice.clone()));
         }
         outcome.warnings.push(notice);
     }

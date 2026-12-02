@@ -108,6 +108,17 @@ pub fn validate_path(path: &str, allowed_root: Option<&Path>) -> Result<PathBuf>
     Ok(resolved)
 }
 
+/// A destination given as a bare file name means "beside `document`". The
+/// process working directory is not a folder the user chose.
+pub fn beside_when_bare(destination: &str, document: &Path) -> String {
+    let candidate = Path::new(destination);
+    let bare = candidate.file_name().is_some_and(|name| name == candidate.as_os_str());
+    match document.parent() {
+        Some(folder) if bare => folder.join(candidate).to_string_lossy().into_owned(),
+        _ => destination.to_string(),
+    }
+}
+
 /// Validate an output path, which need not exist yet.
 ///
 /// The path may be absolute or relative. A relative path is resolved against

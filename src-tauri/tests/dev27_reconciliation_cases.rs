@@ -140,7 +140,9 @@ fn case_16_a_tag_moved_to_another_slide_is_an_exact_match() {
 }
 
 #[test]
-fn a_pdf_is_still_refused_before_it_is_opened() {
-    let error = redactify_lib::restoration::ensure_rehydration_path(Path::new("returned.pdf")).expect_err("pdf");
+fn an_image_is_still_refused_before_it_is_opened_and_a_pdf_is_accepted() {
+    // PDF is rated since D-138; images stay unrated (DEF-15 remainder).
+    let error = redactify_lib::restoration::ensure_rehydration_path(Path::new("returned.png")).expect_err("png");
     assert!(matches!(error, RedactifyError::RehydrationFormatNotSupported));
+    assert!(redactify_lib::restoration::ensure_rehydration_path(Path::new("returned.pdf")).is_ok());
 }

@@ -183,6 +183,18 @@ export function App(): JSX.Element {
    */
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  // True from the moment a job has used and cleared the password until the user
+  // types a new one or opens another document. A cleared field is then not a
+  // mistake to correct, so it is not reported as one.
+  const [passwordSpent, setPasswordSpent] = useState(false);
+  const editPassword = useCallback((value: string) => {
+    setPasswordSpent(false);
+    setPassword(value);
+  }, []);
+  const editConfirmPassword = useCallback((value: string) => {
+    setPasswordSpent(false);
+    setConfirmPassword(value);
+  }, []);
 
   useEffect(() => {
     initialise();
@@ -272,6 +284,10 @@ export function App(): JSX.Element {
 
   // Closing a document clears everything derived from it, including the
   // password entered for it and any consent dialog that belonged to it.
+  useEffect(() => {
+    setPasswordSpent(false);
+  }, [sourcePath]);
+
   useEffect(() => {
     if (sourcePath === null) {
       setPassword("");
@@ -481,6 +497,7 @@ export function App(): JSX.Element {
         // for the rest of the session.
         setPassword("");
         setConfirmPassword("");
+        setPasswordSpent(true);
         setBusy(false);
       }
     }
@@ -546,6 +563,7 @@ export function App(): JSX.Element {
       } finally {
         setPassword("");
         setConfirmPassword("");
+        setPasswordSpent(true);
         setBusy(false);
       }
     },
@@ -673,8 +691,9 @@ export function App(): JSX.Element {
             password={password}
             confirmPassword={confirmPassword}
             passwordProblem={passwordProblem}
-            onPasswordChange={setPassword}
-            onConfirmPasswordChange={setConfirmPassword}
+            passwordSpent={passwordSpent}
+            onPasswordChange={editPassword}
+            onConfirmPasswordChange={editConfirmPassword}
           />
           {outputPath !== null && handoff !== null && (
             <AiHandoff reversible={handoff.reversible} prefix={handoff.prefix} />
@@ -693,7 +712,7 @@ export function App(): JSX.Element {
         onCancel={handleCancel}
         canAnalyse={canAnalyse}
         canConvert={canConvert}
-        convertBlockedReason={passwordProblem}
+        convertBlockedReason={passwordSpent ? null : passwordProblem}
         hasOutput={outputPath !== null}
         verificationGate={verificationVerdict}
         busy={busy}

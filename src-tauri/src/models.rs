@@ -273,6 +273,8 @@ pub mod verification_warning_code {
     pub const FONT_SUBSTITUTED: &str = "FONT_SUBSTITUTED";
     /// A condition with no more specific code.
     pub const GENERAL: &str = "GENERAL";
+    /// Information about a job; no verification step was skipped.
+    pub const NOTICE: &str = "NOTICE";
 }
 
 impl VerificationWarning {
@@ -283,6 +285,12 @@ impl VerificationWarning {
             count: count.max(1),
             message: message.into(),
         }
+    }
+
+    /// Information the user must see. Unlike [`Self::general`], it does not
+    /// mean a verification step could not run (TRD section 70.1).
+    pub fn notice(message: impl Into<String>) -> Self {
+        Self::new(verification_warning_code::NOTICE, 1, message)
     }
 
     /// A warning with no more specific code.

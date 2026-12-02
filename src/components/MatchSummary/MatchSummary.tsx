@@ -10,6 +10,7 @@
 
 import { useMemo } from "react";
 
+import { PROPERTIES_LABEL } from "../DocumentPreview/previewPages";
 import { useRuleStore } from "../../stores/ruleStore";
 import { pageOf, type MatchResult } from "../../types/redaction";
 import type { RuleCategory } from "../../types/common";
@@ -75,7 +76,7 @@ export function MatchSummary({ matches, page, onSelectPage }: MatchSummaryProps)
           aria-current={number === page}
           onClick={() => onSelectPage(number)}
         >
-          <span>Page {number}</span>
+          <span>{number === 0 ? PROPERTIES_LABEL : `Page ${number}`}</span>
           <span className="v">
             {count} {count === 1 ? "match" : "matches"}
           </span>

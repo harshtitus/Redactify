@@ -14,9 +14,11 @@ import { useState } from "react";
 
 import * as documentService from "../../services/documentService";
 import { useSettingsStore } from "../../stores/settingsStore";
+import { FEATURES, isFeatureToggleable } from "../../types/features";
 import type { Settings } from "../../types/recovery";
 import type { BooleanFormatOption } from "../../types/redaction";
 import type { RedactionMode } from "../../types/common";
+import { useModalBehaviour } from "../dialogs/useModalBehaviour";
 
 interface SettingsDialogProps {
   onClose: () => void;
@@ -84,6 +86,7 @@ const THEME_OPTIONS: ReadonlyArray<{
 ];
 
 export function SettingsDialog({ onClose }: SettingsDialogProps): JSX.Element {
+  const modal = useModalBehaviour(onClose);
   const settings = useSettingsStore((state) => state.settings);
   const replacementTag = useSettingsStore((state) => state.replacementTag);
   const setReplacementTag = useSettingsStore((state) => state.setReplacementTag);
@@ -131,6 +134,9 @@ export function SettingsDialog({ onClose }: SettingsDialogProps): JSX.Element {
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
+        ref={modal.ref}
+        tabIndex={-1}
+        onKeyDown={modal.onKeyDown}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="dialog__header" id="settings-title">
@@ -340,6 +346,53 @@ export function SettingsDialog({ onClose }: SettingsDialogProps): JSX.Element {
                 </span>
               </label>
             ))}
+          </fieldset>
+
+          {/* Rendered from `FEATURES`: adding a feature is one entry in that list.
+              A planned feature is shown disabled and says so, never as a switch
+              that appears to work. */}
+          <fieldset className="settings__modes" data-testid="optional-features">
+            <legend>Optional features</legend>
+            {FEATURES.map((feature) => {
+              const toggleable = isFeatureToggleable(feature);
+              const inputId = `settings-feature-${feature.id}`;
+              const value =
+                toggleable && feature.setting !== undefined
+                  ? (settings as unknown as Record<string, unknown>)[feature.setting] === true
+                  : false;
+              return (
+                <label key={feature.id} className="settings__mode" htmlFor={inputId}>
+                  <input
+                    id={inputId}
+                    type="checkbox"
+                    className="switch"
+                    checked={value}
+                    disabled={!toggleable}
+                    onChange={(event) => {
+                      if (feature.setting === undefined) return;
+                      saveSettings({ [feature.setting]: event.target.checked } as Partial<Settings>);
+                    }}
+                  />
+                  <span>
+                    <span className="settings__mode-label">
+                      {feature.label}
+                      {feature.status === "planned" && (
+                        <>
+                          {" "}
+                          <span className="badge badge--planned">Planned</span>
+                        </>
+                      )}
+                    </span>
+                    <span className="settings__mode-hint">{feature.description}</span>
+                    <span className="settings__mode-hint">
+                      {feature.status === "planned"
+                        ? `Not available in this version. Recorded in ${feature.reference}.`
+                        : `Recorded in ${feature.reference}.`}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
           </fieldset>
 
           {settings.schema_version !== 1 && (

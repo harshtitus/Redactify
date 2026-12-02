@@ -663,7 +663,7 @@ pub fn run_pipeline(
         // is what it displays; the job's own list only travels as a count.
         report
             .warnings
-            .extend(notices.iter().cloned().map(crate::models::VerificationWarning::general));
+            .extend(notices.iter().cloned().map(crate::models::VerificationWarning::notice));
         // TRD 1.4 section 71.1: after AI-assisted redaction, verification
         // confirms the expected placeholders are present. A placeholder the
         // mapping records but the saved output does not contain cannot be
@@ -2049,12 +2049,20 @@ mod dev19_reason {
 
     #[test]
     fn a_labelled_job_in_an_unrated_format_says_format_not_rated() {
-        // CSV is rated since D-116 and PPTX since D-128; PDF is not.
+        // CSV is rated since D-116, PPTX since D-128 and PDF since D-138; an
+        // image is not. An image job needs OCR to build, so the job is built from
+        // a PDF and its container is then described as an image's.
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("report.pdf");
         std::fs::write(&input, pdf_bytes("key hunter2")).unwrap();
-        let payload = payload_for_path(&input, ReplacementMode::Labelled { prefix: "RDT".to_string() });
+        let mut payload = payload_for_path(&input, ReplacementMode::Labelled { prefix: "RDT".to_string() });
         assert_eq!(payload.redactions[0].label.as_deref(), Some("PASSWORD"));
+        // PDF is rated now: it is not reported as an unrated format.
+        assert_ne!(
+            crate::recovery::rehydration_support_for(&payload).reason.as_deref(),
+            Some("format_not_rated")
+        );
+        payload.document.original_format = "png".to_string();
         let support = crate::recovery::rehydration_support_for(&payload);
         assert!(!support.supported);
         assert_eq!(support.reason.as_deref(), Some("format_not_rated"));

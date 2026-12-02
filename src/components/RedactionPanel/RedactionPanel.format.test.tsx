@@ -35,11 +35,19 @@ describe('RedactionPanel format notice (DEV-23)', () => {
     useSettingsStore.setState({ mode: 'reversible', replacementMode: { kind: 'labelled', prefix: 'RDT' } } as never);
   });
 
-  test('a labelled reversible PDF job is told rehydration is unavailable', () => {
+  // D-138: PDF was the unrated example here; an image is the one that remains.
+  test('a labelled reversible image job is told rehydration is unavailable', () => {
+    useDocumentStore.setState({ fileType: 'png' } as never);
+    renderPanel();
+    expect(screen.getByText(/format \(PNG\) is not rated for rehydration/)).toBeInTheDocument();
+    expect(screen.queryByText(/Rehydration workflow\./)).toBeNull();
+  });
+
+  test('a labelled reversible PDF job is offered the rehydration workflow', () => {
     useDocumentStore.setState({ fileType: 'pdf' } as never);
     renderPanel();
-    expect(screen.getByText(/format \(PDF\) is not rated for rehydration/)).toBeInTheDocument();
-    expect(screen.queryByText(/Rehydration workflow\./)).toBeNull();
+    expect(screen.getByText(/Rehydration workflow\./)).toBeInTheDocument();
+    expect(screen.queryByText(/not rated for rehydration/)).toBeNull();
   });
 
   test('a labelled reversible DOCX job is offered the rehydration workflow', () => {

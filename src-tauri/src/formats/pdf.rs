@@ -4083,6 +4083,10 @@ fn remove_unreachable_content(document: &mut Document) {
 }
 
 impl DocumentAdapter for PdfAdapter {
+    fn page_count(&self) -> Option<u32> {
+        Some(Self::page_ids(&self.document).len() as u32)
+    }
+
     fn format_name(&self) -> &'static str {
         "pdf"
     }

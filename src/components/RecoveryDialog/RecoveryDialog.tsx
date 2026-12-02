@@ -15,8 +15,9 @@ import { ConfirmDialog } from "../dialogs/ConfirmDialog";
 import { DialogErrorNotice, toDialogError, type DialogError } from "../dialogs/DialogErrorNotice";
 import { chooseSaveLocation, pickDocument } from "../../services/documentService";
 import { reconcileDocument } from "../../services/aiAssistedService";
+import { useModalBehaviour } from "../dialogs/useModalBehaviour";
 import * as recoveryService from "../../services/recoveryService";
-import { fileTypeOf, savePathProblem } from "../../services/savePath";
+import { besideDocument, fileTypeOf, savePathProblem } from "../../services/savePath";
 import { useDocumentStore } from "../../stores/documentStore";
 import {
   MIN_RECOVERY_PASSWORD_LENGTH,
@@ -50,6 +51,7 @@ interface RecoveryDialogProps {
 }
 
 export function RecoveryDialog({ mode, onClose, onRehydrate }: RecoveryDialogProps): JSX.Element {
+  const modal = useModalBehaviour(onClose);
   const outputPath = useDocumentStore((state) => state.outputPath);
   // Errors from this dialog are shown inside it, beneath its buttons, where
   // the user is looking -- not in the main window's banner behind it.
@@ -165,7 +167,7 @@ export function RecoveryDialog({ mode, onClose, onRehydrate }: RecoveryDialogPro
     // "pdf" offered a `.pdf` filter for a DOCX restore.
     const expected = fileTypeOf(restoreRedacted);
     const choice = await chooseSaveLocation(
-      expected === "" ? "restored.pdf" : `restored.${expected}`,
+      besideDocument(restoreRedacted, expected === "" ? "restored.pdf" : `restored.${expected}`),
       expected,
     );
 
@@ -358,6 +360,9 @@ export function RecoveryDialog({ mode, onClose, onRehydrate }: RecoveryDialogPro
           role="dialog"
           aria-modal="true"
           aria-labelledby="recovery-title"
+          ref={modal.ref}
+          tabIndex={-1}
+          onKeyDown={modal.onKeyDown}
           onClick={(event) => event.stopPropagation()}
         >
           <div className="dialog__header" id="recovery-title">
@@ -521,6 +526,10 @@ export function RecoveryDialog({ mode, onClose, onRehydrate }: RecoveryDialogPro
                       Browse
                     </button>
                   </div>
+                  <span className="field__hint">
+                    Browse opens in the redacted document's folder. A file name typed without a
+                    folder is saved there too.
+                  </span>
                   {mode === "restore" && targetMissingType && (
                     <span className="field__hint field__hint--problem" role="alert">
                       {targetProblem.message}

@@ -73,7 +73,7 @@ fn run_bytes(name: &str, body: &[u8]) -> (RecoveryMode, Vec<String>) {
     (payload.recovery_mode, warnings)
 }
 
-/// A one-page PDF drawing `text` (PDF stays unrated for rehydration, D-128).
+/// A one-page PDF drawing `text`.
 fn pdf_bytes(text: &str) -> Vec<u8> {
     use lopdf::{Dictionary, Document, Object};
     let mut document = Document::with_version("1.7");
@@ -126,10 +126,11 @@ fn pptx_bytes(text: &str) -> Vec<u8> {
 }
 
 #[test]
-fn a_labelled_reversible_pdf_job_is_not_rehydration_capable_and_says_so() {
+fn a_labelled_reversible_pdf_job_is_rehydration_capable() {
+    // PDF is rated since D-138 (it was the unrated example until then).
     let (mode, warnings) = run_bytes("report.pdf", &pdf_bytes("The key is hunter2."));
-    assert_eq!(mode, RecoveryMode::Standard);
-    assert!(warnings.iter().any(|w| w.contains("not rated for rehydration")), "{warnings:?}");
+    assert_eq!(mode, RecoveryMode::RehydrationCapable);
+    assert!(!warnings.iter().any(|w| w.contains("not rated for rehydration")), "{warnings:?}");
 }
 
 #[test]

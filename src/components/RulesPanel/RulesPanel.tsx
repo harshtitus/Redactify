@@ -12,7 +12,7 @@
  * protected.
  */
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { CandidateReview } from "../CandidateReview/CandidateReview";
 import { PresetSelector } from "../PresetSelector/PresetSelector";
@@ -41,12 +41,16 @@ const PRESET_FILTERS: Record<
   saved: (preset) => !preset.protected,
 };
 
+const tabElementId = (id: TabId): string => `rules-tab-${id}`;
+const PANEL_ID = "rules-tabpanel";
+
 export function RulesPanel(): JSX.Element {
   const activeRules = useRuleStore((state) => state.activeRules);
   const presets = useRuleStore((state) => state.presets);
   const matches = useRuleStore((state) => state.matches);
 
   const [tab, setTab] = useState<TabId>("custom");
+  const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const [query, setQuery] = useState("");
   const [caseOnly, setCaseOnly] = useState(false);
   const [wholeWordOnly, setWholeWordOnly] = useState(false);
@@ -67,6 +71,36 @@ export function RulesPanel(): JSX.Element {
 
   const enabledCount = activeRules.filter((rule) => rule.enabled).length;
 
+  /**
+   * Arrow-key navigation for the tab list (WAI-ARIA Authoring Practices, Tabs
+   * pattern, automatic activation). Only the selected tab is in the Tab order;
+   * Left and Right move between tabs and wrap, Home and End jump to the ends.
+   */
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number): void => {
+    const last = TAB_LABELS.length - 1;
+    let next: number;
+    switch (event.key) {
+      case "ArrowRight":
+        next = index === last ? 0 : index + 1;
+        break;
+      case "ArrowLeft":
+        next = index === 0 ? last : index - 1;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = last;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const target = (TAB_LABELS[next] as { id: TabId }).id;
+    setTab(target);
+    tabRefs.current[target]?.focus();
+  };
+
   return (
     <>
       <h2 className="col-title" id="rules-heading">
@@ -81,12 +115,19 @@ export function RulesPanel(): JSX.Element {
       </h2>
 
       <div className="tabs" role="tablist" aria-label="Rule sources">
-        {TAB_LABELS.map(({ id, label }) => (
+        {TAB_LABELS.map(({ id, label }, index) => (
           <button
             key={id}
+            id={tabElementId(id)}
+            ref={(element) => {
+              tabRefs.current[id] = element;
+            }}
             type="button"
             role="tab"
             aria-selected={tab === id}
+            aria-controls={PANEL_ID}
+            tabIndex={tab === id ? 0 : -1}
+            onKeyDown={(event) => onTabKeyDown(event, index)}
             className={`tab${tab === id ? " tab--active" : ""}`}
             onClick={() => setTab(id)}
           >
@@ -111,6 +152,9 @@ export function RulesPanel(): JSX.Element {
         </div>
       </div>
 
+      {/* `display: contents` (see app.css) keeps the column layout exactly as it
+          was while giving the tab list the tabpanel it points at. */}
+      <div role="tabpanel" id={PANEL_ID} aria-labelledby={tabElementId(tab)} className="tabpanel">
       {tab === "custom" ? (
         <>
           <RuleEditor />
@@ -181,6 +225,7 @@ export function RulesPanel(): JSX.Element {
       ) : (
         <PresetSelector filter={PRESET_FILTERS[tab]} allowImport={tab === "saved"} />
       )}
+      </div>
     </>
   );
 }

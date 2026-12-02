@@ -69,6 +69,35 @@ interface ActionBarProps {
   elapsedSeconds: number;
 }
 
+/**
+ * Why Export is unavailable, or `null` when it is available.
+ *
+ * Export is gated on the verification verdict (UI spec section 15), which is
+ * invisible if the control just greys out. A disabled button that does not say
+ * why leaves the user guessing whether something is broken (Nielsen heuristic 1,
+ * visibility of system status).
+ */
+export function exportBlockedReason(
+  hasOutput: boolean,
+  busy: boolean,
+  gate: VerificationGate,
+): string | null {
+  if (busy) return "Export is unavailable while a job is running.";
+  if (!hasOutput) return "Export is available after you convert a document.";
+  if (gate === "failed") {
+    return "Verification failed, so Export is blocked. Review the verification report.";
+  }
+  if (gate === "not_run") return "Run Verify Redaction before exporting.";
+  return null;
+}
+
+/** Why Verify Redaction is unavailable, or `null` when it is available. */
+export function verifyBlockedReason(hasOutput: boolean, busy: boolean): string | null {
+  if (busy) return "Verification is unavailable while a job is running.";
+  if (!hasOutput) return "Verify Redaction is available after you convert a document.";
+  return null;
+}
+
 function formatElapsed(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
@@ -118,6 +147,13 @@ export function ActionBar({
       ? "This operation cannot be reversed. A label names the kind of value a rule matched, but the value itself is not recoverable."
       : "This operation cannot be reversed.";
 
+  const exportReason = exportBlockedReason(hasOutput, busy, verificationGate);
+  const verifyReason = verifyBlockedReason(hasOutput, busy || status === "processing");
+  // The reason is always on the button (hover and assistive technology). It is
+  // also written out beside the bar once there is an output, which is when a
+  // user is waiting on Export and nothing else explains why it is greyed out.
+  const showExportHint = exportReason !== null && hasOutput && !busy;
+
   return (
     <div className="action-bar panel">
       <button type="button" onClick={onAnalyse} disabled={!canAnalyse || busy}>
@@ -134,6 +170,8 @@ export function ActionBar({
         disabled={
           !hasOutput || busy || verificationGate === "failed" || verificationGate === "not_run"
         }
+        title={exportReason ?? "Save a copy of the verified, redacted output."}
+        aria-describedby={showExportHint ? "export-blocked-hint" : undefined}
       >
         <span aria-hidden="true">⬇</span> Export
       </button>
@@ -183,10 +221,16 @@ export function ActionBar({
         type="button"
         onClick={onVerify}
         disabled={!hasOutput || busy || status === "processing"}
-        title="Re-open the output and confirm no matched value remains."
+        title={verifyReason ?? "Re-open the output and confirm no matched value remains."}
       >
         Verify Redaction
       </button>
+
+      {showExportHint && (
+        <span className="action-hint" id="export-blocked-hint" data-testid="export-blocked" role="note">
+          {exportReason}
+        </span>
+      )}
 
       {convertBlockedReason !== null && convertBlockedReason !== undefined && (
         <span className="footer__warning" data-testid="convert-blocked" role="note">

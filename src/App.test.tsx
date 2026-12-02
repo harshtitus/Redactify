@@ -788,6 +788,41 @@ test('UI-002: disables the output actions until a redacted document exists', () 
         expect(field.value).toBe("");
       });
     });
+
+    // Requirement: a password cleared because the job used it is not an error.
+    // Technique: state_transition_testing
+    // Oracle: Independent - verifies DOM state
+    test('UI-002: the cleared password after a job is not shown as an error', async () => {
+      act(() => {
+        backendMode = "reversible";
+      });
+      withDocumentAndRule();
+      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      render(<App />);
+
+      await waitFor(() => {
+        expect(screen.getByLabelText("Recovery password")).toBeEnabled();
+      });
+      const field = screen.getByLabelText("Recovery password") as HTMLInputElement;
+      fireEvent.change(field, { target: { value: "correct-horse-battery" } });
+      fireEvent.change(screen.getByLabelText("Confirm recovery password"), {
+        target: { value: "correct-horse-battery" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Convert File" }));
+      await waitFor(() => {
+        expect(field.value).toBe("");
+      });
+
+      // No red message, and the reason is explained rather than demanded.
+      expect(screen.queryByTestId("convert-blocked")).not.toBeInTheDocument();
+      expect(document.getElementById("recovery-password-hint")).not.toHaveAttribute("role");
+      expect(screen.getByText(/was cleared after the job/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Convert File" })).toBeDisabled();
+
+      // Starting a new password brings the normal validation back.
+      fireEvent.change(field, { target: { value: "x" } });
+      expect(screen.getByTestId("convert-blocked")).toHaveTextContent("Use at least");
+    });
   });
 
   /**

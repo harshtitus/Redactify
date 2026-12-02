@@ -31,8 +31,17 @@
   "bundle": {
     "active": true,
     "targets": ["msi", "nsis"],
+    "windows": {
+      "webviewInstallMode": { "type": "offlineInstaller", "silent": true },
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh",
+        "installerIcon": "icons/Icon.ico",
+        "sidebarImage": "icons/installer/sidebar.bmp",
+        "headerImage": "icons/installer/header.bmp"
+      }
+    },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/Icon.ico"],
-    "resources": ["models/*"],
+    "resources": ["models/*", "pdfium/*"],
     "externalBin": [],
     "copyright": "",
     "category": "Utility",

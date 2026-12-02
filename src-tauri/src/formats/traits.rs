@@ -99,6 +99,13 @@ pub trait DocumentAdapter {
     /// returning a partially populated adapter.
     fn open(&mut self) -> Result<()>;
 
+    /// The number of pages, for a format that has them. `None` for a format
+    /// without pages (text, Word, spreadsheets), whose segments are lines or
+    /// paragraphs and must not be reported as pages.
+    fn page_count(&self) -> Option<u32> {
+        None
+    }
+
     /// The searchable segments of the document.
     fn segments(&self) -> Vec<ContentSegment>;
 

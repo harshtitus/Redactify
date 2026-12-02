@@ -39,7 +39,7 @@ Redactify has exactly two redaction modes: Irreversible Sanitisation and Reversi
 **What it does not guarantee.**
 - It does not find all sensitive information, and it does not make a document anonymous. The user decides what to redact and must review the result.
 - Verification searches for what the rules describe. A value no rule describes passes unnoticed, and OCR can misread or miss text.
-- Some formats and features are limited: PDF and images cannot be rehydrated, preset files are not signed, and no operational log is written. Work for a later release is in 72.1.
+- Some formats and features are limited: images cannot be rehydrated (a PDF can, with limits, 37.5), preset files are not signed, and no operational log is written. Work for a later release is in 72.1.
 - The recovery file is only as safe as its password, and it cannot be recovered if the password is lost. It must never be uploaded or shared with the document.
 
 **How a job flows.** The numbers in each box are the sections that describe it.
@@ -197,9 +197,7 @@ Getting values back needs the recovery file and its password. Rehydration works 
 | 1.1 | Configurable tag prefix (35.1, 35.2). Numbering comparison follows rule case sensitivity (35.2.1). Document order defined per format (35.2.1). Written tags recognised by recorded position, not prefix (35.2.2). Metadata and raw-object verification (27, 57). Variable-length replacement in PDF, `LAYOUT_ADJUSTED`, and the PDF reversible-mode restriction (27.1, 35.3, 36, 53). Editorial corrections (22, 35.1, 35.3, 38, 52–54). |
 | 1.2 | Re-derived from the shipped code; supersedes `REDACTIFY_TRD_1_1.md`. **Output destinations** — the file-type rule every save destination follows (51.3). **Error model** — the five variants the code raises that 1.1 omitted (56). **Reversible PDF** — 1.1 contradicted itself; 38.3 now agrees with 35.3, 36 and 53. **Project structure** — 5 now records the shipped tree, and the decision that the document follows the code. **New sections** — the service layer (3.2), semantic label derivation (12.2), format options (25.1), the verification report's real shape (58.1), the Python engine (60). **Known deviations** — a new section listing every place the code and this document still disagree, as the change request for the next revision (59). Corrections to 22, 29, 32, 33, 46 and 54. |
 | 1.3 | Amalgamated the AI-Assisted Reversible Redaction requirements from `AI_addition_TRD.md` into the existing TRD structure: extended purpose and architecture, AI-assisted IPC and job requirements, document adapter requirements, redaction-mode model, placeholder management and data models, recovery-container extension, document hashing and restoration modes, reconciliation and restoration engines, AI-assisted security, verification, error handling, testing, acceptance criteria, implementation priorities, constraints, definition of done, and coding-agent directive. Existing requirements were retained and the document was renumbered continuously; explicit cross-references were updated and a baseline section migration map is included. |
-| 1.4 | Aligned with `REDACTIFY_CONOPS.md`. **Tag syntax:** the `RDT-` placeholder format of 1.3 is withdrawn; the only tag syntax is `[RDT-<LABEL>-<NNNN>]` (40.2). **Recovery:** AI-assisted containers use a new payload version, not an extension of version 2 (43.2, 48.2, 48.3). **Detection:** new section 59.2 to 59.7 for the PII, Financial and Project presets, reference data, context rules and the review model. **Rehydration:** exact-token-only first release (45.6, 46.4), approval and disclosure policy (46.6), provenance (44.3), format support rating (37.5). **Interface:** four separate operations and the AI hand-off prompt (6.3, 6.4). **Decisions:** section 79 lists the owner decisions D-A to D-H. **Two redaction modes.** `AiAssistedReversible` withdrawn; rehydration is a restoration path of `Reversible` (38, 38.2, 38.3, 6.3, 44.2.1). **Recovery:** version 3 is the standard reversible container; version 2 stays readable for strict restoration only (43.2, 48.2, 48.3). **Identity:** one tag per distinct value across rules, as decided in D-A (38.1.1.1, 40.4). **Commands and jobs:** AI-specific redaction commands and job operations removed (10, 23). **Tag prefix:** the owner default `RDT` is recorded with its compatibility consequences (56, 64, D-K). **Open decisions:** D-I to D-M added (79). **Structure:** restored section 4 heading, ordering of 13.0.1 and 13.0.2, detached table rows, status tags. |
-| 1.4 (Approved, 2026-11-29) | **Re-verified against the repository and approved.** Every section was checked against the Rust, TypeScript and Python sources and the test suites. **Doc follows code:** shipped behaviour that the draft omitted is now specified (commands, modules, error variants, settings, limits, `original_parts`, candidate detection, residual-risk warnings, recovery format 4 behind its feature flag). **Approved deviations and deferrals:** section 72 is rewritten as the list of requirements the code does not yet meet (DEV-n) and of requirements outside release 1 (DEF-n). **Decisions closed:** D-E, D-F (256-bit job nonce), D-G (A), D-I (B), D-J (A), D-K (A), D-L (A) and D-M (A, Legal domain defined) are decided; section 79 maps the WP1 question letters of D-64 so that no letter has two meanings. **RFV-03 amended** to include `original_parts` in the frozen format 3 field set. **Python engine** (73) is a reference and test engine that is not shipped (D-3). **Corrections:** stale section numbers from 1.2 in 72 and 73, wrong related-document names, the "not a git repository" statement, the section 3.4 module tree, the 48.2 payload example, the 10 command list, and the conflict between 10, 76.23 and owner decision D-68. The undefined references "A-01 to A-08" are removed. |
-| 1.4 (Approved, 2026-11-30) | **Deviations closed and absorbed.** All 28 approved deviations of the 2026-11-29 approval are closed. The behaviour that closed them, and the deferred items built since (D-85 to D-131), is part of this document's requirements. The deviation register is removed; the list of work for a later release moves from 72.2 to 72.1 and holds only what remains; the history moves from 72.3 to 72.2 (D-132). |
+| 1.4 | Aligns with `REDACTIFY_CONOPS.md` and introduces the following changes: the `RDT-` placeholder format from 1.3 is withdrawn in favor of the sole tag syntax `[RDT-<LABEL>-<NNNN>]`; AI-assisted recovery containers use a new payload version rather than extending version 2; detection adds sections 59.2–59.7 covering PII, Financial, and Project presets with reference data, context rules, and the review model; rehydration is exact-token-only for the first release with approval and disclosure policy, provenance, and format-support rating; the interface defines four separate operations and the AI hand-off prompt; the `AiAssistedReversible` mode is withdrawn and rehydration becomes a restoration path of `Reversible`; recovery version 3 is the standard reversible container while version 2 remains readable for strict restoration only; one tag per distinct value across rules is enforced; AI-specific redaction commands and job operations are removed; the default `RDT` tag prefix is recorded with its compatibility consequences; the document structure is restored with corrected section ordering. Every section has been re-verified against the Rust, TypeScript, and Python sources and test suites so that the document follows the shipped code; approved deviations and deferrals are captured as DEV-n and DEF-n items; decisions D-E through D-M are closed; RFV-03 is amended to include `original_parts` in the frozen format 3 field set; the Python engine is documented as a reference and test engine that is not shipped; stale section numbers, incorrect cross-references, and the conflict between section 10, 76.23, and decision D-68 are corrected; all 28 approved deviations are closed and absorbed, the deviation register is removed, and the remaining work list and history are reorganized. Additionally, a `NOTICE` warning code is added for informational job notices that were previously reported as `GENERAL`, and the `GENERAL` description now also covers a missing expected placeholder. Owner-approved update 2026-12-02 (D-138): PDF is supported for rehydration, text only, through PDFium (37.5, with the gate, overview, dependency table, module tree, 38 note, DEF-15 and the work-package table updated); images remain unrated. Specified behaviour that shipped without a requirement: the interface feedback, keyboard and dialog requirements UIX-1 to UIX-4 (6.5), Settings optional features UIX-5 (6.6), page count (12.1), the bare restore destination (61.3), the three tests `page_count`, `restore_destination` and `verification_notice_codes` (62), and the `rehydrate_pdf_review` example. Corrected the statement that the repository has no commits (5). No existing requirement changed. |
 
 ---
 
@@ -290,6 +288,7 @@ Version 1.4 also extends detection. The existing presets are regular-expression 
 |---|---|
 | Desktop shell and file dialogs | `tauri`, `tauri-plugin-dialog` |
 | PDF reading and writing | `lopdf` |
+| PDF reading and editing for rehydration (37.5) | `pdfium-render` (MIT OR Apache-2.0) with the PDFium library, loaded at run time from `pdfium/` |
 | ZIP-based Office files | `zip` |
 | HTML parsing | `html5ever` |
 | CSV and JSON | `csv`, `serde`, `serde_json` |
@@ -519,6 +518,7 @@ formats/markdown.rs        Markdown adapter
 formats/mod.rs             Format adapters
 formats/ocr.rs             The bundled OCR engine
 formats/pdf.rs             PDF adapter
+formats/pdf_rehydrate.rs   PDF adapter for rehydration (PDFium)
 formats/pdf_filters.rs     Decoding PDF stream filters for the verification raw scan
 formats/pptx.rs            PPTX adapter
 formats/system_fonts.rs    System-font tag rendering
@@ -625,7 +625,8 @@ redactify/
     stores/
       applicationStore, documentStore, ruleStore, settingsStore
     types/
-      aiAssisted, candidates, common, document, recovery, redaction, rules
+      aiAssisted, candidates, common, document, features, recovery, redaction,
+      rules
     security/ styles/ tests/
   src-tauri/      Rust backend and Tauri shell
     Cargo.toml, build.rs, tauri.conf.json, capabilities/ (the only permission surface)
@@ -634,24 +635,28 @@ redactify/
     src/          see 3.4
     examples/
       ai_assisted_review, export_presets, gui_job, real_pdf_two_words,
-      regenerate_test1, regenerate_test1_docx, review_jobs
+      regenerate_test1, regenerate_test1_docx, rehydrate_pdf_review, review_jobs
     tests/
       ai_assisted_end_to_end, candidates_end_to_end, candidates_eval,
       d134_pdf_stream_verification, d135_pdf_attachment_removal,
       def15_text_formats, def17_preset_pins, def3_reference_lists,
       def5_rule_fields, dev15_format_gate, dev27_reconciliation_cases,
       dev3_recovery_retention, dev4_partial_output, docx_end_to_end,
-      docx_restore, pdf_bookmark_redaction, presets_data, service_api
+      docx_restore, page_count, pdf_bookmark_redaction, pdf_rehydration,
+      presets_data, restore_destination, service_api,
+      verification_notice_codes
 ```
 
 The tree omits generated and working directories (`node_modules/`, `dist/`,
 `src-tauri/target/`, `.venv/`, `out_review/`) and loose working files in the
 repository root.
 
-The repository is a git repository **with no commits yet**, so
-`tools/verify_all.ps1` reports `protected-diff SKIP (no commits yet)` and cannot
-check the protected paths listed in `AGENTS.md`. That check is unverified, not
-passing, until the owner makes the first commit.
+The repository is a git repository with commits. `tools/verify_all.ps1` runs
+`git diff HEAD` over the protected paths listed in `AGENTS.md` and prints
+`protected-diff clean` or `CHANGED`. A protected path that differs from HEAD
+fails the gate until the owner commits or reverts it. In a repository with no
+commit the script prints `protected-diff SKIP`, which means not verified, never
+passing.
 
 
 # 6. Frontend Technical Requirements
@@ -900,8 +905,34 @@ The interface must also state that the recovery container is never to be uploade
 
 This section is normative. Implemented (D-88): once a job has written output, the `AiHandoff` panel under the redaction panel states, after a reversible job, that the recovery file (.rcpt) is never to be uploaded; after a labelled job it also offers the instruction text above, built from the job's tag prefix and copied to the clipboard only on the user's press. Nothing is sent anywhere.
 
-# 7. Frontend State Model
+## 6.5. Interface feedback, keyboard and dialogs (UIX)
 
+These requirements come from the GUI evaluation (`docs/gui_evaluation.md`, H1 to H4). They apply to
+the shipped React interface. Each has a frontend test and a browser flow.
+
+| ID | Requirement |
+|---|---|
+| UIX-1 | A disabled **Export** or **Verify Redaction** control states why. The reason is the control's `title`. After a conversion, while no job runs, Export also shows a visible note linked to it with `aria-describedby`. Reasons, in the order checked: a job is running; no output yet; verification failed ("Verification failed, so Export is blocked. Review the verification report."); verification not run ("Run Verify Redaction before exporting."). Export is enabled only for the verdicts VERIFIED and VERIFIED_WITH_WARNINGS (69, 71). The controls keep the native `disabled` state. Implementation: `exportBlockedReason`, `verifyBlockedReason` (`ActionBar.tsx`) |
+| UIX-2 | The rule-source tabs follow the WAI-ARIA Authoring Practices Tabs pattern: only the selected tab is in the Tab order; Left and Right Arrow move to the previous and next tab and wrap; Home and End move to the first and last; moving activates the tab; each tab controls a `tabpanel` labelled by it |
+| UIX-3 | A modal dialog (Settings, Document Restoration, rehydration review) moves focus into the dialog when it opens; keeps Tab and Shift+Tab inside it; closes on Escape; and returns focus to the control that opened it (WCAG 2.1.2, 2.4.3). Escape closes only the topmost dialog: a confirmation opened from another dialog handles its own Escape. Implementation: `useModalBehaviour` (`src/components/dialogs/`) |
+| UIX-4 | The note under the source preview describes what the backend does (D-87, DEV-28): values the active rules detected are hidden and shown as `•`, and text no rule has detected is shown as written, so it can still contain sensitive information. It never says detected values are left in place |
+| UIX-5 | **Optional features** in Settings (6.6) |
+
+## 6.6. Optional features in Settings (UIX-5)
+
+Settings shows an **Optional features** group, built from one registry (`src/types/features.ts`).
+Each entry has an id, label, description, a status and a reference to the requirement or deferral that
+records it, and may name the setting that stores it.
+
+1. A feature whose status is `planned` is shown as a disabled, unchecked switch with a "Planned" badge and the text that it is not available in this version, with its reference. It is never presented as working (72.1: nothing deferred may be presented to a user as supported).
+2. Only a feature that is `available` **and** names its setting can be switched. An `available` entry with no setting stays disabled, because a switch that cannot be stored would look applied and revert on restart.
+3. The registry lists two planned features: AI-assisted word filtering, a model that runs on this device and proposes words as rules for the user to review, the way a preset adds rules (DEF-16, 59.2.3); and signed rule packs (DEF-17, 59.6). Nothing is sent from the device.
+4. The registry is not persisted. Persisting the state of an available feature needs a new field in the settings file (56). The settings schema is owner-controlled, so no such field exists yet. It needs an owner decision, for example `enabled_features`.
+5. A new feature is added by one registry entry; enabling it needs the settings field of item 4 and the feature's own requirement.
+
+Evidence: `src/components/SettingsDialog/SettingsDialog.features.test.tsx`.
+
+# 7. Frontend State Model
 Recommended state groups:
 ```typescript
 interface ApplicationState {
@@ -1228,6 +1259,15 @@ pub enum DocumentLocation {
     },
 }
 ```
+
+## 12.1. Page count
+
+`open_document` returns `page_count`: the document's real page count, not the
+number of content segments. A PDF's properties block is a segment but not a page,
+and a Word or text document's paragraphs or lines are segments but not pages. A
+format that has no pages reports 0. The interface shows a page count only when it
+is greater than 0. Evidence: `src-tauri/tests/page_count.rs`.
+
 # 13. Redaction Rule Model
 ```Rust
 pub struct RedactionRule {
@@ -2182,9 +2222,19 @@ No format is declared supported for rehydration until its adapter has been opene
 | Format | Rating |
 |---|---|
 | DOCX, TXT, Markdown, CSV (and TSV), JSON, HTML, PPTX, XLSX | **Supported for rehydration** in release 1 (owner decision D-E = A, widened by D-116 for CSV, JSON and HTML and by D-128 for PPTX and XLSX, evidence `src-tauri/tests/def15_text_formats.rs`; round-trip evidence in `src-tauri/tests/ai_assisted_end_to_end.rs`, `docx_end_to_end.rs`, `tools/verify_ai_assisted.py`, D-48) |
-| PDF, images | Not supported for rehydration (DEF-15). Exact restoration is supported for every format |
+| PDF | **Supported for rehydration, text only** (owner decision D-138, closing the PDF part of DEF-15; evidence `src-tauri/tests/pdf_rehydration.rs`, `src-tauri/examples/rehydrate_pdf_review.rs`). See the PDF paragraph below |
+| Images | Not supported for rehydration (DEF-15). Exact restoration is supported for every format |
 
-The gate is `restoration::ensure_rehydration_format`, which accepts `docx`, `txt`, `md`, `markdown`, `csv`, `json`, `html`, `pptx` and `xlsx` and refuses every other format with `REHYDRATION_FORMAT_NOT_SUPPORTED`. Current behaviour (D-103): the rating is applied by file name before anything opens (`restoration::ensure_rehydration_path`) and at redaction (`is_rehydration_rated`).
+The gate is `restoration::ensure_rehydration_format`, which accepts `docx`, `txt`, `md`, `markdown`, `csv`, `json`, `html`, `pptx`, `xlsx` and `pdf` and refuses every other format with `REHYDRATION_FORMAT_NOT_SUPPORTED`. Current behaviour (D-103): the rating is applied by file name before anything opens (`restoration::ensure_rehydration_path`) and at redaction (`is_rehydration_rated`).
+
+**PDF (D-138).** A PDF an external tool returns is read and edited with PDFium (`formats/pdf_rehydrate.rs`, selected by `formats::select_rehydration_adapter`), because the `lopdf` adapter cannot interpret the fonts and layout such tools generate. Redaction and exact restoration still use `PdfAdapter`. Behaviour and limits:
+
+- Each page's text is read for reconciliation; a page with no text PDFium can read (a scan, or text drawn as outlines) is reported as uninspected, and a tag on it is not found.
+- An approved tag is replaced inside the text object that holds it. A font that is not embedded is edited in place. An object in an embedded subset font cannot draw letters the subset lacks, so it is replaced by a new object at the same drawing position, size, matrix and colour, in an installed font (Helvetica when none matches).
+- An approved occurrence that cannot be placed (a tag split across two text objects, or drawn inside a nested form) stays a tag; the restoration's own verification then fails closed and says so.
+- A restored value may be drawn in a different font from its line, and a width change is not re-flowed. The recovery file's original document properties are not written into a regenerated PDF.
+- The PDFium library (`pdfium/pdfium.dll`, provenance and licence notices in `pdfium/SOURCE.md` and `pdfium/THIRD-PARTY-LICENSES.txt`) is loaded at run time from `REDACTIFY_PDFIUM`, `src-tauri/pdfium` or `pdfium/` beside the executable. If it cannot be found, rehydration of a PDF fails with an error and writes nothing.
+- Rehydration needs placeholders, so a PDF job must use `Labelled` tags; a PDF job in the default `Blank` mode (38.1.2) still restores exactly only.
 
 A format that cannot substitute safely fails closed and explains the limitation. For DOCX the assessment tests a tag split across runs or changed by formatting after an external edit. CSV and JSON are re-serialised by their adapters, so a restored value is quoted or escaped correctly; a restored JSON file is re-formatted and is not byte-identical. A restored HTML value is written in canonical escaping (33).
 
@@ -2353,7 +2403,7 @@ Rules:
 
 1. A reversible job always writes a format 3 container (D-69). Rehydration is possible only for a labelled job in a rated format; format 3 records this as `recovery_mode = rehydration_capable`, and format 4 as `rehydration.supported` with a stated reason when false (48.2). Current behaviour (D-103): the rating is applied by file name before anything opens (`restoration::ensure_rehydration_path`) and at redaction (`is_rehydration_rated`).
 2. The interface states the limitation before the job runs (61.1) and again at restoration time. Current behaviour (D-104): the pre-job notice covers unrated formats.
-3. PDF defaults to `blank` (38.1.2) and is not rated for rehydration (37.5): a PDF job restores exactly and is not rehydrated in release 1.
+3. PDF defaults to `blank` (38.1.2), which writes no tags, so a default PDF job restores exactly only. A PDF job in `Labelled` mode is rehydration-capable (37.5, D-138).
 4. The default replacement mode for a reversible job is `fixed`, the application default (`default_replacement_mode`, 56; owner decision D-I = B). A reversible job is rehydration-capable only when the user chooses `labelled`, and the notice of rule 2 tells the user so.
 
 # 39. Reversible Redaction
@@ -4025,6 +4075,11 @@ The four destinations are the redacted output, an exported copy, the restore
 target and the recovery container. The recovery container's type is
 `.rcpt` (section 47); the other three take the document's own type.
 
+A restore destination given as a bare file name (no directory) is written beside
+the redacted document being restored, never in the process working directory,
+which for an installed application is wherever it was launched from. Evidence:
+`src-tauri/tests/restore_destination.rs`.
+
 The destination's type is deliberately **not** compared against the document's
 type as an error. Nothing in the write path consults the destination's
 extension: `apply_redactions` selects its writer from the *input* format, and
@@ -4060,6 +4115,10 @@ fail without it:
 | Modes | Exactly two redaction modes exist in Rust, TypeScript and the settings schema; a reversible labelled job writes a format 3 container with `recovery_mode = rehydration_capable`; a reversible `fixed` or `blank` job writes format 3 with `recovery_mode = standard` and still restores exactly; a format 4 container records `rehydration.supported` with a reason when false; a version 2 container restores exactly and is refused for rehydration; rehydration is offered only on a hash mismatch, after the notice of 44.2.1, and only when supported |
 | Original parts | A reversible DOCX job restores a pixel-redacted image and the cleared `docProps/core.xml` byte-identically by exact restore and by rehydration; a part changed after redaction is left and reported (43.4) |
 | Verification counting | A hit inside a format-required structural name does not count as a residual match; a hit in content or in a real document property does (69, D-77) |
+| Page count | A PDF with a properties block counts only its pages (1); a two-page PDF reports 2; a text file reports 0 (12.1; `page_count.rs`) |
+| Restore destination | A bare restore file name is written beside the redacted document, not in the working directory (61.3; `restore_destination.rs`) |
+| Verification notice code | An informational job notice (a format not rated for rehydration, and text that already looks like a tag, 40.5) is reported as `NOTICE`, never `GENERAL`, because `GENERAL` means a verification step could not run and reads as FAILED (70.1; `verification_notice_codes.rs`) |
+| Interface feedback and keyboard | Export and Verify state why they are disabled, for each gate state; the rule tabs move, wrap and activate by keyboard; a dialog holds focus, closes on Escape and returns focus; the preview note says detected values are hidden; Settings lists planned features as disabled (6.5, 6.6; vitest `ActionBar.blocked`, `RulesPanel.keyboard`, `useModalBehaviour`, `DocumentPreview.hint`, `SettingsDialog.features`, and the browser flows in `e2e/gui_evaluation.e2e.ts`) |
 
 Where the tests are. Rust unit tests sit beside the code (`cargo test --lib`); cross-module tests are in `src-tauri/tests/`; frontend tests are `src/**/*.test.ts(x)` (vitest); the Python reference engine's suite is `tests/` (pytest). `tests/traceability.json` and `docs/REQUIREMENT_TRACEABILITY.md` map requirements to tests, and `tools/audit_test_coverage.py` audits the mapping. Where the **Detection** and **Review** rows above describe a feature still deferred in 72.1, its tests are required when it is built and do not gate release 1; built features are tested now. The row "a high-confidence match is preselected" applies to the candidate review as shipped (17.1).
 
@@ -4425,7 +4484,7 @@ The shipped report is the structure above plus:
 | `output_reopened` | Whether the saved output was reopened and re-extracted |
 | `annotations_checked` | Whether comments and annotations were inspected |
 | `output_sha256` | SHA-256 of the saved output, when it could be read |
-| `warnings[].code`, `.count`, `.message` | A coded warning. The codes emitted today are `UNSUPPORTED_OBJECT`, `LAYOUT_ADJUSTED`, `FONT_SUBSTITUTED` and `GENERAL` (a verification step that could not run) |
+| `warnings[].code`, `.count`, `.message` | A coded warning. The codes emitted today are `UNSUPPORTED_OBJECT`, `LAYOUT_ADJUSTED`, `FONT_SUBSTITUTED`, `NOTICE` (information about a job; no verification step was skipped, so it does not by itself fail the verdict) and `GENERAL` (a verification step that could not run, or an expected placeholder missing from the saved output, 71.1; the verdict is "failed"). The rehydration-rating notice, the existing tag-shaped text notice (40.5) and the extension mismatch warning (61) are reported as `NOTICE` |
 
 Each decoded container object that is scanned is scanned in full (D-133). These
 bounds apply:
@@ -4512,9 +4571,9 @@ This is the register of work that is not part of release 1. A deferral (DEF-n) i
 | DEF-9 | 54.5, 66 | Structured operational logging with a no-value-in-logs test | D-125 (nothing is logged) |
 | DEF-11 | 48.5.2, 48.5.4, 48.5.6 | `audit/1` and `marker/1` schemas, static manifest for formats 1–3, independent cryptographic review; enabling the format 4 writer | D-O, RFV-07 |
 | DEF-13 | 40.4 | Splitting a shared tag into two entities | D-126 built keeping single occurrences |
-| DEF-15 | 36, 37.5, 43.4 | Rehydration of PDF and images; original-pixel restore for PDF scans and standalone images | D-E = A, widened by D-116 and D-128 |
-| DEF-16 | 59.2.3 | Local model for contextual classification. Research note and experiment: `docs/research/DEF16_local_model_spike.md` (D-117, D-131: feasible in `rten`; not built) | D-D = A, D-117, D-131 |
-| DEF-17 | 59.6 | Signed rule packs | D-C = A; unsigned-pack warning (D-115) and SHA-256 pins (D-129) are built |
+| DEF-15 | 36, 37.5, 43.4 | Rehydration of images; original-pixel restore for PDF scans and standalone images. (PDF text rehydration is done: D-138) | D-E = A, widened by D-116, D-128 and D-138 |
+| DEF-16 | 59.2.3 | Local model for contextual classification. Research note and experiment: `docs/research/DEF16_local_model_spike.md` (D-117, D-131: feasible in `rten`; not built). Settings lists it as a planned, disabled feature (6.6); brief: `docs/research/DEF16_lightweight_llm_brief.md` | D-D = A, D-117, D-131 |
+| DEF-17 | 59.6 | Signed rule packs (Settings lists it as a planned, disabled feature, 6.6) | D-C = A; unsigned-pack warning (D-115) and SHA-256 pins (D-129) are built |
 | DEF-18 | 43.3 | Per-entry tag position in the redacted document (removes the literal-tag limitation) | D-130 |
 | DEF-19 | 48.5.6 | Audit checkpoint, proposed design (not yet decided): a hash-chained, HMAC-protected `audit/1` log inside the format 4 payload (one record per rehydration or migration: time, operation, counts, job nonce, previous-record hash; no values or tags), and the latest chain hash plus recovery id kept outside the container in the user's local application data, protected by the OS (DPAPI, Keychain, Secret Service), to detect a container rolled back to an older copy. Recovery: a missing checkpoint warns and re-anchors only on an explicit user action; a mismatched one refuses rehydration but still allows strict restore. Offline only | D-114; a later release; gates RFV-07 |
 
@@ -4717,8 +4776,8 @@ The phase plan of 1.3 is complete except for the deferrals in 72.1. Status on 20
 | 2 | Placeholder generation (identifiers, entity grouping, occurrences, collisions, pipeline integration) | Done (D-94, D-99, D-100). Frontend placeholder configuration is withdrawn by D-H (40.2) |
 | 3 | Sanitised document export (adapters, container, reopen, verify) | Done |
 | 4 | Reconciliation (import, authenticate, extract, classify, report, review UI) | Done (D-109) |
-| 5 | Rehydration (decisions, restore, separate output, reopen, verify, report) | Done for DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX and XLSX (D-116, D-128); approval policy done (D-85, D-89, D-95), cancellation status D-111 |
-| 6 | Format coverage and hardening | Done for release 1 (D-92, D-93, D-96 to D-98, D-106, D-108); PDF and image rehydration DEF-15 |
+| 5 | Rehydration (decisions, restore, separate output, reopen, verify, report) | Done for DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX, XLSX and PDF (D-116, D-128, D-138); approval policy done (D-85, D-89, D-95), cancellation status D-111 |
+| 6 | Format coverage and hardening | Done for release 1 (D-92, D-93, D-96 to D-98, D-106, D-108); image rehydration DEF-15 |
 
 Remaining work is the deferred list (72.1), which includes the items of 48.5.6 that gate RFV-07 (audit checkpoint and the independent cryptographic review). Deferred items are started only after an owner decision that brings them into a release.
 

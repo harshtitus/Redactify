@@ -57,6 +57,118 @@ The subsystem boundaries above are logical. They may be implemented within
 existing modules; the requirement is to reuse the existing engine, adapter,
 verification, recovery and job infrastructure rather than duplicate it.
 
+## System diagram
+
+Verified against the source on 2026-12-02 (`src-tauri/src/lib.rs`, `src-tauri/Cargo.toml`,
+`src/`, `redactify/`) and TRD 1.4 §3.1–§3.4. Where this page and the TRD differ, the TRD wins.
+
+Redactify has two engines. Only the **Rust crate + React frontend** ships. The Python package is a
+reference/test engine and is **not shipped** (STATUS.md, D-3, TRD §73).
+
+### Shipped application (Tauri 2)
+
+```mermaid
+flowchart TB
+    subgraph FE["Frontend — React 18 + TypeScript + Vite (src/)"]
+        direction TB
+        Comp["Components<br/>Header · FileToolbar · RulesPanel · DocumentPreview<br/>RedactionPanel · ActionBar · AppFooter<br/>Settings / Recovery / AiAssist / Confirm dialogs"]
+        App["App.tsx<br/>sequences scan → redact → verify<br/>holds recovery password in React state only"]
+        Stores["Zustand stores<br/>application · document · rule · settings"]
+        Svc["services/*<br/>document · redaction · recovery · aiAssisted<br/>rule · candidate · reference · job · settings"]
+        Client["tauriClient.ts<br/>typed invoke + job-progress listener"]
+        Comp --> App
+        Comp --> Stores
+        App --> Svc
+        Stores --> Svc
+        Svc --> Client
+    end
+
+    subgraph IPC["Tauri IPC boundary — capabilities/default.json allow-list"]
+        Cmds["42 registered commands<br/>(lib.rs generate_handler!)"]
+        Evt(["event: job-progress<br/>backend → frontend"])
+        Dlg["tauri-plugin-dialog<br/>the only plugin granted"]
+    end
+
+    subgraph BE["Backend — Rust crate redactify_lib (src-tauri/src/)"]
+        direction TB
+        CmdL["commands/*<br/>thin wrappers over *_impl fns<br/>path + permission validation, ErrorPayload mapping"]
+        Sess[("Session (in memory)<br/>open document · active rules · custom presets<br/>cancel tokens · job registry")]
+        SvcL["service.rs<br/>re-exports *_impl under command names<br/>(same entry point for tests and examples)"]
+        Pipe["engine::pipeline::run_pipeline<br/>load → detect type → adapter → extract → match →<br/>resolve overlaps → apply → sanitise metadata → write → verify"]
+        Eng["engine/<br/>matcher · normalize · overlap · replacement<br/>candidates · labelling · residual · semantic"]
+        Fmt["formats/ adapters<br/>pdf · docx · xlsx · pptx · text · csv · json<br/>markdown · html · image"]
+        OCR["formats/ocr.rs<br/>ocrs + rten + bundled models<br/>(Cargo feature ocr, default on)"]
+        Ph["placeholder/ · reconciliation/ · restoration/"]
+        Rec["recovery/ + crypto/<br/>AES-256-GCM, key from Argon2id<br/>format 3 written; 1–4 read<br/>format 4 writer behind feature recovery-v4 (off)"]
+        Ver["verification/<br/>re-open output, rescan, report"]
+        Pre["presets.rs · storage/"]
+        CmdL --> Sess
+        CmdL --> SvcL
+        SvcL --> Pipe
+        Pipe --> Eng
+        Pipe --> Fmt
+        Fmt --> OCR
+        Pipe --> Rec
+        Pipe --> Ver
+        CmdL --> Ph
+        Ph --> Rec
+        CmdL --> Pre
+    end
+
+    subgraph FS["Local filesystem — no network, no telemetry, no update check"]
+        In[("Input documents<br/>PDF DOCX XLSX PPTX TXT CSV/TSV JSON MD HTML<br/>PNG JPEG TIFF BMP GIF")]
+        Out[("Redacted output<br/>(never overwrites the source)")]
+        Rcpt[("Recovery container<br/>.rcpt")]
+        Cfg[("%APPDATA%/&lt;app dir&gt;<br/>settings.json · custom-presets.json")]
+    end
+
+    Client -->|invoke| Cmds
+    Client -.->|listen| Evt
+    Dlg -.->|open / save dialogs| Client
+    Cmds --> CmdL
+    Pipe -. progress .-> Evt
+    Fmt --> In
+    Pipe --> Out
+    Rec --> Rcpt
+    Pre --> Cfg
+```
+
+#### Libraries by role (from `src-tauri/Cargo.toml`)
+
+| Role | Crates |
+|---|---|
+| Shell / IPC | `tauri` 2.12, `tauri-plugin-dialog` |
+| PDF read / write | `lopdf` (edit), `flate2` + `weezl` (stream filters), `font-kit` (fonts) |
+| PDF rehydration only | `pdfium-render` — PDFium is loaded at run time from `src-tauri/pdfium/`, not linked |
+| OOXML / archives | `zip` |
+| Text formats | `csv`, `html5ever` (HTML), plain adapters for TXT/JSON/Markdown |
+| Images + OCR | `image` (PNG/JPEG/TIFF/BMP/GIF), `ocrs` (vendored, patched for per-character confidence) on `rten` |
+| Matching | `regex`, `fancy-regex` (look-arounds), `unicode-normalization`, `rust-stemmers` |
+| Crypto | `aes-gcm`, `argon2`, `sha2`, `hkdf`, `hmac`, `rand`, `zeroize` |
+
+### Python reference engine (not shipped)
+
+```mermaid
+flowchart LR
+    CLI["python -m redactify<br/>cli.py"] --> Eng["engine.py"]
+    Tests["pytest suite<br/>tests/"] --> Eng
+    Eng --> Match["matcher.py · presets.py<br/>reference_lists.py · residual.py"]
+    Eng --> Fmts["formats/*<br/>registry · base · text · csv · json · markdown<br/>html · docx · xlsx · pptx · pdf · image"]
+    Eng --> Rec["recovery.py + crypto.py<br/>AES-GCM + Argon2id (cryptography)"]
+    Eng --> Ver["verification.py"]
+    Fmts --> Libs["python-docx · openpyxl · python-pptx<br/>pypdf · Pillow · pytesseract · zipfile"]
+```
+
+The two engines share no code. The Rust engine is authoritative for the product; the Python engine
+is an independent oracle for the test suite.
+
+### Redaction command path
+
+Reproduce through the command path, never by calling `run_pipeline` directly (AGENTS.md):
+
+`commands::redaction::apply_redactions` → `RedactionRequest::resolved_replacement_mode` →
+`engine::pipeline::run_pipeline`.
+
 ## The application service
 
 `redactify_lib::service` is the single entry point every interface shares. The
@@ -88,8 +200,11 @@ service function correspond one to one.
 | `reconcile_document`, `ai_assisted_restore`, `rehydrate_document` (alias) | same | 45, 46 |
 | `verify_redaction`* | same | 69 |
 | `get_application_settings`*, `update_application_settings`* | same | 56 |
+| `list_reference_lists`, `import_reference_list`, `clear_reference_list`, `get_match_evidence` | same | DEF-3, DEF-4 (IPC_SPEC) |
+| `list_jobs`, `get_job_status` | same | D-119, D-121 (IPC_SPEC) |
+| `inspect_preset_file`, `trust_preset_file`, `untrust_preset_hash`, `preview_rehydration` | same | D-126, D-129 (IPC_SPEC) |
 
-These 32 commands are the whole IPC surface (TRD 1.4 §8). The 1.3 conceptual
+These 42 commands are the whole IPC surface (TRD 1.4 §8, `lib.rs` `generate_handler!`). The 1.3 conceptual
 commands (`generate_placeholders`, `import_ai_modified_document`,
 `restore_ai_modified_document` and the rest) were never registered; TRD 1.4 §10
 maps them to the shipped commands.
@@ -353,6 +468,160 @@ unresolved placeholders were not changed, the output is structurally valid, and
 supported non-sensitive AI modifications remain.
 
 Verification must not rely solely on the success of replacement operations.
+
+## Operational flows
+
+Verified against `src/App.tsx`, `src/components/*`, `src-tauri/src/commands/*` and
+`src-tauri/src/engine/pipeline.rs` on 2026-12-02. The spec of record is `docs/REDACTIFY_TRD_1_4.md`.
+Four charts: what unlocks each control, open/analyse/convert, recovery and restoration, and settings.
+
+### Gating: what unlocks each control
+
+Every button in the action bar has a precondition. This is the part the previous chart omitted.
+
+```mermaid
+flowchart LR
+    Open["Open File<br/>(dialog, validate path, preview)"] --> Doc{{"Document open"}}
+    Rules["Enable at least one rule<br/>(custom, preset, reference list)"] --> HasRule{{"Usable rule"}}
+    Mode["Redaction mode"] --> Rev{"Reversible?"}
+    Rev -- "yes" --> Pwd["Password valid + confirmed<br/>(min length, held in memory only)"]
+    Rev -- "no (irreversible)" --> NoPwd["No password needed"]
+
+    Doc --> CanA["Analyse Document enabled"]
+    HasRule --> CanA
+    Doc --> CanC["Convert File enabled"]
+    HasRule --> CanC
+    Pwd --> CanC
+    NoPwd --> CanC
+
+    CanC --> Out{{"Output written"}}
+    Out --> CanSave["Save Recovery File enabled<br/>(reversible jobs)"]
+    Out --> CanVer["Verify Redaction enabled"]
+    CanVer --> Gate{"Verification verdict"}
+    Gate -- "VERIFIED or VERIFIED_WITH_WARNINGS" --> CanExp["Export enabled"]
+    Gate -- "not run" --> NoRun["Export disabled<br/>note: Run Verify Redaction before exporting."]
+    Gate -- "FAILED" --> NoFail["Export disabled<br/>note: Verification failed, so Export is blocked.<br/>Review the verification report."]
+```
+
+A disabled Export or Verify Redaction always says why (GUI evaluation H1;
+`exportBlockedReason` and `verifyBlockedReason` in `ActionBar.tsx`). The reason is the
+button's `title`. After a conversion it is also shown as a visible note linked to Export with
+`aria-describedby`. The reasons, in the order they are checked:
+
+| State | Export reason | Verify Redaction reason |
+|---|---|---|
+| A job is running | Export is unavailable while a job is running. | Verification is unavailable while a job is running. |
+| No output yet | Export is available after you convert a document. | Verify Redaction is available after you convert a document. |
+| Verification failed | Verification failed, so Export is blocked. Review the verification report. | none |
+| Verification not run | Run Verify Redaction before exporting. | none |
+| VERIFIED or VERIFIED_WITH_WARNINGS | none (enabled) | none |
+
+The visible note appears only after a conversion and only while no job is running; before any
+output exists, and while busy, the reason is the button title alone.
+
+Always available while idle: **Document Restoration**, **Settings**, theme toggle.
+**Upgrade Recovery File** is disabled unless the build has the `recovery-v4` writer (RFV-07).
+While a job runs, every action except **Cancel** is disabled.
+
+### Open, analyse and convert
+
+```mermaid
+flowchart TD
+    Start(["App starts"]) --> Init["initialise(): probe IPC bridge<br/>load settings.json, load presets"]
+    Init -->|"bridge reachable"| Ready["Status: Engine Ready"]
+    Init -->|"no bridge"| Unavail["Status: Engine unavailable"]
+
+    Ready --> Pick["Open File: native dialog"]
+    Pick --> Validate["open_document: validate path,<br/>detect type by content signature,<br/>clear reference lists"]
+    Validate -->|"error"| Err["Error banner (code + message)<br/>Dismiss"]
+    Validate -->|"ok"| Preview["Preview of source text<br/>values matched by active rules are masked (D-87)<br/>warnings: unsupported content, extension mismatch"]
+
+    Preview --> Rules["Rules panel: custom, Auto-Detect candidates,<br/>PII / Financial / Saved presets, reference lists"]
+    Rules -->|"rule change"| Preview
+
+    Preview --> Analyse["Analyse Document<br/>scan_document (job id, cancellable)"]
+    Analyse --> Matches["Matches, counts by category and page<br/>(no matched value is sent to the UI)"]
+
+    Preview --> ConvertClick["Convert File"]
+    ConvertClick --> Irrev{"Irreversible mode?"}
+    Irrev -- "yes" --> Consent["Confirm dialog: cannot be reversed<br/>focus starts on Cancel"]
+    Consent -- "Cancel" --> Preview
+    Consent -- "Continue" --> Scan
+    Irrev -- "no" --> Scan["scan_document first"]
+    Scan --> Save["Save dialog: suggested name .redacted.ext"]
+    Save -->|"cancelled"| Preview
+    Save -->|"no file type"| ErrType["Error: MISSING_FILE_TYPE"]
+    Save -->|"type differs from document"| Mismatch["Confirm: Save anyway?"]
+    Mismatch -->|"cancel"| Preview
+    Mismatch -->|"Save anyway"| Apply
+    Save -->|"ok"| Apply["apply_redactions (RedactionRequest)"]
+
+    Apply --> Pipe["run_pipeline<br/>extract, match, resolve overlaps, apply replacement,<br/>sanitise metadata, write, verify"]
+    Pipe -->|"reversible"| Container["Recovery container .rcpt written beside the output<br/>(AES-256-GCM, Argon2id)"]
+    Pipe -->|"cancelled"| Cancelled["No partial output left behind"]
+    Pipe -->|"error"| Err
+    Pipe --> Report["Output path + verification report<br/>password cleared from memory"]
+    Container --> Report
+    Report --> ShowOut["Preview switches to the redacted output<br/>AI hand-off panel if the job was reversible or labelled"]
+    ShowOut --> Verdict{"Verdict"}
+    Verdict -- "VERIFIED or WITH_WARNINGS" --> Export["Export: save dialog, copy output"]
+    Verdict -- "FAILED" --> Blocked["Export blocked; read the report"]
+    ShowOut --> Verify["Verify Redaction: re-open output,<br/>rescan, residual-risk warnings W1-W3"]
+    Verify --> Verdict
+
+    Err --> Preview
+```
+
+Progress comes from `job-progress` events (segments done / total). The bar is indeterminate until
+a total is known. **Cancel** calls `cancel_job` with the job id; the pipeline checks the token
+between stages.
+
+### Recovery file and restoration
+
+```mermaid
+flowchart TD
+    Save["Save Recovery File<br/>(needs an output from a reversible job)"] --> Pw1["Enter the job password"]
+    Pw1 --> Copy["create_recovery_file:<br/>open the job container with the password,<br/>copy it byte for byte to the chosen path"]
+
+    Rest["Document Restoration"] --> Pick["Choose recovery file + document to restore"]
+    Pick --> Check["check_restore_match:<br/>document identity (hash) vs container"]
+    Check -->|"match"| Pw2["Enter password"]
+    Pw2 -->|"wrong password"| Fail["Error, nothing written"]
+    Pw2 --> Exact["restore_document: exact restoration"]
+    Check -->|"mismatch: document was edited,<br/>e.g. by an external AI tool"| Offer["Offer rehydration instead (TRD 44.2.1)"]
+    Offer --> AI
+
+    subgraph AI["AI-assisted rehydration (labelled mode, rated formats)"]
+        direction TB
+        Rec["reconcile_document:<br/>missing, unknown, altered, duplicated placeholders"] --> Prev["preview_rehydration:<br/>per-occurrence decisions"]
+        Prev --> Appr{"User approves?"}
+        Appr -- "no" --> Stop(["Nothing written"])
+        Appr -- "yes" --> Reh["rehydrate_document / ai_assisted_restore:<br/>write a separate output and re-verify"]
+    end
+
+    Up["Upgrade Recovery File"] --> Up2["upgrade_recovery_file: write a new format 4 copy<br/>original kept (enabled only with recovery-v4)"]
+```
+
+Restoration formats: exact restoration for every format; rehydration for DOCX, TXT, Markdown, CSV,
+JSON, HTML, PPTX and XLSX, with PDF handled by `pdf_rehydrate.rs` (PDFium) per D-138 (see the
+`RATED_FORMATS` list in `RedactionPanel.tsx` and TRD §37.5).
+
+### Settings
+
+```mermaid
+flowchart LR
+    S["Settings dialog"] --> T["Theme: light, dark, system"]
+    S --> M["Default mode and replacement tag"]
+    S --> O["Default output folder<br/>(a suggestion; the save dialog still confirms)"]
+    S --> F["Per-format search options: Markdown, JSON, HTML"]
+    S --> X["OCR on or off, residual warnings and threshold, match evidence"]
+    T --> P["update_application_settings -> settings.json<br/>in the OS config directory"]
+    M --> P
+    O --> P
+    F --> P
+    X --> P
+    P --> Next["Applies to the next job (travels with each request)"]
+```
 
 ## Why this shape
 

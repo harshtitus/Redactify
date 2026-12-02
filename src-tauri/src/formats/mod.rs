@@ -15,6 +15,7 @@ pub mod json_format;
 pub mod markdown;
 pub mod ocr;
 pub mod pdf;
+pub mod pdf_rehydrate;
 mod pdf_filters;
 pub mod pptx;
 pub mod system_fonts;
@@ -1570,6 +1571,19 @@ fn ooxml_kind(path: &Path) -> Option<&'static str> {
 /// what a search covers.
 pub fn select_adapter(path: &Path) -> Result<Box<dyn DocumentAdapter>> {
     select_adapter_with(path, FormatOptions::default(), true)
+}
+
+/// The adapter for the document an external tool returned to a rehydration.
+///
+/// A returned PDF is read and edited with PDFium (`pdf_rehydrate`), because the
+/// lopdf adapter cannot interpret the fonts and layout such tools generate.
+/// Every other format uses its ordinary adapter. Redaction and exact
+/// restoration always use [`select_adapter`].
+pub fn select_rehydration_adapter(path: &Path) -> Result<Box<dyn DocumentAdapter>> {
+    if path.is_file() && signature_of(path)? == "pdf" {
+        return Ok(Box::new(pdf_rehydrate::PdfRehydrationAdapter::new(path)?));
+    }
+    select_adapter(path)
 }
 
 /// Choose an adapter for `path`, applying the caller's format options.

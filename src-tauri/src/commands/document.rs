@@ -138,7 +138,7 @@ pub fn open_document_impl(path: &str, session: &Session) -> Result<OpenDocument>
         file_type: adapter.format_name().to_string(),
         file_size: metadata.len(),
         segment_count: segments.len(),
-        page_count: segments.len() as u32,
+        page_count: adapter.page_count().unwrap_or(0),
         warnings,
     };
 

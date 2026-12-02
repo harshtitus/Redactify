@@ -10,7 +10,7 @@ use tauri::State;
 
 use crate::commands::{validate_output_path, validate_path};
 use crate::error::{RedactifyError, Result};
-use crate::formats::select_adapter;
+use crate::formats::select_rehydration_adapter;
 use crate::reconciliation::{self, ReconciliationReport};
 use crate::restoration::{
     ai_assisted_restore as run_ai_assisted_restore, RehydrationPreview, RestorationApproval,
@@ -90,7 +90,7 @@ pub fn reconcile_document_impl(
     // the container is loaded, so a wrong-format document is refused before
     // any decryption work happens.
     let format_name = {
-        let mut adapter = select_adapter(&returned)?;
+        let mut adapter = select_rehydration_adapter(&returned)?;
         let name = adapter.format_name().to_string();
         adapter.open()?;
         name
@@ -107,7 +107,7 @@ pub fn reconcile_document_impl(
     if !crate::formats::document_format_matches(&format_name, &payload.document.original_format) {
         return Err(RedactifyError::RecoveryFormatMismatch);
     }
-    let mut adapter = select_adapter(&returned)?;
+    let mut adapter = select_rehydration_adapter(&returned)?;
     adapter.open()?;
     let segments = adapter.segments();
     let unsupported = adapter.unsupported_content();
@@ -166,7 +166,10 @@ pub fn ai_assisted_restore_impl(
     crate::restoration::ensure_rehydration_path(&returned)?;
     let container = validate_path(&request.recovery_path, allowed_root.as_deref())?;
     let destination =
-        validate_output_path(&request.output_path, allowed_root.as_deref())?;
+        validate_output_path(
+            &crate::commands::beside_when_bare(&request.output_path, &returned),
+            allowed_root.as_deref(),
+        )?;
 
     let payload = crate::recovery::read_recovery_file(&container, &request.password)?;
     if payload.recovery_mode != crate::recovery::RecoveryMode::RehydrationCapable {
@@ -176,7 +179,7 @@ pub fn ai_assisted_restore_impl(
     // container describes. Checked here as well as in reconciliation, because
     // this command can be called on its own.
     {
-        let adapter = crate::formats::select_adapter(&returned)?;
+        let adapter = crate::formats::select_rehydration_adapter(&returned)?;
         if !crate::formats::document_format_matches(
             adapter.format_name(),
             &payload.document.original_format,
@@ -233,7 +236,7 @@ pub fn preview_rehydration_impl(
     // D-66 (DEV-15, D-103): refuse an unrated format before anything opens it.
     crate::restoration::ensure_rehydration_path(&returned)?;
     let container = validate_path(&request.recovery_path, allowed_root.as_deref())?;
-    let format_name = select_adapter(&returned)?.format_name().to_string();
+    let format_name = select_rehydration_adapter(&returned)?.format_name().to_string();
     let payload = crate::recovery::read_recovery_file(&container, &request.password)?;
     if payload.recovery_mode != crate::recovery::RecoveryMode::RehydrationCapable {
         return Err(RedactifyError::RecoveryModeMismatch);

@@ -44,7 +44,19 @@ ISM-certified. See [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md).
 - Rule matching: literal, phrase and regular-expression rules with case
   sensitivity, whole-word matching and Unicode support.
 - Built-in presets (Personally Identifiable Information, Financial,
-  Credentials) plus user-defined custom rules and presets.
+  Credentials, Legal, Project) plus user-defined custom rules and presets.
+- Reference lists: import a TXT or CSV list of values (for example staff names)
+  for the open document; the list is held in memory only.
+- Preset files are unsigned. You can mark a file as trusted; it is remembered by
+  its SHA-256, which does not show who made it.
+- AI-assisted round trip: a reversible job with `Labelled` tags can restore
+  approved values into an edited copy (rehydration) for DOCX, TXT, Markdown,
+  CSV, JSON, HTML, PPTX, XLSX and PDF. Images support exact restore only. A
+  returned PDF is read with the bundled PDFium library (`pdfium/` beside the
+  program); a restored value may be drawn in a different font from its line.
+  Nothing is restored until you approve it.
+- PDF clean-up: attached files and XMP metadata are removed from the redacted
+  PDF. Attached files are not inspected, and the output no longer carries them.
 - Auto-Detect: a review tab that proposes likely sensitive values (structured
   identifiers, value shapes and contextual cues) for you to select and turn
   into rules.
@@ -77,7 +89,8 @@ ISM-certified. See [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md).
 
 ### Download
 
-Download the latest release from [GitHub Releases](https://github.com/harshtitus/Redactify/releases).
+Published releases appear on [GitHub Releases](https://github.com/harshtitus/Redactify/releases).
+If none is listed, [build the installers](#build-the-windows-installers) from source.
 
 ### Verify
 
@@ -108,7 +121,7 @@ Click **More info** → **Run anyway**. This warning appears because the install
 ### System requirements
 
 - Windows 10/11 x64
-- Microsoft Edge WebView2 Runtime (embedded in the installer via offline mode; no separate download needed)
+- Microsoft Edge WebView2 Runtime (the installers include the offline WebView2 installer, so installing needs no internet)
 
 ### Settings and uninstall
 
@@ -195,8 +208,9 @@ npx tauri build
 
 This also produces an MSI and an NSIS installer under
 `src-tauri\target\release\bundle\`. Tauri may download the WiX and NSIS
-packaging tools the first time it bundles, so that step can use the network at
-**build** time. The application itself never does.
+packaging tools, and the WebView2 offline installer that it embeds, so that step
+can use the network at **build** time. Embedding WebView2 makes each installer
+about 300 MB (measured 2026-12-01). The application itself never does.
 
 ### Notes
 
@@ -213,13 +227,14 @@ packaging tools the first time it bundles, so that step can use the network at
 
 Everything below happens offline.
 
-1. **Open a document.** *Open document* picks a file through the system file
+1. **Open a document.** *Open File* picks a file through the system file
    picker. Redactify reads it and shows the format, the page or row count and
    any metadata it found. A format that cannot be inspected in full is reported
    in the verification report rather than silently skipped.
 
 2. **Choose the rules.** Tick a built-in preset (Personally Identifiable
-   Information, Financial, Credentials), or add your own under *Rules*. A rule
+   Information, Financial, Credentials, Legal, Project), or add your own under
+   *Rules*. A rule
    is a literal string, a phrase or a regular expression, and each one carries
    its own case-sensitivity and whole-word setting. A custom rule may also
    carry a **label** (`Tax File Number`, `Client name`), which is what makes a
@@ -249,7 +264,7 @@ Everything below happens offline.
    characters. That container is the only way back to the original values, so
    it is worth a passphrase.
 
-6. **Convert.** Choose the output path and convert. A reversible job writes two
+6. **Convert.** Press *Convert File* and choose the output path. A reversible job writes two
    files: the redacted document, and `<output>.rcpt` beside it. Keep both.
 
 7. **Read the verification report.** The output is re-opened and the rules are
@@ -313,11 +328,11 @@ npm run format              Prettier write
 Run from the repository root:
 
 ```text
-cargo test --manifest-path src-tauri/Cargo.toml                       Rust unit + integration tests (634+ tests)
+cargo test --manifest-path src-tauri/Cargo.toml                       Rust unit + integration tests
 cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast        run every test target even if one fails
 cargo clippy --manifest-path src-tauri/Cargo.toml                     linting
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check             formatting check
-npm run e2e                                                           real-document probes (ignored tests); needs test.pdf in the repository root
+npm run e2e:ui                                                        UI end-to-end tests (Playwright, fake backend; needs its Chromium browser)
 ```
 
 ### One-command verification
@@ -365,7 +380,7 @@ The quality gates verify all 7 TRD §20 requirements:
 .\.venv\Scripts\python.exe .\tools\audit_test_coverage.py
 ```
 
-Checks that every row in the TRD §52 testing table has a corresponding test
+Checks that every row in the TRD §62 testing table has a corresponding test
 that fails without the feature. Currently 47/50 rows covered (3 marked MISSING).
 
 ### OCR
@@ -414,7 +429,7 @@ Rust, TypeScript and config sources for forbidden patterns.
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-399 Python tests pass, covering replacement, prefix, numbering, case comparison,
+The Python tests cover replacement, prefix, numbering, case comparison,
 label validation, preset rules, serialisation, recovery and verification.
 
 ### Other scripts
@@ -461,7 +476,7 @@ docs/           product, technical and security documentation
 | `.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py` | Full TRD §20 quality gates (7 gates, 138 checks) |
 | `.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --language-checkers` | Language-specific checkers (Python, TypeScript) |
 | `.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --language-checkers --skip-rust` | Language-specific checkers (Python, TypeScript, Rust) |
-| `.\.venv\Scripts\python.exe .\tools\audit_test_coverage.py` | Audit TRD §52 testing table coverage |
+| `.\.venv\Scripts\python.exe .\tools\audit_test_coverage.py` | Audit TRD §62 testing table coverage |
 
 ## Configuration
 

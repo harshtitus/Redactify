@@ -28,8 +28,9 @@ import {
 } from "../../services/aiAssistedService";
 import { chooseSaveLocation } from "../../services/documentService";
 import * as recoveryService from "../../services/recoveryService";
-import { fileTypeOf, savePathProblem } from "../../services/savePath";
+import { besideDocument, fileTypeOf, savePathProblem } from "../../services/savePath";
 import { describeParts } from "../../types/recovery";
+import { useModalBehaviour } from "../dialogs/useModalBehaviour";
 import { DialogErrorNotice, toDialogError, type DialogError } from "../dialogs/DialogErrorNotice";
 import {
   placeholderStatusLabel,
@@ -103,6 +104,7 @@ export function AiAssistDialog({
   initialPassword = "",
   rehydrateOnOpen = false,
 }: AiAssistDialogProps): JSX.Element {
+  const modal = useModalBehaviour(onClose);
   // Errors are shown in this window, beneath the button that caused them,
   // not in the main window's banner behind the dialog.
   const [reconcileError, setReconcileError] = useState<DialogError | null>(null);
@@ -153,7 +155,7 @@ export function AiAssistDialog({
 
   const browseRestored = async (): Promise<void> => {
     const fallback = returnedType === "" ? "restored" : `restored.${returnedType}`;
-    const choice = await chooseSaveLocation(fallback, returnedType);
+    const choice = await chooseSaveLocation(besideDocument(returnedPath, fallback), returnedType);
     if (choice.kind === "cancelled") return;
     // A missing type or a mismatch is shown beside the field (below).
     setRestoredPath(choice.path);
@@ -381,6 +383,9 @@ export function AiAssistDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="ai-assist-title"
+        ref={modal.ref}
+        tabIndex={-1}
+        onKeyDown={modal.onKeyDown}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="dialog__header" id="ai-assist-title">

@@ -1086,7 +1086,7 @@ The AI-assisted workflow is considered functionally complete only when the follo
 1. **OCR preprocessing:** No rotation correction, scaling, contrast adjustment or noise reduction. Deskew and upscaling were tried and gave no gain, so they are not shipped (TRD §34).
 2. **OCR confidence:** Both engines record a per-word score and band it high, medium or low (TRD §35). OCR can still miss or misread text.
 3. **Detection:** Pattern rules and candidate suggestions do not find all sensitive information. Person names are suggested only by title or label context, other candidate signals, an imported reference list, or an optional capitalised-word rule that also suggests places and headings. Amounts in context, attributed quotations and schedule dates are not detected. No local model is included.
-4. **Rehydration:** DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX and XLSX only. PDF and images support exact restoration only.
+4. **Rehydration:** DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX, XLSX and PDF (text only, D-138). Images support exact restoration only.
 5. **Preset files:** Not signed. A user can pin a file's SHA-256 as trusted; a pin does not identify the author.
 6. **Progress and cancellation:** Scans and conversions show progress; verification and restoration show no percentage. Scans, conversions, verification and restoration can be cancelled.
 7. **Logging:** The application writes no operational log.

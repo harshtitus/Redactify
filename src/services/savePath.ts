@@ -40,6 +40,16 @@ export function fileTypeOf(path: string): string {
   return name.slice(dot + 1).toLowerCase();
 }
 
+/**
+ * `name` in the same folder as `documentPath`, so a save dialog opens there
+ * rather than in whatever folder the system last used. Returns `name` alone
+ * when the document path names no folder.
+ */
+export function besideDocument(documentPath: string, name: string): string {
+  const end = Math.max(documentPath.lastIndexOf("/"), documentPath.lastIndexOf("\\"));
+  return documentPath.slice(0, end + 1) + name;
+}
+
 /** A human-readable name for a file type, for use in a message. */
 export function describeFileType(fileType: string): string {
   switch (fileType.toLowerCase()) {

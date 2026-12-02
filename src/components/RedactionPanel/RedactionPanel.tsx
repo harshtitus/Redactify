@@ -40,12 +40,17 @@ interface RedactionPanelProps {
   confirmPassword: string;
   /** Why the password cannot be used yet, or `null` when it can. */
   passwordProblem: string | null;
+  /**
+   * The password was used by a job and cleared. An empty field is then expected,
+   * so the hint explains it instead of reporting a problem.
+   */
+  passwordSpent?: boolean;
   onPasswordChange: (value: string) => void;
   onConfirmPasswordChange: (value: string) => void;
 }
 
 /** Formats rated for rehydration (TRD 1.4 section 37.5, D-E, D-66). */
-const RATED_FORMATS: readonly string[] = ["docx", "txt", "md", "markdown", "csv", "tsv", "json", "html", "htm", "pptx", "xlsx", "xlsm"];
+const RATED_FORMATS: readonly string[] = ["docx", "txt", "md", "markdown", "csv", "tsv", "json", "html", "htm", "pptx", "xlsx", "xlsm", "pdf"];
 
 export function RedactionPanel({
   report,
@@ -56,6 +61,7 @@ export function RedactionPanel({
   password,
   confirmPassword,
   passwordProblem,
+  passwordSpent = false,
   onPasswordChange,
   onConfirmPasswordChange,
 }: RedactionPanelProps): JSX.Element {
@@ -77,6 +83,8 @@ export function RedactionPanel({
   // (restoring approved values into an AI-modified document). Fixed and blank
   // reversible jobs restore strictly only (exact hash match required).
   const reversible = mode !== "irreversible";
+  // A problem to correct: not when the field is empty only because a job used the password.
+  const showProblem = reversible && passwordProblem !== null && !passwordSpent;
   // D-66 (DEV-23, D-104): rehydration also needs a rated format. The backend
   // decides at redaction (D-103); the panel says so before the job runs.
   const formatRated =
@@ -277,7 +285,7 @@ export function RedactionPanel({
           placeholder="Recovery password"
           autoComplete="new-password"
           disabled={!reversible}
-          aria-invalid={reversible && passwordProblem !== null}
+          aria-invalid={showProblem}
           aria-describedby="recovery-password-hint"
           onChange={(event) => onPasswordChange(event.target.value)}
         />
@@ -293,7 +301,7 @@ export function RedactionPanel({
           placeholder="Confirm password"
           autoComplete="new-password"
           disabled={!reversible}
-          aria-invalid={reversible && passwordProblem !== null}
+          aria-invalid={showProblem}
           aria-describedby="recovery-password-hint"
           onChange={(event) => onConfirmPasswordChange(event.target.value)}
         />
@@ -312,12 +320,14 @@ export function RedactionPanel({
 
         <div
           id="recovery-password-hint"
-          className={`hint${reversible && passwordProblem !== null ? " hint--problem" : ""}`}
-          role={reversible && passwordProblem !== null ? "alert" : undefined}
+          className={`hint${showProblem ? " hint--problem" : ""}`}
+          role={showProblem ? "alert" : undefined}
         >
           {!reversible
             ? "Select Reversible + Encrypted Recovery to enter a password."
-            : passwordProblem !== null
+            : passwordProblem !== null && passwordSpent
+              ? "The recovery password was cleared after the job. Enter a password again to convert another time."
+              : passwordProblem !== null
               ? passwordProblem
               : `At least ${MIN_RECOVERY_PASSWORD_LENGTH} characters. Strength: ${passwordStrength(password)}.`}
         </div>

@@ -47,6 +47,15 @@ zeroize = { version = "1.7", features = ["derive"] }
 # Document parsing.
 lopdf = "0.32"
 
+# PDF rehydration (D-138, DEF-15). PDFium reads the text of a PDF returned by an
+# external tool and edits it in place; lopdf cannot read the fonts such tools
+# generate. `pdfium-render` is MIT OR Apache-2.0; the PDFium library itself
+# (src-tauri/pdfium/, BSD-3-Clause or Apache-2.0 with its third-party notices)
+# is loaded at run time, never linked, and shipped beside the executable.
+# `thread_safe` serialises access to the library; the default `image` feature is
+# off because the `image` crate is already in the tree at another version.
+pdfium-render = { version = "0.9.6", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+
 # zlib inflate/deflate for the scanned-image path (TRD section 32): a scan's
 # redacted pixels are re-encoded as a FlateDecode stream. Already in the tree
 # through lopdf; declared here because the PDF adapter calls it directly.
