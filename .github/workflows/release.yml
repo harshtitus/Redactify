@@ -46,15 +46,24 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      # verify_all.ps1 runs the interpreter in .venv.
       - name: Install Python dependencies
-        run: pip install -r requirements.txt
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install -r requirements.txt pytest
+          choco install tesseract -y --no-progress
+        shell: powershell  # source-review: justified CI runner step that prepares the gate's environment; not shipped in the app
+
+      # The Tauri macro embeds ../dist at compile time.
+      - name: Build the frontend
+        run: npm run build
 
       - name: Quick verification gate
         run: .\tools\verify_all.ps1 -Quick
         shell: powershell  # source-review: justified CI runner step; the gate script is PowerShell and this file is not shipped in the app
 
-      - name: Run cargo tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast
+      - name: Run cargo tests (see .github/ci-skipped-tests.txt)
+        run: bash .github/scripts/cargo-test-ci.sh
 
       - name: Build with Tauri
         uses: tauri-apps/tauri-action@v0

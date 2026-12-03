@@ -1,0 +1,18 @@
+# Rust tests CI cannot run: they read the reference documents test.pdf and
+# test.docx, which are not committed (owner decision D-140, interim until they
+# come from a private fixture repository). Run them locally with
+# .\tools\verify_all.ps1. Names are matched exactly. Add nothing here for any
+# other reason.
+ai_assisted_e2e::a_docx_redacted_for_ai_assistance_round_trips_through_the_adapters
+commands::redaction::tests::a_reversible_pdf_round_trips_in_a_tag_mode
+formats::docx::tests::every_paragraph_segment_of_the_real_docx_names_its_paragraph
+formats::pdf::tests::the_real_document_requires_no_ocr
+formats::pdf::tests::real_document_criteria
+labelled_e2e::both_reported_words_through_the_editor_shape
+labelled_e2e::labelled_end_to_end
+labelled_e2e::labelled_tag_is_written_in_place_of_the_value
+labelled_e2e::the_gui_command_path_removes_whole_word_matches
+labelled_e2e::the_reported_words_are_removed
+test_inputs::tests::a_file_with_another_hash_is_rejected
+a_labelled_reversible_docx_job_is_well_formed_and_round_trips
+the_cover_title_tag_is_fitted_smaller_than_the_title

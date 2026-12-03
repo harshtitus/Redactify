@@ -84,11 +84,22 @@ jobs:
             libfontconfig1-dev \
             libfreetype6-dev
 
+      # The Tauri macro embeds ../dist at compile time, so the frontend is built
+      # before any Rust compilation.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Build the frontend
+        run: |
+          npm ci
+          npm run build
+
       - name: cargo check
         run: cargo check --manifest-path src-tauri/Cargo.toml
 
-      - name: cargo test (all targets)
-        run: cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast
+      - name: cargo test (all targets; see .github/ci-skipped-tests.txt)
+        run: bash .github/scripts/cargo-test-ci.sh
 
   python-engine:
     strategy:
@@ -114,13 +125,19 @@ jobs:
           python-version: '3.13'
 
       - name: Install Python dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt pytest
+
+      # tests/security/test_no_network.py reads `cargo metadata` offline.
+      - name: Fetch Rust crates
+        run: cargo fetch --manifest-path src-tauri/Cargo.toml
 
       # Tesseract is a native dependency of pytesseract and must be installed
       # separately per requirements.txt. One clearly marked step per OS.
       - name: Install Tesseract (Windows, via Chocolatey)
         if: runner.os == 'Windows'
-        run: choco install tesseract -y --no-progress
+        run: |
+          choco install tesseract -y --no-progress
+          "REDACTIFY_OCR_BIN=C:\Program Files\Tesseract-OCR\tesseract.exe" >> $env:GITHUB_ENV
 
       - name: Install Tesseract (macOS, via Homebrew)
         if: runner.os == 'macOS'
