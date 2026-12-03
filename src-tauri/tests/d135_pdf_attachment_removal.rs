@@ -127,7 +127,7 @@ fn attached_files_and_xmp_data_are_deleted_from_the_output() {
             let bytes = stream.decompressed_content().unwrap_or_else(|_| stream.content.clone());
             let text = String::from_utf8_lossy(&bytes);
             if text.contains(SECRET) || text.contains(MARK) {
-                left.push((*id, stream.dict.get(b"Type").and_then(Object::as_name_str).ok().map(str::to_string)));
+                left.push((*id, stream.dict.get(b"Type").and_then(Object::as_name).ok().map(|name| String::from_utf8_lossy(name).into_owned())));
             }
         }
     }

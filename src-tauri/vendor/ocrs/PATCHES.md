@@ -20,3 +20,10 @@ What changed (every change is marked `REDACTIFY PATCH` in the source):
 Nothing else is modified. No new dependency, no network use, no model change.
 To upgrade `ocrs`: re-copy the new version, re-apply the two edits above, and
 run the ocrs unit tests and Redactify's `formats::ocr` tests.
+
+## Licence files (2026-12-03)
+
+The crates.io package of ocrs 0.13.1 ships no licence text, which MIT and
+Apache-2.0 both require with redistributed source. `LICENSE-MIT.txt` and
+`LICENSE-APACHE.txt` are copied unchanged from
+https://github.com/robertknight/ocrs (branch `main`).

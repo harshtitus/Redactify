@@ -45,7 +45,7 @@ rand = "0.8"
 zeroize = { version = "1.7", features = ["derive"] }
 
 # Document parsing.
-lopdf = "0.32"
+lopdf = "0.47"
 
 # PDF rehydration (D-138, DEF-15). PDFium reads the text of a PDF returned by an
 # external tool and edits it in place; lopdf cannot read the fonts such tools

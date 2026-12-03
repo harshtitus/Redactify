@@ -29,7 +29,12 @@ pub(crate) struct Decoded {
 /// An image stream. Its pixels are covered by the OCR checks, not by the raw
 /// scan.
 pub(crate) fn is_image(stream: &Stream) -> bool {
-    stream.dict.get(b"Subtype").and_then(Object::as_name_str).ok() == Some("Image")
+    stream.dict.get(b"Subtype").ok().and_then(name_str) == Some("Image")
+}
+
+/// A name object as text, or `None` when it is not a name or not UTF-8.
+pub(crate) fn name_str(object: &Object) -> Option<&str> {
+    object.as_name().ok().and_then(|name| std::str::from_utf8(name).ok())
 }
 
 /// Decode `stream` through its whole filter chain, never beyond `limit` bytes
@@ -50,11 +55,11 @@ pub(crate) fn decode(stream: &Stream, limit: u64) -> Result<Decoded> {
         return Ok(Decoded { bytes: data, complete: false });
     }
     for (index, filter) in filters.iter().enumerate() {
-        let (next, complete) = match filter.as_str() {
-            "ASCIIHexDecode" | "AHx" => ascii_hex(&data),
-            "ASCII85Decode" | "A85" => ascii_85(&data, limit)?,
-            "FlateDecode" | "Fl" => flate(&data, limit)?,
-            "LZWDecode" | "LZW" => lzw(&data, parameters(stream, index), limit)?,
+        let (next, complete) = match *filter {
+            b"ASCIIHexDecode" | b"AHx" => ascii_hex(&data),
+            b"ASCII85Decode" | b"A85" => ascii_85(&data, limit)?,
+            b"FlateDecode" | b"Fl" => flate(&data, limit)?,
+            b"LZWDecode" | b"LZW" => lzw(&data, parameters(stream, index), limit)?,
             _ => return Ok(Decoded { bytes: data, complete: false }),
         };
         check_size(next.len(), limit)?;
@@ -63,7 +68,7 @@ pub(crate) fn decode(stream: &Stream, limit: u64) -> Result<Decoded> {
         }
         data = next;
         // A predictor rearranges the decompressed bytes.
-        if matches!(filter.as_str(), "FlateDecode" | "Fl" | "LZWDecode" | "LZW") {
+        if matches!(*filter, b"FlateDecode" | b"Fl" | b"LZWDecode" | b"LZW") {
             if let Some(params) = parameters(stream, index) {
                 if params.get(b"Predictor").and_then(Object::as_i64).unwrap_or(1) > 1 {
                     match unpredict(&data, params) {

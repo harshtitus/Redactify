@@ -28,6 +28,9 @@ src-tauri/gen/schemas/
 *.exe
 /SHA256SUMS.txt
 
+# --- Skills ----------------------------------------------------------
+skills
+
 # --- Local review and scratch areas -----------------------------------------
 out_review/
 trial_review/

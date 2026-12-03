@@ -40,6 +40,7 @@ use lopdf::{Document, Object, ObjectId};
 use crate::engine::residual::LowConfidenceOcrWord;
 use crate::error::{RedactifyError, Result};
 use crate::formats::image::OcrWord;
+use crate::formats::pdf_filters::name_str;
 use crate::formats::system_fonts;
 use crate::formats::traits::{ContentSegment, DocumentAdapter, RestorePair, UnsupportedContent};
 use crate::models::{BoundingBox, DocumentLocation};
@@ -1069,7 +1070,8 @@ impl PdfAdapter {
                                     .unwrap_or(500) as f32;
                             let base_font = font
                                 .get(b"BaseFont")
-                                .and_then(Object::as_name_str)
+                                .ok()
+                                .and_then(name_str)
                                 .unwrap_or("")
                                 .to_string();
                             // The vertical box the reader will draw this font
@@ -4075,8 +4077,8 @@ fn remove_unreachable_content(document: &mut Document) {
             return true;
         };
         !matches!(
-            stream.dict.get(b"Type").and_then(Object::as_name_str),
-            Ok("EmbeddedFile" | "Metadata")
+            stream.dict.get(b"Type").ok().and_then(name_str),
+            Some("EmbeddedFile" | "Metadata")
         )
     });
     document.prune_objects();
@@ -4104,7 +4106,13 @@ impl DocumentAdapter for PdfAdapter {
         self.outlines = read_outline_titles(&self.document);
         for (index, page_id) in pages.iter().enumerate() {
             let page_number = index as u32 + 1;
-            if let Ok(content) = self.document.get_page_content(*page_id) {
+            // Bounded: a page that inflates past the limit refuses the whole
+            // document, never skips the page, which would leave it unredacted.
+            let content = self
+                .document
+                .get_page_content_with_limit(*page_id, crate::formats::MAX_MEMBER_BYTES as usize)
+                .map_err(|_| RedactifyError::CorruptedDocument)?;
+            {
                 // The OCR decision needs the placed images as well as the
                 // text, so the stream is collected with the page's XObject
                 // map (TRD section 32).
