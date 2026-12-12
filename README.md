@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/harshtitus/Redactify/releases"><img src="https://img.shields.io/github/v/release/harshtitus/Redactify?style=for-the-badge&color=blue" alt="GitHub Release"></a>
+  <a href="https://github.com/harshtitus/Redactify/releases"><img src="https://img.shields.io/github/v/release/harshtitus/Redactify?include_prereleases&style=for-the-badge&color=blue" alt="GitHub Release"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-blue?style=for-the-badge&logo=windows&logoColor=white" alt="Platform">
   <img src="https://img.shields.io/badge/offline-100%25-green?style=for-the-badge" alt="Offline">
   <img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="License">
@@ -96,7 +96,7 @@ synthetic.
 ## Install
 
 <p align="center">
-  <a href="https://github.com/harshtitus/Redactify/releases"><img src="https://img.shields.io/github/v/release/harshtitus/Redactify?style=for-the-badge&color=blue" alt="GitHub Release"></a>
+  <a href="https://github.com/harshtitus/Redactify/releases"><img src="https://img.shields.io/github/v/release/harshtitus/Redactify?include_prereleases&style=for-the-badge&color=blue" alt="GitHub Release"></a>
   <a href="https://github.com/harshtitus/Redactify/releases"><img src="https://img.shields.io/badge/Windows%2010%2F11-1.0.0-blue?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10/11"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-brightgreen?style=for-the-badge&logo=opensource&logoColor=white" alt="License"></a>
 </p>
