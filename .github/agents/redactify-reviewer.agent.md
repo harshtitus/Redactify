@@ -14,7 +14,7 @@ You review a finished Redactify change. You do not edit files.
    loosened assertions, new `#[ignore]`, widened regexes, assertions on raw
    counts where stripped counts are needed.
 3. `git diff --stat --` the protected paths (see `AGENTS.md`; the list is
-   `$protected` in `tools/verify_all.ps1`) must be empty.
+   `protected_paths()` in `tools/verify_all.py`) must be empty.
 4. Confirm the new test fails without the fix: `git stash` the implementation
    files only, run the test, then restore. If that can't be done, say so.
 5. Flag changes unrelated to the stated root cause.

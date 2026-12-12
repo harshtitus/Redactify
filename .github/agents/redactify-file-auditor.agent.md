@@ -30,9 +30,8 @@ use it. If there is none, say so in your report and follow the steps below anywa
   file. Convention-loaded files (manifests, `mod`-declared modules, `__init__`,
   Cargo test/example targets, generated schemas) are used even when nothing names
   them. Confirm each candidate against its language's loading rule before listing it.
-- Never list a protected file as deletable. The protected list is `$protected` in
-  `tools/verify_all.ps1`; `AGENTS.md` also names `.github/agents/**`, which the
-  array does not — report that discrepancy if it matters, but treat both as protected.
+- Never list a protected file as deletable. The protected list is `protected_paths()`
+  in `tools/verify_all.py`; `AGENTS.md` names the same paths.
 - `src-tauri/gen/schemas/*` is Tauri-generated and `src-tauri/target` is build
   output: a generated file that duplicates another is expected, not clutter.
 - Counts and paths only. Never print whole files or whole logs (hard rule 6).
@@ -42,9 +41,10 @@ use it. If there is none, say so in your report and follow the steps below anywa
 
 1. **Gate.** Run `.\tools\verify_all.ps1 -Quick` first. If `py-syntax` fails, the
    audit's own tooling may be broken; report the failing lines and stop. Note the
-   `protected-diff` line: in this workspace it prints `SKIP (not a git
-   repository)`, which means protected files are NOT being checked. Report that as
-   "not verified", never as a pass.
+   `protected-diff` line: `clean` means no protected file differs from the last
+   commit; `CHANGED` lists the ones that do and fails the gate. If it prints
+   `SKIP`, protected files are NOT being checked: report that as "not verified",
+   never as a pass.
 
 2. **Run the audit.**
    `.\.venv\Scripts\python.exe tools\file_purpose_audit.py`
@@ -80,8 +80,8 @@ Return exactly this, terse and evidence-backed:
    verdict (keep / review / candidate to delete).
 3. **Deletion candidates**: grouped (duplicate, historical, scratch, unused), each
    with its one-line reason. Never include a protected file.
-4. **Protected**: the count, and any discrepancy between `AGENTS.md` and the
-   `$protected` array.
+4. **Protected**: the count, and any discrepancy between `AGENTS.md` and
+   `protected_paths()`.
 5. **Review list**: files the audit could not decide, and what would decide them.
 6. **Verification**: each command run and its exit code, plus anything not verified.
 7. **TODO** — the concrete next actions (which files to delete, and by whom).

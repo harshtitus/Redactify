@@ -17,8 +17,6 @@ stripped = re.sub(TAG, "", text)
 - Report raw and stripped counts. Only stripped means "survived".
 - Counts are case-insensitive SUBSTRING counts on the text layer. A word split
   across a line break or hyphen is invisible to them.
-- `tools/count_words.py` strips with `[A-Z0-9-]*` and never strips `[NOUN-\d+]`, so it
-  misses lowercase and reference tags. Do not use it for a verdict.
 
 ## Tags and replacement modes
 
@@ -48,7 +46,7 @@ is `char` — one `\u2588` per matched character, also length-preserving — plu
   and leaves `[REDACTED]s`.
 - Flipping `whole_word` to true would MISS `Proposals` entirely (a leak). Do not
   "fix" a plural by flipping it.
-- Job shape for a repro through the library (`tools/verify_pdf_fix.py`):
+- Job shape for a repro through the library:
 
 ```python
 from redactify import redact
@@ -90,7 +88,7 @@ JOB = {"rules": [{"id": "rule-x", "name": "x", "pattern": "guidelines",
 | Python syntax only | `.\.venv\Scripts\python.exe tools\check_syntax.py [paths]` |
 | Leak report for PDFs | `.\.venv\Scripts\python.exe tools\leak_report.py --source S.pdf --output O.pdf --words a,b [--reference R.pdf] [--strict]` |
 | Prove the probe works first | `.\.venv\Scripts\python.exe tools\leak_report.py --self-test` |
-| DOCX integrity and per-part survivors | `.\.venv\Scripts\python.exe tools\check_docx.py src.docx out.docx --term a --term b` |
+| DOCX integrity and per-part survivors | `.\.venv\Scripts\python.exe tools\check_docx_layout.py src.docx out.docx --content-only --term a --term b` (drop `--content-only` to check layout and page count too) |
 | Fixed-criteria PDF gate for the `test.pdf` fixture | `.\.venv\Scripts\python.exe tools\verify_redactify.py [-v] [--no-regen]` |
 | Python tests | `.\.venv\Scripts\python.exe -m pytest -q` |
 | Rust tests | `cargo test --manifest-path src-tauri/Cargo.toml -q` |
@@ -102,17 +100,12 @@ use `git diff --stat` before a full diff, and never print whole-page text.
 
 Start with `leak_report.py`. Reach for these only to answer a narrower question:
 
-- `compare_outputs.py <got> <expected>`: per-page extent, lines and word wrap.
-- `inspect_segments.py <src> <word>`: why a rule misses; shows adapter segmentation.
-- `compare_extraction.py <pdf>`: extracted text vs raw string operands; tells you if
-  blanking by character position is unsound.
-- `check_docx.py`: malformed XML, lost runs, unscanned parts in DOCX.
-- The older `diag_*.py`, `check_overlap.py`, `compare_layouts.py` hardcode filenames such
-  as `test.pdf`, `test-1.pdf`, `test-output.pdf` in the current directory. Prefer
-  `leak_report.py`, which takes paths as arguments.
+- `check_justification.py <src.pdf> <out.pdf>`: justified PDF lines whose right edge moved.
+- `check_ocr_detection.py <file.pdf>`: which pages need OCR.
+- `check_docx_layout.py <src> <out>`: malformed XML, lost runs, unscanned parts, layout drift and page count in DOCX.
 - Other scripts in `tools/` are one-offs: read the docstring before running.
 
 ## Protected: never edit
 
-See `AGENTS.md`; the single source is the `$protected` array in
-`tools/verify_all.ps1`.
+See `AGENTS.md`; the single source is `protected_paths()` in
+`tools/verify_all.py`.

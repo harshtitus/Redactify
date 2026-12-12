@@ -32,22 +32,30 @@ Run from the repo root in PowerShell. Interpreter: `.\.venv\Scripts\python.exe`.
 
 | Need | Command |
 |---|---|
-| Whole gate (syntax, cargo check, tsc, cargo test, pytest, protected diff) | `.\tools\verify_all.ps1` (`-Quick` skips the test suites) |
+| Whole gate (syntax, cargo check, tsc, vitest, OCR engine, quality gates, coverage audit, cargo test, pytest, PDF output check, UI end-to-end, protected diff) | `.\tools\verify_all.ps1` (`-Quick` skips cargo test, pytest, the PDF output check and UI end-to-end) |
 | Python tests | `.\.venv\Scripts\python.exe -m pytest -q` |
+| Frontend tests | `npx vitest run` |
+| PDF output check on `test.pdf` | `$env:REDACTIFY_OUT = "$PWD\out_review\test-1.pdf"` then `.\.venv\Scripts\python.exe .\tools\verify_redactify.py` |
 | Rust tests | `cargo test --manifest-path src-tauri/Cargo.toml -q` |
 | Every Rust target even after a failure | `cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast` |
-| One integration target | `cargo test --manifest-path src-tauri/Cargo.toml --test <name>` | 
+| One integration target | `cargo test --manifest-path src-tauri/Cargo.toml --test <name>` |
 | Regenerate a sample output (command path) | `$env:REDACTIFY_IN = "$PWD\test.pdf"; $env:REDACTIFY_OUT = "$PWD\out_review\<name>"` then `cargo run --manifest-path src-tauri/Cargo.toml --example review_jobs` (PDF); `$env:REDACTIFY_OUT = ...` then `--example regenerate_test1_docx` (DOCX) |
-Audit the scope of test coverage | `.\.venv\Scripts\python.exe .\tools\audit_test_coverage.py` | 
-Perform `ai_assisted_review` and `gui_job` |  `.\.venv\Scripts\python.exe .\tools\verify_ai_assisted.py` |
+| Audit the scope of test coverage | `.\.venv\Scripts\python.exe .\tools\audit_test_coverage.py` |
+| Verify the AI-assisted workflow (runs `ai_assisted_review`) | `.\.venv\Scripts\python.exe .\tools\verify_ai_assisted.py` |
+| Run one job the way the GUI does | `cargo run --manifest-path src-tauri/Cargo.toml --example gui_job` |
 
-Write generated outputs to `out_review/`. Without `REDACTIFY_OUT` the examples
-overwrite `test-1.pdf` / `test-1.docx` in the repo root.
+Write generated outputs to `out_review/`. Without `REDACTIFY_OUT`,
+`regenerate_test1` and `regenerate_test1_docx` overwrite `test-1.pdf` /
+`test-1.docx` in the repo root; `review_jobs` stops with an error.
 
 **Git and the protected check.** `verify_all.ps1` runs `git diff HEAD` over the protected paths. In a git repository with at least one commit it prints
 `protected-diff clean` or `CHANGED`. Otherwise it prints `protected-diff SKIP`:
 report that as "not verified", never as a pass, and do not work around it. The
 owner makes the commits; you do not.
+
+**Shared tree.** Several sessions may edit this tree at once. Re-read a file
+before editing it, and never restore or remove another session's files without
+asking.
 
 ## PowerShell pitfalls
 
@@ -55,8 +63,8 @@ This is Windows PowerShell, not bash.
 
 - No heredocs (`python3 << 'EOF'`). Pipe a here-string:
   `@'...'@ | .\.venv\Scripts\python.exe -`.
-- `Set-Content -Encoding utf8` on Windows PowerShell 5.1 writes a BOM, and the
-  Rust sources have none. Write source with
+- `Set-Content -Encoding utf8` on Windows PowerShell 5.1 writes a BOM, and
+  source files should have none. Write source with
   `[IO.File]::WriteAllText($p, $text, (New-Object Text.UTF8Encoding($false)))`
   and keep each file's own line endings (check before rewriting).
 - A filtered pipe (`... | Select-String`) hides the panic text and the exit
@@ -65,7 +73,7 @@ This is Windows PowerShell, not bash.
   and the lines around `panicked`.
 - An edit that fails with "No match found" means the file is not what you
   remember. Re-read it; do not retry the same string.
-- Delete only files you created in this session. Never delete `trial_review/`,
+- Delete only files you created in this session. Never delete
   `out_review/`, `tests/fixtures/**` or sample documents unless asked.
 
 ## Protected: never edit
@@ -73,12 +81,14 @@ This is Windows PowerShell, not bash.
 `AGENTS.md`, `Archive/`, `tests/fixtures/**`, `Agents/tests/fixtures/**`,
 `Agents/config/default-presets.json`, `Agents/PROTECTED.sha256`, `docs/REDACTIFY_TRD_1_4.md`, `docs/REDACTIFY_CONOPS.md`, `.github/hooks/**`, `.github/agents/**`.
 
-`$protected` in `tools/verify_all.ps1` is what the gate actually checks. It must list the same paths; if it does not, report the difference rather than editing either side. Read fixtures freely and load them from tests — never copy their expectations into your own test files.
+`Archive/` is the one exception: you may add files and notes to it (rule 11), but never change or delete what is already there.
+
+`protected_paths()` in `tools/verify_all.py` is what both gates (`verify_all.ps1` and `verify_all.py`) actually check. It must list the same paths; if it does not, report the difference rather than editing either side. Read fixtures freely and load them from tests — never copy their expectations into your own test files.
 
 ## Hard rules
 
-1. All code shall be verified and compliant to `docs/REDACTIFY_TRD_1_4.md`. State when a file isn't complaint to the TRD.
-2. Never weaken a test, regex or assertion to make output look correct. No   `#[ignore]`, no `pytest.mark.skip`, no `xfail`.
+1. All code shall be verified and compliant to `docs/REDACTIFY_TRD_1_4.md`. State when a file isn't compliant to the TRD.
+2. Never weaken a test, regex or assertion to make output look correct. No `#[ignore]`, no `pytest.mark.skip`, no `xfail`. The one exception is `xfail(strict=True)` whose reason cites an open `DEF-n` item of TRD §72.1.
 3. Never claim a word survived or was removed from a raw text search. A labelled tag contains the word it removed; strip tags first.
 4. Claim only what you ran. Anything you did not run is "not verified".
 5. One change at a time. Revert a fix that does not work before trying another.
@@ -95,20 +105,19 @@ This is Windows PowerShell, not bash.
    only for a recorded requirement change, with the owner's approval and every
    change listed as old -> new -> reason. If more tests change than the brief
    expects, stop and report.
-11. When a file is needed to be deleted or quarentined, move this to the `Archive/` folder and warn the owner of this action and state the reason it has been quarentined and the recommended action of Delete, Refactor, or Superceeded.
-12. Use webscraping tools/skills to research when your uncertain. Use documentation for codebases, implement open source standards. Don't guess if you don't know the answer. At the end, state where you got your information from and whether you were able to find the information or if you require assistance from the owner to provide.
+11. When a file is needed to be deleted or quarantined, move this to `Archive/quarantine_DDMMYYYY/`, keep its original path inside that folder, record the reason in a `README.md` there, and warn the owner of this action and state the reason it has been quarantined and the recommended action of Delete, Refactor, or Superseded.
+12. Use webscraping tools/skills to research when you're uncertain. Use documentation for codebases, implement open source standards. Don't guess if you don't know the answer. At the end, state where you got your information from and whether you were able to find the information or if you require assistance from the owner to provide.
 
 ## Read on demand
 
 - Redaction mechanics — tag formats, replacement modes, matching pitfalls, the
   `tools/` command map: skill `redactify-redaction-facts`.
 - Spec of record: `docs/REDACTIFY_TRD_1_4.md` (cite sections as `TRD §38.1`).
-  It supersedes `docs/REDACTIFY_TRD_1_3.md`, which stays as the baseline; §72
-  lists the known deviations. Test-suite rules:
+  It supersedes TRD 1.3 (in `Archive/`, local only). §72.1 lists deferred work
+  and §72.2 the history. Test-suite rules:
   `docs/REDACTIFY_TEST_SUITE_GENERATION_SPEC_1_2.md`.
-- Dated files in `docs/` (`DDMMYYYY_*.md`) are session history and can be out
-  of date. `docs/STATUS.md` covers candidate detection and more. Build and run
+- Dated files in `docs/Reports/` (`DDMMYYYY_*.md`, local only, not in git) are
+  session history and can be out of date. `docs/STATUS.md` covers candidate detection and more. Build and run
   instructions are in `README.md`. Update this if the functionality or the method of usage changes.
-- `Agents/` is a **historical** greenfield build pack for a v1 that was never
-  built that way. It says PDF/DOCX are unsupported and prescribes
-  `bash scripts/gates.sh`. Both are wrong for the shipped product: do not follow it for current work.
+- `Agents/` holds the leftovers of a **historical** build pack for a v1 that was
+  never built that way. Do not follow it or run its scripts for current work.
