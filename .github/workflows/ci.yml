@@ -125,8 +125,10 @@ jobs:
         with:
           python-version: "3.13"
 
+      # --prefer-binary: the newest pymupdf and cryptography have no Intel Mac wheel,
+      # and building them from source had taken over 12 minutes without finishing.
       - name: Install Python dependencies
-        run: pip install -r requirements.txt pytest
+        run: pip install --prefer-binary -r requirements.txt pytest
 
       # tests/security/test_no_network.py reads `cargo metadata` offline.
       - name: Fetch Rust crates
