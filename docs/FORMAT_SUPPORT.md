@@ -13,16 +13,20 @@ extension before choosing an adapter.
 | JSON | `.json` | `json_format::JsonAdapter` | None required | Invalid JSON is rejected; property names are searched only when `json_keys` is enabled |
 | Markdown | `.md`, `.markdown` | `markdown::MarkdownAdapter` | None required | Code, URLs and front matter are opt-in via `FormatOptions` |
 | HTML | `.html`, `.htm` | `html::HtmlAdapter` | None required | Parsed with `html5ever` (a real parser, never regex); script/comment sanitisation is opt-in |
-| PDF | `.pdf` | `pdf::PdfAdapter` | `%PDF-` | Text, scanned and mixed PDFs are distinguished; matched bytes are rewritten in place |
+| PDF | `.pdf` | `pdf::PdfAdapter` | `%PDF-` | Text, scanned and mixed PDFs are distinguished; matched bytes are rewritten in place. Drawn regions (D-143): text and image pixels under a box are removed, then a black rectangle is drawn; vector drawings are covered, not removed |
 | DOCX | `.docx` | `docx::DocxAdapter` | `PK\x03\x04` + `word/document.xml` | OOXML ZIP is validated by `[Content_Types].xml` before parsing |
 | XLSX | `.xlsx` | `xlsx::XlsxAdapter` | `PK\x03\x04` + `xl/workbook.xml` | Same OOXML validation |
 | PPTX | `.pptx` | `pptx::PptxAdapter` | `PK\x03\x04` + `ppt/presentation.xml` | Same OOXML validation |
-| PNG | `.png` | `image::ImageAdapter` | `\x89PNG\r\n\x1a\n` | Pixel-level redaction; metadata removed under sanitisation |
+| PNG | `.png` | `image::ImageAdapter` | `\x89PNG\r\n\x1a\n` | Pixel-level redaction; metadata removed under sanitisation. Drawn regions (D-143) paint the pixels inside each box black |
 | JPEG | `.jpg`, `.jpeg` | `image::ImageAdapter` | `\xff\xd8\xff` | Same |
 | TIFF | `.tif`, `.tiff` | `image::ImageAdapter` | `II*\x00` / `MM\x00*` | Same |
 | BMP | `.bmp` | `image::ImageAdapter` | `BM` | Same |
 | GIF | `.gif` | `image::ImageAdapter` | `GIF87a` / `GIF89a` | Same |
 | Scanned PDF (OCR) | `.pdf` | `pdf::PdfAdapter` + OCR feature | `%PDF-` | Bundled `ocrs` engine, Cargo feature `ocr`, **on by default**; matched words are painted out of the page images (TRD 1.4 §29) |
+
+## Manual region redaction (D-143)
+
+Draw-a-box redaction is available for PDF and the standalone image formats only, in Irreversible Sanitisation only. A region on any other format, or in a reversible job, is refused before anything is written. Regions are fractions of the page (origin top left) and are held in memory for the open document. In a PDF, text whose glyph box meets a region and raster pixels inside it are removed and an opaque rectangle is drawn over the region. A vector drawing under a region is covered but its path data stays in the file; the verification report names each such page. A drawn region finds nothing the user did not draw. Status: specified by D-143; the TRD amendment is a draft (`docs/Reports/12122026_TRD_MANUAL_REGIONS_AMENDMENT.md`).
 
 ## Extension/content cross-check rules
 
@@ -91,4 +95,6 @@ Image decode → pre-processing (rotation/scale/contrast/noise) → OCR
 
 ## Rehydration support (TRD 1.4 §37.5)
 
-Every format supports exact restoration. Rehydration of a document returned from an external system is supported for **DOCX, TXT, Markdown, CSV (and TSV), JSON, HTML, PPTX and XLSX** only (D-E, widened by D-116 and D-128); every other format is refused with `REHYDRATION_FORMAT_NOT_SUPPORTED`. A reversible DOCX, PPTX or XLSX job also restores original images and document-property parts (`original_parts`, TRD 1.4 §43.4); PDF scans and standalone images are restored as text only.
+Exact restoration is supported for the text, Office and PDF formats. Standalone images cannot be restored, so a reversible job on one is refused (D-141); a reversible job that paints a scanned PDF page keeps the whole original in the encrypted recovery file and exact restore writes it back (D-142). Rehydration of a document returned from an external system is supported for **DOCX, TXT, Markdown, CSV (and TSV), JSON, HTML, PPTX, XLSX and PDF** only (D-E, widened by D-116, D-128 and D-138); every other format is refused with `REHYDRATION_FORMAT_NOT_SUPPORTED`. A reversible DOCX, PPTX or XLSX job also restores original images and document-property parts (`original_parts`, TRD 1.4 §43.4); rehydration does not restore the painted pixels of PDF scans (DEF-15).
+
+**As built (D-143):** the removal uses PDFium character boxes (estimated boxes as fallback), so text touching a box edge may also go. Removed characters become width-matched spaces. Hex-string and CID text is caught only by the output check, which then fails the job. A NOTICE is added for every PDF page with a box. Drawing is mouse-only.

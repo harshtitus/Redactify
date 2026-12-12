@@ -5,7 +5,7 @@
  *  Oracle: Independent - verifies behavior via DOM state
  */
 
-import { savePathProblem, fileTypeOf, describeFileType } from './savePath';
+import { savePathProblem, fileTypeOf, describeFileType, outputExtension } from './savePath';
 // Technique: requirements_based_testing
 // Oracle: Independent - verifies output via independent text comparison
 // Technique: equivalence_partitioning
@@ -61,5 +61,19 @@ describe('savePath', () => {
     expect(describeFileType('pdf')).toBe('PDF document');
     expect(describeFileType('docx')).toBe('Word document');
     expect(describeFileType('txt')).toBe('text file');
+  });
+});
+
+describe('outputExtension', () => {
+  test('keeps the extension of an image or other multi-extension format', () => {
+    expect(outputExtension('image', 'C:/a/scan.JPG')).toBe('jpg');
+    expect(outputExtension('image', 'C:/a/scan.png')).toBe('png');
+    expect(outputExtension('markdown', 'notes.md')).toBe('md');
+    expect(outputExtension('csv', 'rows.tsv')).toBe('tsv');
+  });
+
+  test('uses the format when the name does not describe it', () => {
+    expect(outputExtension('image', 'C:/a/scan')).toBe('png');
+    expect(outputExtension('pdf', 'report.txt')).toBe('pdf');
   });
 });

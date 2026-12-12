@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: Harshtitus.Redactify
+PackageVersion: 1.0.0
+PackageLocale: en-US
+Publisher: harshtitus
+PublisherUrl: https://github.com/harshtitus
+PackageName: Redactify
+PackageUrl: https://github.com/harshtitus/Redactify
+License: MIT
+LicenseUrl: https://github.com/harshtitus/Redactify/blob/main/LICENSE
+ShortDescription: Offline document redaction and sanitisation with optional reversible, encrypted recovery.
+Description: Redacts sensitive information from PDF, DOCX, XLSX, PPTX, text, CSV, JSON, Markdown, HTML and image files entirely offline. No network access, no telemetry, no update checks.
+Tags:
+- redaction
+- privacy
+- pdf
+- offline
+- sanitisation
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

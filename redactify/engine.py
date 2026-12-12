@@ -456,6 +456,13 @@ def _run_pipeline(
         )
 
     adapter = select_adapter(input_path, **_adapter_options(spec, _ocr_engine_for(spec)))
+    # D-141: a standalone image cannot be restored, so a reversible job is
+    # refused before anything is written.
+    if spec.reversible and adapter.format_name == "image":
+        raise InvalidRuleError(
+            "Reversible redaction cannot be used for an image: it cannot be "
+            "restored. Choose irreversible sanitisation."
+        )
 
     if context is not None:
         context.check()

@@ -18,6 +18,7 @@ pub mod pdf;
 pub mod pdf_rehydrate;
 mod pdf_filters;
 pub mod pptx;
+pub mod regions;
 pub mod system_fonts;
 #[doc(hidden)] // public only so integration tests can derive an expected fit
 pub mod tag_fit;

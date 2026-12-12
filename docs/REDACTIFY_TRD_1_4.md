@@ -28,7 +28,7 @@ Redactify has exactly two redaction modes: Irreversible Sanitisation and Reversi
 
 **What Redactify is.** A desktop application for people who need to share a document without sharing the sensitive values in it: for example before sending it to a colleague, a third party or an external AI tool. It runs entirely on the user's computer. It finds values using the user's own words and patterns, built-in presets, imported name lists and reviewable suggestions, replaces them, writes a new file and re-reads that file to check the result. The original file is never changed.
 
-**The two modes.** *Irreversible* keeps nothing that could bring a value back. *Reversible* also writes an encrypted, password-protected recovery file (`.rcpt`). That file can restore the redacted document exactly. When the job used labelled tags and a supported format (37.5), it can also **rehydrate** a copy that someone else has edited, putting the approved values back where the tags are.
+**The two modes.** *Irreversible* keeps nothing that could bring a value back. *Reversible* also writes an encrypted, password-protected recovery file (`.rcpt`). That file can restore the redacted document exactly (not available for standalone images, 37.5). When the job used labelled tags and a supported format (37.5), it can also **rehydrate** a copy that someone else has edited, putting the approved values back where the tags are.
 
 **What it is designed to guarantee.**
 - No network use: no uploads, telemetry or update checks (54.6).
@@ -187,6 +187,7 @@ Getting values back needs the recovery file and its password. Rehydration works 
 - [77. Definition of Done](#77-definition-of-done)
 - [78. Coding Agent Implementation Directive](#78-coding-agent-implementation-directive)
 - [79. Owner decisions](#79-owner-decisions)
+- [80. Manual region redaction](#80-manual-region-redaction)
 - [Appendices: project process](#appendices-project-process)
 
 ### Revision history
@@ -197,7 +198,7 @@ Getting values back needs the recovery file and its password. Rehydration works 
 | 1.1 | Configurable tag prefix (35.1, 35.2). Numbering comparison follows rule case sensitivity (35.2.1). Document order defined per format (35.2.1). Written tags recognised by recorded position, not prefix (35.2.2). Metadata and raw-object verification (27, 57). Variable-length replacement in PDF, `LAYOUT_ADJUSTED`, and the PDF reversible-mode restriction (27.1, 35.3, 36, 53). Editorial corrections (22, 35.1, 35.3, 38, 52–54). |
 | 1.2 | Re-derived from the shipped code; supersedes `REDACTIFY_TRD_1_1.md`. **Output destinations** — the file-type rule every save destination follows (51.3). **Error model** — the five variants the code raises that 1.1 omitted (56). **Reversible PDF** — 1.1 contradicted itself; 38.3 now agrees with 35.3, 36 and 53. **Project structure** — 5 now records the shipped tree, and the decision that the document follows the code. **New sections** — the service layer (3.2), semantic label derivation (12.2), format options (25.1), the verification report's real shape (58.1), the Python engine (60). **Known deviations** — a new section listing every place the code and this document still disagree, as the change request for the next revision (59). Corrections to 22, 29, 32, 33, 46 and 54. |
 | 1.3 | Amalgamated the AI-Assisted Reversible Redaction requirements from `AI_addition_TRD.md` into the existing TRD structure: extended purpose and architecture, AI-assisted IPC and job requirements, document adapter requirements, redaction-mode model, placeholder management and data models, recovery-container extension, document hashing and restoration modes, reconciliation and restoration engines, AI-assisted security, verification, error handling, testing, acceptance criteria, implementation priorities, constraints, definition of done, and coding-agent directive. Existing requirements were retained and the document was renumbered continuously; explicit cross-references were updated and a baseline section migration map is included. |
-| 1.4 | Aligns with `REDACTIFY_CONOPS.md` and introduces the following changes: the `RDT-` placeholder format from 1.3 is withdrawn in favor of the sole tag syntax `[RDT-<LABEL>-<NNNN>]`; AI-assisted recovery containers use a new payload version rather than extending version 2; detection adds sections 59.2–59.7 covering PII, Financial, and Project presets with reference data, context rules, and the review model; rehydration is exact-token-only for the first release with approval and disclosure policy, provenance, and format-support rating; the interface defines four separate operations and the AI hand-off prompt; the `AiAssistedReversible` mode is withdrawn and rehydration becomes a restoration path of `Reversible`; recovery version 3 is the standard reversible container while version 2 remains readable for strict restoration only; one tag per distinct value across rules is enforced; AI-specific redaction commands and job operations are removed; the default `RDT` tag prefix is recorded with its compatibility consequences; the document structure is restored with corrected section ordering. Every section has been re-verified against the Rust, TypeScript, and Python sources and test suites so that the document follows the shipped code; approved deviations and deferrals are captured as DEV-n and DEF-n items; decisions D-E through D-M are closed; RFV-03 is amended to include `original_parts` in the frozen format 3 field set; the Python engine is documented as a reference and test engine that is not shipped; stale section numbers, incorrect cross-references, and the conflict between section 10, 76.23, and decision D-68 are corrected; all 28 approved deviations are closed and absorbed, the deviation register is removed, and the remaining work list and history are reorganized. Additionally, a `NOTICE` warning code is added for informational job notices that were previously reported as `GENERAL`, and the `GENERAL` description now also covers a missing expected placeholder. Owner-approved update 2026-12-02 (D-138): PDF is supported for rehydration, text only, through PDFium (37.5, with the gate, overview, dependency table, module tree, 38 note, DEF-15 and the work-package table updated); images remain unrated. Specified behaviour that shipped without a requirement: the interface feedback, keyboard and dialog requirements UIX-1 to UIX-4 (6.5), Settings optional features UIX-5 (6.6), page count (12.1), the bare restore destination (61.3), the three tests `page_count`, `restore_destination` and `verification_notice_codes` (62), and the `rehydrate_pdf_review` example. Corrected the statement that the repository has no commits (5). No existing requirement changed. |
+| 1.4 | Aligns with `REDACTIFY_CONOPS.md` and introduces the following changes: the `RDT-` placeholder format from 1.3 is withdrawn in favor of the sole tag syntax `[RDT-<LABEL>-<NNNN>]`; AI-assisted recovery containers use a new payload version rather than extending version 2; detection adds sections 59.2–59.7 covering PII, Financial, and Project presets with reference data, context rules, and the review model; rehydration is exact-token-only for the first release with approval and disclosure policy, provenance, and format-support rating; the interface defines four separate operations and the AI hand-off prompt; the `AiAssistedReversible` mode is withdrawn and rehydration becomes a restoration path of `Reversible`; recovery version 3 is the standard reversible container while version 2 remains readable for strict restoration only; one tag per distinct value across rules is enforced; AI-specific redaction commands and job operations are removed; the default `RDT` tag prefix is recorded with its compatibility consequences; the document structure is restored with corrected section ordering. Every section has been re-verified against the Rust, TypeScript, and Python sources and test suites so that the document follows the shipped code; approved deviations and deferrals are captured as DEV-n and DEF-n items; decisions D-E through D-M are closed; RFV-03 is amended to include `original_parts` in the frozen format 3 field set; the Python engine is documented as a reference and test engine that is not shipped; stale section numbers, incorrect cross-references, and the conflict between section 10, 76.23, and decision D-68 are corrected; all 28 approved deviations are closed and absorbed, the deviation register is removed, and the remaining work list and history are reorganized. Additionally, a `NOTICE` warning code is added for informational job notices that were previously reported as `GENERAL`, and the `GENERAL` description now also covers a missing expected placeholder. Owner-approved update 2026-12-02 (D-138): PDF is supported for rehydration, text only, through PDFium (37.5, with the gate, overview, dependency table, module tree, 38 note, DEF-15 and the work-package table updated); images remain unrated. Specified behaviour that shipped without a requirement: the interface feedback, keyboard and dialog requirements UIX-1 to UIX-4 (6.5), Settings optional features UIX-5 (6.6), page count (12.1), the bare restore destination (61.3), the three tests `page_count`, `restore_destination` and `verification_notice_codes` (62), and the `rehydrate_pdf_review` example. Corrected the statement that the repository has no commits (5). No existing requirement changed. Owner-approved update 2026-12-12 (D-143): manual region redaction (80), three commands (8), page-image retention (7) and constraint 24 (76). |
 
 ---
 
@@ -986,7 +987,7 @@ shipped settings store (`settingsStore.ts`) holds:
 | `formatOptions` | Per-format options (27.1) |
 | `theme` | `light`, `dark` or `system`; a persisted value outside these is treated as `system` |
 
-Sensitive original document values shall not be persisted in frontend state longer than necessary.
+Sensitive original document values shall not be persisted in frontend state longer than necessary. A rendered page image requested for manual region drawing (80.3) is held only while the drawing view is open and is released when it closes, when the document is cleared and when a job starts.
 
 # 8. Backend Command Interface
 All React-to-Rust communication shall use typed Tauri commands.
@@ -1013,7 +1014,7 @@ update_application_settings
 ```
 
 **Registered commands (normative).** The application registers exactly the
-following 42 commands (`src-tauri/src/lib.rs`, `generate_handler!`). No other
+following 45 commands (`src-tauri/src/lib.rs`, `generate_handler!`). No other
 command is reachable from the frontend. `docs/IPC_SPEC.md` gives the request and
 response shapes.
 
@@ -1061,6 +1062,9 @@ response shapes.
 | `rules` | `inspect_preset_file` | SHA-256 of a preset file and whether the user pinned it (D-129) | 59.6 |
 | `rules` | `trust_preset_file` | Pin a preset file's SHA-256 (D-129) | 59.6 |
 | `rules` | `untrust_preset_hash` | Remove a pin (D-129) | 59.6 |
+| `regions` | `set_manual_regions` | Replace the drawn boxes for the open document after validating every box; returns the count held (D-143) | 80.2, 80.4 |
+| `regions` | `clear_manual_regions` | Remove every drawn box for a document (D-143) | 80.4 |
+| `regions` | `render_page_preview` | Render one page as a PNG for drawing boxes on, on explicit request (D-143) | 80.3 |
 
 Custom commands need no capability entry; the frontend holds no filesystem
 permission (D-02). Adding, removing or renaming a command is a change to this
@@ -2042,7 +2046,7 @@ OCR confidence is one of four notions that are never interchangeable: **rule cer
 
 Image redaction must modify pixel content. A visual overlay that leaves source pixels recoverable must not be treated as permanent redaction. Output images should be re-encoded after redaction. Image metadata should be removed where appropriate. OCR may be used to locate text in an image.
 
-Current behaviour (`formats/image.rs`): a standalone PNG, JPEG, GIF, BMP or TIFF is decoded, read by OCR, and every word box a rule matches is painted opaque black in the pixels; the image is then re-encoded in its own format, which drops embedded metadata. Images placed on PDF pages are handled by the PDF adapter (29). Raster images embedded in a DOCX package (`word/media/*`) are read by OCR and painted the same way (`formats/docx.rs`), and in a reversible job the original image bytes are kept in the encrypted payload and written back on restore (43.4, D-74). The PPTX and XLSX adapters do not OCR embedded images; an image they cannot inspect is reported as unsupported content (37.4). Pixels painted out of a standalone image or of a scanned PDF page cannot be restored: the recovery container holds the matched text, not the original pixels (D-74; DEF-15).
+Current behaviour (`formats/image.rs`): a standalone PNG, JPEG, GIF, BMP or TIFF is decoded, read by OCR, and every word box a rule matches is painted opaque black in the pixels; the image is then re-encoded in its own format, which drops embedded metadata. Images placed on PDF pages are handled by the PDF adapter (29). Raster images embedded in a DOCX package (`word/media/*`) are read by OCR and painted the same way (`formats/docx.rs`), and in a reversible job the original image bytes are kept in the encrypted payload and written back on restore (43.4, D-74). The PPTX and XLSX adapters do not OCR embedded images; an image they cannot inspect is reported as unsupported content (37.4). Pixels painted out of a standalone image cannot be restored, so a reversible job on one is refused (D-141). When a reversible job paints a scanned PDF page, the whole original document is recorded in the encrypted payload and exact restoration writes it back (43.4, D-142). Rehydration does not restore painted pixels (DEF-15).
 
 # 37. Document Adapter Requirements
 
@@ -2223,7 +2227,9 @@ No format is declared supported for rehydration until its adapter has been opene
 |---|---|
 | DOCX, TXT, Markdown, CSV (and TSV), JSON, HTML, PPTX, XLSX | **Supported for rehydration** in release 1 (owner decision D-E = A, widened by D-116 for CSV, JSON and HTML and by D-128 for PPTX and XLSX, evidence `src-tauri/tests/def15_text_formats.rs`; round-trip evidence in `src-tauri/tests/ai_assisted_end_to_end.rs`, `docx_end_to_end.rs`, `tools/verify_ai_assisted.py`, D-48) |
 | PDF | **Supported for rehydration, text only** (owner decision D-138, closing the PDF part of DEF-15; evidence `src-tauri/tests/pdf_rehydration.rs`, `src-tauri/examples/rehydrate_pdf_review.rs`). See the PDF paragraph below |
-| Images | Not supported for rehydration (DEF-15). Exact restoration is supported for every format |
+| Images | Not supported for rehydration or exact restoration: a reversible job is refused (D-141, DEF-15) |
+
+**Exact restoration (D-141).** Exact restoration is supported for the text, Office and PDF formats, For a PDF in which a value was painted out of a scanned page, exact restoration writes back the recorded original after checking it against `original_sha256` (D-142); a container that would exceed 256 MiB is refused at redaction. A standalone image records no original, so a reversible job on one is refused with `UNSUPPORTED_REPLACEMENT_MODE` before anything is written.
 
 The gate is `restoration::ensure_rehydration_format`, which accepts `docx`, `txt`, `md`, `markdown`, `csv`, `json`, `html`, `pptx`, `xlsx` and `pdf` and refuses every other format with `REHYDRATION_FORMAT_NOT_SUPPORTED`. Current behaviour (D-103): the rating is applied by file name before anything opens (`restoration::ensure_rehydration_path`) and at redaction (`is_rehydration_rated`).
 
@@ -2369,7 +2375,7 @@ The replacement mode is a per-job setting. Precedence, highest first:
 2. The format default (`Blank` for PDF).
 3. The application default, `default_replacement_mode`.
 
-**Reversible jobs:** A reversible job accepts `Blank`, `Fixed` or `Labelled` for a reversible PDF, DOCX or any other formats.
+**Reversible jobs:** A reversible job accepts `Blank`, `Fixed` or `Labelled` for PDF, DOCX and every other format except standalone images, which accept no reversible job (D-141).
 
 ## 38.2. Redaction Mode Model
 
@@ -2768,7 +2774,8 @@ A reversible job can change parts of a document that are not text: embedded imag
 - For DOCX, PPTX and XLSX, a reversible job records, in the encrypted payload field `original_parts`, the original bytes of each `*/media/*` image the job changed and of each `docProps/*` part (`recovery/parts.rs`). Each record is `{ name, redacted_sha256, original }`: the package member name, the SHA-256 of what redaction left there (empty when redaction removed the part) and the original bytes in standard base64 (RFC 4648).
 - On exact restoration and on rehydration, a part is written back only if its current SHA-256 still equals the recorded post-redaction hash. A part that changed after redaction (for example, an image the external system replaced) is left as it is and reported. The outcome is returned as `PartsOutcome` (images and properties restored and not restored).
 - Original part bytes are confidential. They exist only inside the authenticated, encrypted payload, never beside it. Recovery files grow by the size of the recorded parts.
-- PDF pages and standalone images are not covered (DEF-15).
+- A PDF job that painted a scanned page records one extra entry, `original-document`, holding the whole original PDF; its `redacted_sha256` is the redacted document's. Exact restoration writes it back byte for byte after checking it against `original_sha256` (D-142). Rehydration does not use it.
+- Standalone images are not covered (DEF-15, D-141).
 
 `original_parts` is the last field added to format 3 before release 1 (RFV-03, as amended). A container without it restores text only.
 
@@ -4693,6 +4700,7 @@ The following constraints are mandatory.
 21. Do not run a local model through a server process (for example vLLM, SGLang or Ollama), an HTTP endpoint or a vendor cloud mode.
 22. Do not persist a reference list in plaintext.
 23. Do not reconstruct a tag that is not an exact match, except an Altered tag whose single reported candidate the user has explicitly confirmed (D-68).
+24. Do not log, cache or write a rendered page image (80.3, D-143).
 
 # 77. Definition of Done
 
@@ -4762,6 +4770,106 @@ Code comments that cite "D-I A" or "D-K C" refer to the WP1 letters.
 **Later implementation decisions that this document absorbs:** D-60 (grouping policy, superseded by D-H and D-100), D-68 (confirmable altered tags, 45.6, 46.4), D-69 (format 3 for every reversible job, format 4 writer gated), D-70 and D-73 (format 4 cryptographic design, 48.5), D-71 (one value key in both paths), D-72 (KDF bounds and secret handling, 50, 53), D-74 and D-75 (original parts, 43.4), D-76 (partial-word warning, 58), D-77 (verification counting, 69), D-3 (Python not shipped, 73).
 
 No agent takes a decision in this register. A change to the recovery format, the tag syntax or a protected file needs written owner approval.
+
+# 80. Manual region redaction
+
+Owner decision D-143. This section describes behaviour that shipped; the
+decision record is `docs/IMPLEMENTATION_DECISIONS.md` and the command shapes are
+in `docs/IPC_SPEC.md`.
+
+## 80.1. Purpose and scope
+
+A user may mark rectangular regions on a page of a PDF or on a standalone image.
+The content under each region is removed from the output. This covers content no
+rule can describe: a signature, a stamp, a photograph, handwriting. It supports
+PDF and the standalone image formats (PNG, JPEG, TIFF, BMP, GIF) only, and only
+in Irreversible Sanitisation.
+
+## 80.2. Region data
+
+A region is `{ page, x, y, width, height }`.
+
+- `page` is an integer of at least 1. A standalone image has one page, page 1.
+- `x`, `y`, `width` and `height` are fractions of the page's width and height as
+  displayed, origin at the top left, `y` growing downward. Fractions make a region
+  independent of screen DPI and zoom. A rotated PDF page is handled in displayed
+  orientation.
+- All four are finite. `x >= 0`, `y >= 0`, `width > 0`, `height > 0`,
+  `x + width <= 1` and `y + height <= 1`, each with a tolerance of `1e-6`.
+- `page` shall not exceed the document's page count.
+- At most 500 regions are held for a document.
+
+A region that breaks any rule is refused with `InvalidRule` carrying a sentence
+naming the rule broken. No part of the set is stored.
+
+## 80.3. Page preview
+
+`render_page_preview(document_id, page, max_width_px)` returns the page as a PNG
+so the user can draw on it. `max_width_px` is clamped to 200 through 2000. The
+result carries `page`, `page_count`, `width_px`, `height_px` and `png_base64`. A
+PDF page is rendered with the bundled PDFium; if the library is missing the
+command fails the way rehydration does. An image is decoded and scaled.
+
+The image holds original content, so it is returned only on an explicit command,
+held by the frontend only as stated in 7, and never logged, cached or written by
+the backend (76.24).
+
+## 80.4. Session state and commands
+
+- `set_manual_regions(document_id, regions)` replaces the set for that document
+  after validating every region against 80.2 and returns the count held. It
+  refuses a document that is not a PDF or an image with `UnsupportedFileType`.
+- `clear_manual_regions(document_id)` empties the set.
+- The set is held in session memory only and is never written to disk. Opening a
+  document and closing a document clear it. Regions belong to the document id
+  they were set for.
+
+## 80.5. Applying regions
+
+`apply_redactions` applies the regions set for its `document_id`.
+
+1. A job with regions and a reversible mode is refused with
+   `UnsupportedReplacementMode`, before any output or recovery file is written.
+2. A job with regions on a format other than PDF or a standalone image is refused
+   with `UnsupportedFileType`, before anything is written.
+3. The "at least one enabled rule" check in `apply_redactions` is satisfied by at
+   least one region. A job with regions and no rules runs.
+4. Rules and regions are applied together; a match and a region may overlap.
+5. PDF: every text-showing operation whose glyph box intersects a region is
+   removed from the page content as `blank` mode does; the pixels of every raster
+   image inside a region are painted black and the image re-encoded; an opaque
+   black rectangle is then drawn over the region. Vector drawings under a region
+   are covered by the rectangle but not removed.
+6. Standalone image: every pixel inside a region is painted black and the image
+   re-encoded in its own format with embedded metadata dropped, as an image job
+   does.
+
+Matching of text to a region uses PDFium's exact character boxes; when they cannot
+be aligned to the content stream, estimated boxes with padding are used. Text
+touching a region's edge may therefore be removed. A removed character becomes
+spaces sized from the font's `/Widths`, so the rest of the line stays in place. A
+standard font with no `/Widths` uses a 250/1000 space, so following text can shift
+a little. Text shown through hex strings or CID fonts is not blanked; 80.6
+reports it as a failure.
+
+## 80.6. Verification
+
+After writing, the output is read again (69).
+
+- PDF: no text whose glyph box intersects a region remains on the page, and every
+  raster pixel inside a region is black. A failure is `VerificationFailed`.
+- Image: every pixel inside a region is black.
+- The report carries a `NOTICE` for every PDF page that has a region, naming the
+  page and saying that a drawing under the region is covered but not removed. The
+  notice never repeats content.
+- Verification cannot find sensitive content outside the regions and outside the
+  rules, as for every job.
+
+## 80.7. Out of scope
+
+Reversible regions, regions in DOCX, PPTX or XLSX, vector-path removal, undo
+history kept on disk, saving a region set between sessions, and drawing by
+keyboard.
 
 # Appendices: project process
 

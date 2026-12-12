@@ -3397,6 +3397,7 @@ version = "1.0.0"
 dependencies = [
  "aes-gcm",
  "argon2",
+ "base64 0.22.1",
  "chrono",
  "csv",
  "dunce",

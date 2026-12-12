@@ -148,6 +148,19 @@ pub enum DocumentLocation {
     },
 }
 
+/// A rectangle the user drew on a page (D-143).
+///
+/// `page` is 1-based. The other four are fractions of the page as displayed,
+/// origin top left, so a region does not depend on screen DPI or zoom.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Region {
+    pub page: u32,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
 /// An axis-aligned rectangle, in the format's own coordinate space.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct BoundingBox {

@@ -1825,3 +1825,53 @@ code {
   font-size: 12px;
   margin-inline-start: 0.25rem;
 }
+
+/* ---------------------------------------------------------- region tool -- */
+
+.region-tool {
+  max-width: 60rem;
+}
+
+.region-tool__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.region-tool__count {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.region-tool__surface {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  align-self: center;
+  cursor: crosshair;
+  user-select: none;
+  border: 1px solid var(--color-border);
+}
+
+.region-tool__surface img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.region-tool__box {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+
+.region-tool__box--drawing {
+  background: rgba(0, 0, 0, 0.3);
+  outline: 2px dashed var(--color-primary, #0a6ea3);
+}
+
+.region-tool__list {
+  margin: 0;
+  padding-left: 1.25rem;
+}

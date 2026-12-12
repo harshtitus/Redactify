@@ -341,6 +341,10 @@ struct TextRun {
     /// title page. `None` when the stream sets no clip: the page box bounds
     /// the text instead.
     clip: Option<[f32; 4]>,
+    /// The graphics CTM in effect when the run was shown (`cm`/`q`/`Q`). Text
+    /// position code elsewhere works in text space; manual region removal
+    /// (D-143) needs the page position, which the CTM carries.
+    ctm: [f32; 6],
 }
 
 /// The absolute `Tm` that positioned a run.
@@ -435,6 +439,9 @@ struct PlacedImage {
     /// `[left, bottom, right, top]` of the placed image's bounding box, in the
     /// page's user space.
     rect: [f32; 4],
+    /// The CTM the image was drawn with: the unit square mapped to the page.
+    /// Manual region removal (D-143) inverts it to find the pixels a box covers.
+    ctm: [f32; 6],
     /// The resource name the page's `Do` operand used, so a placement can be
     /// matched back to its XObject.
     name: String,
@@ -2420,6 +2427,7 @@ fn collect_content(
                     if image_xobjects.get(&name).copied().unwrap_or(false) {
                         images.push(PlacedImage {
                             rect: placed_rect(ctm),
+                            ctm,
                             name,
                         });
                     }
@@ -2496,6 +2504,7 @@ fn collect_content(
                         // not at an explicitly positioned site, so it must not
                         // fuse with an operand in a later operator.
                         matrix,
+                        ctm,
                         font: font.clone(),
                         font_size,
                         tm,
@@ -4084,6 +4093,329 @@ fn remove_unreachable_content(document: &mut Document) {
     document.prune_objects();
 }
 
+// ---- Manual region removal (D-143) -------------------------------------
+
+/// Whether two `[left, bottom, right, top]` rectangles overlap.
+fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+}
+
+/// Replace with spaces every character of `runs` whose box meets one of
+/// `rects` (`[left, bottom, right, top]`, page space). Returns how many
+/// characters were blanked.
+///
+/// A character's box is its advance wide and from 0.2 em below the baseline to
+/// 0.8 em above it (larger where the font says so), carried through the text
+/// matrix and the CTM. Positions come from widths this code estimates, and the
+/// estimate drifts along a line made of many separately kerned fragments (a
+/// real document was off by about 10 points after 14 fragments), so the box is
+/// widened by 0.3 em plus 15% of the distance from the line's last explicit
+/// position. Text near a box edge may therefore be removed too, by up to about
+/// a word; that is the safe side. Text this still misses is caught by the
+/// check of the written output, not assumed gone. Hex-string operands are not
+/// runs and are not touched here.
+fn blank_runs_in_rects(
+    stream: &mut Vec<u8>,
+    runs: &[TextRun],
+    metrics: &BTreeMap<String, FontMetrics>,
+    rects: &[[f32; 4]],
+    exact: Option<&[(char, [f32; 4])]>,
+) -> usize {
+    // PDFium's own box for each character, when its non-space characters are
+    // the stream's (same count, same ASCII letters, same order): then no
+    // position is estimated. Spaces are left out of the comparison because the
+    // two disagree about them, and a space holds nothing to remove. `aligned`
+    // has one entry per character of `runs`; `None` for a space.
+    let aligned: Option<Vec<Option<[f32; 4]>>> = exact.and_then(|boxes| {
+        let theirs: Vec<&(char, [f32; 4])> = boxes.iter().filter(|(c, _)| !c.is_whitespace()).collect();
+        let ours: Vec<char> = runs.iter().flat_map(|run| run.text.chars()).collect();
+        if ours.iter().filter(|c| !c.is_whitespace()).count() != theirs.len() {
+            return None;
+        }
+        let mut next = 0usize;
+        let mut mapped = Vec::with_capacity(ours.len());
+        for ch in &ours {
+            if ch.is_whitespace() {
+                mapped.push(None);
+                continue;
+            }
+            let (other, bounds) = theirs[next];
+            next += 1;
+            if ch.is_ascii() && other.is_ascii() && ch != other {
+                return None;
+            }
+            mapped.push(Some(*bounds));
+        }
+        Some(mapped)
+    });
+    let mut sequence = 0usize;
+    let mut blanked = 0usize;
+    // Each rewritten operand body, applied last and from the back so the byte
+    // offsets of the runs still to come stay valid.
+    let mut edits: Vec<(usize, usize, Vec<u8>)> = Vec::new();
+    for (index, run) in runs.iter().enumerate() {
+        if run.text.is_empty() {
+            continue;
+        }
+        let mut removed: BTreeMap<usize, usize> = BTreeMap::new();
+        let size = run.font_size.unwrap_or(12.0).abs().max(0.1);
+        let font = run.font.as_ref().and_then(|name| metrics.get(name));
+        let (ascent, descent) = font
+            .map(|m| (m.ascent.clamp(0.8, 1.2), m.descent.clamp(-0.5, -0.2)))
+            .unwrap_or((0.8, -0.2));
+        let tm = run.matrix.unwrap_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        let origin_x = run_left_x(runs, index, Some(metrics)).unwrap_or(tm[4]);
+        let [ca, cb, cc, cd, ce, cf] = run.ctm;
+        let to_page = |gx: f32, gy: f32| -> (f32, f32) {
+            let x = tm[0] * gx + tm[2] * gy + origin_x;
+            let y = tm[1] * gx + tm[3] * gy + tm[5];
+            (ca * x + cc * y + ce, cb * x + cd * y + cf)
+        };
+        let body_end = run.operand_span.1.saturating_sub(1);
+        let mut advance = 0.0f32;
+        for (char_index, ch) in run.text.chars().enumerate() {
+            let width = font.map(|m| m.char_width(ch)).unwrap_or(500.0) / 1000.0 * size;
+            let corners = [
+                to_page(advance, descent * size),
+                to_page(advance + width, descent * size),
+                to_page(advance, ascent * size),
+                to_page(advance + width, ascent * size),
+            ];
+            advance += width;
+            let drift = 0.15 * ((origin_x - tm[4]).abs() + advance);
+            let pad = 0.3 * size + drift;
+            let k = sequence;
+            sequence += 1;
+            let glyph = [
+                corners.iter().map(|c| c.0).fold(f32::INFINITY, f32::min) - pad,
+                corners.iter().map(|c| c.1).fold(f32::INFINITY, f32::min),
+                corners.iter().map(|c| c.0).fold(f32::NEG_INFINITY, f32::max) + pad,
+                corners.iter().map(|c| c.1).fold(f32::NEG_INFINITY, f32::max),
+            ];
+            let hit = match &aligned {
+                // Half a point of slack for rounding in the box PDFium reports;
+                // more than that reaches the glyphs that touch the box.
+                Some(boxes) => boxes[k].is_some_and(|b| {
+                    let grown = [b[0] - 0.5, b[1] - 0.5, b[2] + 0.5, b[3] + 0.5];
+                    rects.iter().any(|rect| rects_overlap(grown, *rect))
+                }),
+                None => rects.iter().any(|rect| rects_overlap(glyph, *rect)),
+            };
+            if !hit {
+                continue;
+            }
+            // The character becomes as many spaces as it takes to fill its own
+            // width. One space is narrower than most letters, and everything
+            // after it on the line would slide left into the box.
+            let scale = tm[0].hypot(tm[1]) * ca.hypot(cb);
+            let original = aligned
+                .as_ref()
+                .and_then(|boxes| boxes[k])
+                .map(|b| b[2] - b[0])
+                .unwrap_or(width * scale);
+            let space = font.map(|m| m.char_width(' ')).unwrap_or(250.0).max(100.0) / 1000.0 * size * scale;
+            removed.insert(char_index, ((original / space.max(0.01)).round() as usize).clamp(1, 8));
+            blanked += 1;
+        }
+        if removed.is_empty() || run.char_bytes.len() < run.text.chars().count() {
+            continue;
+        }
+        let count = run.text.chars().count();
+        let mut body: Vec<u8> = Vec::new();
+        for i in 0..count {
+            let from = run.operand_start + run.char_bytes[i];
+            // Up to the next character, so an escape (`\(`, `\ddd`) is
+            // replaced whole and the string stays well formed.
+            let to = if i + 1 < count { run.operand_start + run.char_bytes[i + 1] } else { body_end };
+            match removed.get(&i) {
+                Some(spaces) => body.extend(std::iter::repeat(b' ').take(*spaces)),
+                None if from <= to && to <= stream.len() => body.extend_from_slice(&stream[from..to]),
+                None => {}
+            }
+        }
+        edits.push((run.operand_start, body_end, body));
+    }
+    edits.sort_by_key(|edit| std::cmp::Reverse(edit.0));
+    for (from, to, body) in edits {
+        if from <= to && to <= stream.len() {
+            stream.splice(from..to, body);
+        }
+    }
+    blanked
+}
+
+/// Paint black the pixels of `image` that the page-space `rects` cover, for an
+/// image drawn with `ctm` (the unit square mapped to the page). An image whose
+/// placement cannot be inverted is painted black whole.
+fn paint_image_regions(image: &mut image::RgbImage, ctm: [f32; 6], rects: &[[f32; 4]]) {
+    let (width, height) = image.dimensions();
+    let [a, b, c, d, e, f] = ctm;
+    let det = a * d - b * c;
+    if det.abs() < 1e-9 {
+        image.pixels_mut().for_each(|p| *p = Rgb([0, 0, 0]));
+        return;
+    }
+    for rect in rects {
+        let (mut u_min, mut u_max, mut v_min, mut v_max) = (f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY);
+        for (x, y) in [(rect[0], rect[1]), (rect[2], rect[1]), (rect[0], rect[3]), (rect[2], rect[3])] {
+            let (dx, dy) = (x - e, y - f);
+            let u = (dx * d - dy * c) / det;
+            let v = (-dx * b + dy * a) / det;
+            u_min = u_min.min(u);
+            u_max = u_max.max(u);
+            v_min = v_min.min(v);
+            v_max = v_max.max(v);
+        }
+        if u_max <= 0.0 || u_min >= 1.0 || v_max <= 0.0 || v_min >= 1.0 {
+            continue;
+        }
+        // One pixel more on each side: the mapping is rounded, the box is not.
+        let x0 = ((u_min.max(0.0) * width as f32).floor() as i64 - 1).max(0) as u32;
+        let x1 = (((u_max.min(1.0) * width as f32).ceil() as i64) + 1).min(width as i64) as u32;
+        let y0 = (((1.0 - v_max.min(1.0)) * height as f32).floor() as i64 - 1).max(0) as u32;
+        let y1 = ((((1.0 - v_min.max(0.0)) * height as f32).ceil() as i64) + 1).min(height as i64) as u32;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                image.put_pixel(x, y, Rgb([0, 0, 0]));
+            }
+        }
+    }
+}
+
+/// Every non-generated character of a page with the box PDFium gives it, in
+/// content order. `None` when PDFium is not available or cannot read the page.
+fn pdfium_char_boxes(bytes: &[u8], page_index: i32) -> Option<Vec<(char, [f32; 4])>> {
+    let pdfium = super::pdf_rehydrate::library().ok()?;
+    let document = pdfium.load_pdf_from_byte_slice(bytes, None).ok()?;
+    let page = document.pages().get(page_index).ok()?;
+    let text = page.text().ok()?;
+    let mut boxes = Vec::new();
+    for ch in text.chars().iter() {
+        if ch.is_generated().unwrap_or(false) {
+            continue;
+        }
+        let bounds = ch.loose_bounds().ok()?;
+        boxes.push((
+            ch.unicode_char()?,
+            [bounds.left().value, bounds.bottom().value, bounds.right().value, bounds.top().value],
+        ));
+    }
+    Some(boxes)
+}
+
+impl PdfAdapter {
+    /// The page's `/Rotate`, inherited, as degrees.
+    fn page_rotation(&self, page_id: ObjectId) -> i32 {
+        let mut current = page_id;
+        while let Ok(Object::Dictionary(node)) = self.document.get_object(current) {
+            if let Ok(Object::Integer(value)) = node.get(b"Rotate") {
+                return *value as i32;
+            }
+            match node.get(b"Parent").and_then(Object::as_reference) {
+                Ok(parent) => current = parent,
+                Err(_) => break,
+            }
+        }
+        0
+    }
+
+    /// Write a page's whole content into its first content stream and empty the
+    /// rest, so no earlier stream still holds what was removed.
+    fn write_page_content(&mut self, page_id: ObjectId, content: Vec<u8>) {
+        let ids = self.document.get_page_contents(page_id);
+        if ids.is_empty() {
+            let id = self.document.add_object(lopdf::Stream::new(lopdf::Dictionary::new(), content));
+            if let Ok(Object::Dictionary(page)) = self.document.get_object_mut(page_id) {
+                page.set("Contents", Object::Reference(id));
+            }
+            return;
+        }
+        for (position, id) in ids.iter().enumerate() {
+            if let Ok(Object::Stream(stream)) = self.document.get_object_mut(*id) {
+                stream.set_content(if position == 0 { content.clone() } else { Vec::new() });
+                stream.dict.remove(b"Filter");
+                stream.dict.remove(b"DecodeParms");
+            }
+        }
+    }
+
+    /// Remove what is under `rects` on one page, then draw an opaque black
+    /// rectangle over each (D-143).
+    fn remove_in_rects(&mut self, page_number: u32, page_id: ObjectId, rects: &[[f32; 4]]) -> Result<()> {
+        let mut content = self
+            .document
+            .get_page_content_with_limit(page_id, crate::formats::MAX_MEMBER_BYTES as usize)
+            .map_err(|_| RedactifyError::CorruptedDocument)?;
+        let image_names = self.page_image_names(page_id);
+        let metrics = self.font_metrics_of(page_number);
+        let (runs, images) = collect_content(&content, &image_names);
+        let exact = {
+            let mut bytes = Vec::new();
+            match self.document.clone().save_to(&mut bytes) {
+                Ok(()) => pdfium_char_boxes(&bytes, page_number as i32 - 1),
+                Err(_) => None,
+            }
+        };
+        blank_runs_in_rects(&mut content, &runs, &metrics, rects, exact.as_deref());
+
+        for placed in &images {
+            let hits: Vec<[f32; 4]> = rects.iter().copied().filter(|rect| rects_overlap(placed.rect, *rect)).collect();
+            if hits.is_empty() {
+                continue;
+            }
+            let Some((object_id, _)) = self.page_image_object(page_id, &placed.name) else {
+                continue;
+            };
+            let key = (page_number, object_id);
+            if !self.scanned_images.contains_key(&key) {
+                let decoded = match self.decode_image_object(object_id) {
+                    Some(decoded) => decoded,
+                    None => {
+                        // The pixels cannot be read, so the whole image is
+                        // replaced by black rather than left with the box
+                        // only drawn over it.
+                        let Object::Stream(stream) = self.document.get_object(object_id).map_err(|_| RedactifyError::CorruptedDocument)? else {
+                            return Err(RedactifyError::CorruptedDocument);
+                        };
+                        let w = dict_integer(&stream.dict, b"Width").unwrap_or(0).max(0) as u32;
+                        let h = dict_integer(&stream.dict, b"Height").unwrap_or(0).max(0) as u32;
+                        if w == 0 || h == 0 || !super::image::within_pixel_limit(w, h) {
+                            return Err(RedactifyError::ResourceLimitExceeded);
+                        }
+                        DynamicImage::ImageRgb8(image::RgbImage::new(w, h))
+                    }
+                };
+                let (width, height) = (decoded.width(), decoded.height());
+                self.scanned_images.insert(key, ScannedImage { image: decoded, width, height, dirty: false });
+            }
+            if let Some(entry) = self.scanned_images.get_mut(&key) {
+                if let Some(pixels) = entry.image.as_mut_rgb8() {
+                    paint_image_regions(pixels, placed.ctm, &hits);
+                }
+                entry.dirty = true;
+            }
+        }
+
+        let mut tail = String::from("\nQ\nq\n0 0 0 rg\n");
+        for rect in rects {
+            tail.push_str(&format!(
+                "{:.3} {:.3} {:.3} {:.3} re\n",
+                rect[0],
+                rect[1],
+                rect[2] - rect[0],
+                rect[3] - rect[1]
+            ));
+        }
+        tail.push_str("f\nQ\n");
+        let mut rewritten = b"q\n".to_vec();
+        rewritten.extend_from_slice(&content);
+        rewritten.extend_from_slice(tail.as_bytes());
+        self.page_streams.insert(page_number, rewritten.clone());
+        self.write_page_content(page_id, rewritten);
+        Ok(())
+    }
+}
+
 impl DocumentAdapter for PdfAdapter {
     fn page_count(&self) -> Option<u32> {
         Some(Self::page_ids(&self.document).len() as u32)
@@ -4668,6 +5000,21 @@ impl DocumentAdapter for PdfAdapter {
             rewritten.splice(from..to, replacement.into_bytes());
         }
         self.write_first_stream(page_id, rewritten);
+        Ok(())
+    }
+
+    fn apply_regions(&mut self, regions: &[crate::models::Region]) -> Result<()> {
+        let pages = Self::page_ids(&self.document);
+        super::regions::validate(regions, pages.len() as u32)?;
+        let mut by_page: BTreeMap<u32, Vec<[f32; 4]>> = BTreeMap::new();
+        for region in regions {
+            let page_id = pages[region.page as usize - 1];
+            let rect = super::regions::user_rect(self.page_rotation(page_id), self.page_box(page_id), region);
+            by_page.entry(region.page).or_default().push(rect);
+        }
+        for (page_number, rects) in by_page {
+            self.remove_in_rects(page_number, pages[page_number as usize - 1], &rects)?;
+        }
         Ok(())
     }
 

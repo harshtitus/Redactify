@@ -53,6 +53,9 @@ pub struct Session {
     /// DEF-4, D-115). Replaced by each scan and cleared when a document opens
     /// or closes; holds no value (excerpts are masked).
     pub match_evidence: Mutex<std::collections::HashMap<String, crate::models::MatchEvidence>>,
+    /// Boxes the user drew (D-143), keyed by the document's validated path.
+    /// In memory only; cleared when a document opens or closes.
+    pub manual_regions: Mutex<std::collections::HashMap<String, Vec<crate::models::Region>>>,
 }
 
 /// An open document.
@@ -110,6 +113,7 @@ pub fn open_document_impl(path: &str, session: &Session) -> Result<OpenDocument>
     // A new document is a new job: its reference lists start empty (D-B).
     crate::commands::reference::clear_all(session)?;
     session.match_evidence.lock().map_err(|_| RedactifyError::CommandNotPermitted)?.clear();
+    crate::commands::regions::clear_all(session)?;
     let allowed_root = session
         .allowed_root
         .lock()
@@ -165,6 +169,7 @@ pub fn close_document(
 pub fn close_document_impl(session: &Session) -> Result<()> {
     crate::commands::reference::clear_all(session)?;
     session.match_evidence.lock().map_err(|_| RedactifyError::CommandNotPermitted)?.clear();
+    crate::commands::regions::clear_all(session)?;
     let mut guard = session
         .document
         .lock()

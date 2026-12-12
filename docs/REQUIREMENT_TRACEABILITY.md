@@ -310,3 +310,19 @@ Closed since this table was written: §46.6 preview and approval (D-85, D-89, D-
 |---|---|---|
 | §48.5.6 independent review, audit checkpoint storage | Owner decision | Gate the format 4 writer (RFV-07) |
 | "Compliant, untested" rows | Test gaps | Not re-counted after the fixes; to be re-mapped when the group is closed |
+
+
+## Manual region redaction (D-143; TRD amendment pending)
+
+Draft requirements MR-1 to MR-8 from `docs/Reports/12122026_TRD_MANUAL_REGIONS_AMENDMENT.md`. Not yet in the TRD, so they are not in the §52 table or `docs/TESTING_TABLE_AUDIT.md`.
+
+| Id | Requirement | Test |
+|---|---|---|
+| MR-1 | A region that is not finite, off the page, empty, past the last page or beyond 500 is refused and stores nothing | `src-tauri/tests/manual_region_redaction.rs` `an_invalid_region_is_refused_and_stores_nothing`; `src/services/regionService.test.ts` |
+| MR-2 | A page preview is returned only on request, with the page count and clamped size | `manual_region_redaction.rs` `a_page_preview_is_a_png_of_the_requested_page` |
+| MR-3 | Regions belong to one document and are not written to disk | `manual_region_redaction.rs` `regions_do_not_follow_another_document` |
+| MR-4 | An image job paints every pixel inside a region black and leaves the rest | `manual_region_redaction.rs` `an_image_region_is_painted_black_and_the_rest_is_kept` |
+| MR-5 | A reversible job with regions is refused before anything is written | `manual_region_redaction.rs` `a_reversible_job_with_regions_is_refused` |
+| MR-6 | A region on a format other than PDF or image is refused | `manual_region_redaction.rs` `a_region_on_another_format_is_refused` |
+| MR-7 | A PDF job removes the text and image pixels under a region and keeps the rest; a job with no rules runs | `manual_region_redaction.rs` `a_pdf_region_removes_the_text_under_it_and_keeps_the_rest` |
+| MR-8 | The drawing view normalises, clamps, undoes and clears boxes, and releases the page image when it closes | `src/components/RegionTool/RegionTool.test.tsx`; `e2e/regions.e2e.ts` |

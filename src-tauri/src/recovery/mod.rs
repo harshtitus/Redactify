@@ -373,6 +373,14 @@ impl RecoveryMapping {
     /// the job changed or removed (D-74, D-75), once the output exists.
     pub fn record_original_parts(&mut self, input: &Path, output: &Path) -> Result<()> {
         self.original_parts = parts::changed_parts(input, output)?;
+        // D-142: a match painted out of a scanned PDF page leaves no tag to
+        // restore from, so the whole original travels in the encrypted payload.
+        let painted = self.entries.iter().any(|entry| {
+            entry.segment_id.as_deref().is_some_and(|id| id.starts_with("ocrpage"))
+        });
+        if painted {
+            self.original_parts.push(parts::whole_document(input, output)?);
+        }
         Ok(())
     }
 }
@@ -424,6 +432,11 @@ pub fn create_recovery_file(
         );
         crypto::encrypt(&json, password, KdfParams::default())?
     };
+    // A container the reader would refuse must not be written (D-142: a
+    // recorded whole document can be large).
+    if container.len() as u64 > MAX_CONTAINER_BYTES {
+        return Err(RedactifyError::ResourceLimitExceeded);
+    }
     if let Some(parent) = destination.parent() {
         std::fs::create_dir_all(parent)?;
     }

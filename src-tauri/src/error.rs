@@ -48,12 +48,10 @@ pub enum RedactifyError {
 
     /// The requested replacement mode cannot be used for this job.
     ///
-    /// No format refuses a mode today: a reversible job accepts `Blank`,
-    /// `Fixed` or `Labelled` for every format it supports (TRD sections 35.3
-    /// and 36). The variant is kept because the interface defines the error
-    /// code, and a format that cannot put a variable-length tag back must
-    /// refuse the combination rather than produce a document that silently
-    /// cannot be restored.
+    /// A standalone image refuses reversible redaction (D-141): it could not be
+    /// restored, so no output and no recovery file are written. Every other
+    /// supported format accepts `Blank`, `Fixed` or `Labelled` in a reversible
+    /// job (TRD sections 35.3 and 36).
     #[error("{0} cannot be used for this document.")]
     UnsupportedReplacementMode(String),
 

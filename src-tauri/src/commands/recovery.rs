@@ -253,6 +253,36 @@ pub fn restore_document_impl(
     ) {
         return Err(RedactifyError::RecoveryFormatMismatch);
     }
+
+    // D-142: a job that painted a scanned PDF page recorded the whole original.
+    // The redacted document is already proven unchanged, so the original is
+    // written back byte for byte; there is no text to reconstruct.
+    if let Some(whole) = payload
+        .original_parts
+        .iter()
+        .flatten()
+        .find(|part| part.name == crate::recovery::parts::WHOLE_DOCUMENT)
+    {
+        crate::recovery::parts::write_whole_document(
+            whole,
+            &payload.document.original_sha256,
+            &destination,
+        )?;
+        let pages: std::collections::BTreeSet<&str> = payload
+            .redactions
+            .iter()
+            .filter_map(|entry| entry.segment_id.as_deref())
+            .filter_map(|id| id.strip_prefix("ocrpage")?.split('w').next())
+            .collect();
+        return Ok(RestoreResponse {
+            restored_count: payload.redactions.len(),
+            output_path: destination.to_string_lossy().to_string(),
+            parts: crate::recovery::PartsOutcome {
+                images_restored: pages.len(),
+                ..Default::default()
+            },
+        });
+    }
     adapter.open()?;
 
     let mut restored_count = 0usize;

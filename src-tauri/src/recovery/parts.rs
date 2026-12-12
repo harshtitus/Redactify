@@ -34,6 +34,45 @@ pub struct OriginalPart {
     pub original: Vec<u8>,
 }
 
+/// The part name under which a job that painted a scanned PDF page keeps the
+/// whole original document (D-142). A painted page cannot be rebuilt from the
+/// matched text, so exact restoration writes these bytes back.
+pub const WHOLE_DOCUMENT: &str = "original-document";
+
+/// The whole original of `input`, recorded against the redacted `output`.
+pub fn whole_document(input: &Path, output: &Path) -> Result<OriginalPart> {
+    Ok(OriginalPart {
+        name: WHOLE_DOCUMENT.to_string(),
+        redacted_sha256: crate::recovery::hash_file(output)?,
+        original: std::fs::read(input)?,
+    })
+}
+
+/// Write a recorded whole original to `destination`, only when its bytes are
+/// the original the container describes. A temporary file is renamed into
+/// place, so a failure leaves nothing half-written.
+pub fn write_whole_document(
+    part: &OriginalPart,
+    original_sha256: &str,
+    destination: &Path,
+) -> Result<()> {
+    if sha256_hex(&part.original) != original_sha256 {
+        return Err(RedactifyError::RecoveryHashMismatch);
+    }
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut temporary = destination.as_os_str().to_owned();
+    temporary.push(".restore-tmp");
+    let temporary = std::path::PathBuf::from(temporary);
+    std::fs::write(&temporary, &part.original)
+        .and_then(|()| std::fs::rename(&temporary, destination))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&temporary);
+        })?;
+    Ok(())
+}
+
 /// What kind of part this is, for the restore report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -9,9 +9,9 @@ use redactify_lib::models::{
 };
 use redactify_lib::service::{apply_redactions, set_rules, RedactionRequest, Session};
 
-/// A PNG of `text` drawn large and plain, made by rendering a one-line PDF page.
-/// Images are the formats not rated for rehydration, and they need OCR to read.
-fn write_png_with_text(destination: &std::path::Path, text: &str) {
+/// A one-line PDF of `text`. Saved under an extension that is not rated for
+/// rehydration, it is still processed as the PDF its content says it is.
+fn write_pdf_with_text(destination: &std::path::Path, text: &str) {
     use pdfium_render::prelude::*;
     let pdfium = redactify_lib::formats::pdf_rehydrate::library().expect("PDFium");
     let mut document = pdfium.create_new_pdf().expect("document");
@@ -23,23 +23,16 @@ fn write_png_with_text(destination: &std::path::Path, text: &str) {
     page.objects_mut()
         .create_text_object(PdfPoints::new(20.0), PdfPoints::new(28.0), text, font, PdfPoints::new(30.0))
         .expect("text");
-    let bitmap = page
-        .render_with_config(&PdfRenderConfig::new().set_target_width(1600))
-        .expect("rendered");
-    let (width, height) = (bitmap.width() as u32, bitmap.height() as u32);
-    let mut rgb = Vec::with_capacity((width * height * 3) as usize);
-    for pixel in bitmap.as_raw_bytes().chunks_exact(4) {
-        rgb.extend_from_slice(&[pixel[2], pixel[1], pixel[0]]);
-    }
-    image::RgbImage::from_raw(width, height, rgb).expect("pixels").save(destination).expect("png");
+    drop(page);
+    document.save_to_file(destination).expect("pdf");
 }
 
 fn run(name: &str, content: &str, mode: RedactionMode) -> VerificationReport {
     let dir = tempfile::tempdir().expect("temp dir");
     let input = dir.path().join(name);
     let output = dir.path().join(format!("out-{name}"));
-    if name.ends_with(".png") {
-        write_png_with_text(&input, content);
+    if name.ends_with(".bin") {
+        write_pdf_with_text(&input, content);
     } else {
         std::fs::write(&input, content).expect("write input");
     }
@@ -102,7 +95,7 @@ fn assert_notice(report: &VerificationReport, fragment: &str) {
 
 #[test]
 fn unrated_rehydration_format_is_a_notice_not_a_failed_step() {
-    let report = run("a.png", "proposal", RedactionMode::Reversible);
+    let report = run("a.bin", "proposal", RedactionMode::Reversible);
     assert_notice(&report, "not rated for rehydration");
 }
 

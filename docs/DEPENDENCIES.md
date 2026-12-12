@@ -27,6 +27,7 @@ runtime or build time. The list is derived from `Cargo.toml` ([dependencies]) an
 | `html5ever` / `markup5ever` | HTML parsing per WHATWG spec (TRD §31) | MIT | Yes | No | Real tokeniser that reports exact source spans; never executes remote code or evaluates script | Runtime |
 | `regex` | Regular‑expression engine for the rule engine | MIT or Apache-2.0 | Yes | No | Used only when `MatchType::Regex` is selected; compilation errors are caught and reported as `InvalidRule` | Runtime |
 | `encoding_rs` | Unicode‑aware case folding and normalisation for literal/phrase matches | MIT or Apache-2.0 | Yes | No | Enables case‑insensitive matching without normalising the document (which would shift offsets) | Runtime |
+| `base64` | Encoding a rendered page preview (PNG) for the IPC reply, D-143 | MIT or Apache-2.0 | Yes | No | Encodes bytes only; already in the lock file through other crates, version 0.22 | Runtime |
 | `tempfile` | Creating temporary files in a controlled location | MIT or Apache-2.0 | Yes | No | Files are created in an application‑managed location and removed when no longer required | Runtime |
 | `dunce` | Windows‑specific path‑case normalisation (used by the validator) | MIT or Apache-2.0 | Yes | No | Purely a path‑normalisation helper; never executes remote code | Runtime |
 | `log` / `env_logger` | Structured logging (diagnostic only; never logs sensitive data) | MIT or Apache-2.0 | Yes | No | Logging is opt‑in and never receives document text, passwords or keys (PRD SEC‑024) | Runtime |

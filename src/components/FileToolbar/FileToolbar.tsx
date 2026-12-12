@@ -25,6 +25,10 @@ import { formatFileSize } from "../../types/document";
 interface FileToolbarProps {
   /** Opens the settings dialog. */
   onOpenSettings: () => void;
+  /** Opens the Draw Boxes view (D-143). Omitted: the button is not shown. */
+  onDrawBoxes?: () => void;
+  /** How many boxes are held for the open document. */
+  regionCount?: number;
 }
 
 /** A short badge for the file chip, e.g. `PDF`. */
@@ -33,7 +37,11 @@ function formatBadge(fileType: string | null): string {
   return fileType.slice(0, 4).toUpperCase();
 }
 
-export function FileToolbar({ onOpenSettings }: FileToolbarProps): JSX.Element {
+export function FileToolbar({
+  onOpenSettings,
+  onDrawBoxes,
+  regionCount = 0,
+}: FileToolbarProps): JSX.Element {
   const status = useApplicationStore((state) => state.status);
   const fileName = useDocumentStore((state) => state.fileName);
   const fileType = useDocumentStore((state) => state.fileType);
@@ -106,6 +114,12 @@ export function FileToolbar({ onOpenSettings }: FileToolbarProps): JSX.Element {
       <button type="button" onClick={handleClear} disabled={fileName === null}>
         <span aria-hidden="true">✕</span> Clear File
       </button>
+
+      {onDrawBoxes !== undefined && (fileType === "pdf" || fileType === "image") && (
+        <button type="button" onClick={onDrawBoxes} disabled={status === "processing"}>
+          <span aria-hidden="true">▭</span> Draw Boxes{regionCount > 0 ? ` (${regionCount})` : ""}
+        </button>
+      )}
 
       <span className="spacer" />
 

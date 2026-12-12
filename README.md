@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/node-18%2B-green?style=for-the-badge&logo=node.js&logoColor=white" alt="Node.js">
 </p>
 
-
+# Redactify — Offline Document Redaction for Windows
 
 Offline-first desktop document redaction and sanitisation. Redactify redacts
 sensitive information from documents entirely offline: no network connection,
@@ -22,6 +22,15 @@ cloud service or external API is used at any point.
 Redactify implements selected security controls informed by the Australian
 Information Security Manual (ISM). It is not claimed to be fully secure or
 ISM-certified. See [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md).
+
+## Screenshot
+
+<p align="center">
+  <img src="docs/assets/screenshots/02-rules-and-preview.png" alt="Redactify window: rules on the left, a document preview with matched values hidden in the middle, and the redaction mode and replacement tag on the right" width="900">
+</p>
+
+The preview hides every value the rules matched. The example document is
+synthetic.
 
 ## Contents
 
@@ -51,7 +60,7 @@ ISM-certified. See [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md).
   its SHA-256, which does not show who made it.
 - AI-assisted round trip: a reversible job with `Labelled` tags can restore
   approved values into an edited copy (rehydration) for DOCX, TXT, Markdown,
-  CSV, JSON, HTML, PPTX, XLSX and PDF. Images support exact restore only. A
+  CSV, JSON, HTML, PPTX, XLSX and PDF. Images cannot be rehydrated or restored. A
   returned PDF is read with the bundled PDFium library (`pdfium/` beside the
   program); a restored value may be drawn in a different font from its line.
   Nothing is restored until you approve it.
@@ -65,12 +74,17 @@ ISM-certified. See [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md).
 - Reversible redaction: sanitised output plus an encrypted `.rcpt`
   recovery container (AES-256-GCM, Argon2id), with password-protected
   restoration and integrity verification. Available in every replacement mode,
-  for every supported format.
+  for every supported format except standalone images, which can only be
+  redacted irreversibly. For a scanned PDF page, see Known limitations.
 - Irreversible redaction: no recovery mapping is retained, with a clear
   warning that restoration is unavailable. An irreversible DOCX job also ships
   no restore bookkeeping inside the document.
 - Metadata and structure: document metadata, and PDF bookmark titles, are run
   through the same rules as the body text.
+- Draw-a-box redaction (PDF and images, irreversible only): mark rectangles
+  on a page and everything under them is removed, for content no rule can
+  describe, such as a signature or a photograph. See
+  [Using the application](#using-the-application).
 - Output verification: the output is re-opened and the rules re-run to confirm
   no residual content remains.
 - Supported formats: TXT, CSV, JSON, Markdown, HTML, PDF, DOCX, XLSX, PPTX,
@@ -255,8 +269,19 @@ Everything below happens offline.
    | `Labelled` | `[RDT-<LABEL>-0001]` | The prefix is editable (default `RDT`); a rule with no label falls back to a generic label. |
    | `Blank` | A run of spaces | Keeps the original length. |
 
-   Every mode works with every supported format, and with both redaction modes
-   below.
+   Every mode works with every supported format. Standalone images accept only
+   irreversible redaction.
+
+   **Draw boxes (PDF and images).** For a PDF or an image, *Draw Boxes* shows
+   the page and lets you drag rectangles over what you want removed. Undo the
+   last box, clear them all, or move between pages. Boxes work with or without
+   rules, and only in an irreversible job. Text and image pixels under a box
+   are removed and a black rectangle is drawn over it. The page picture is held
+   only while the drawing view is open and is never saved. A vector drawing
+   under a box is covered but not removed. The verification report carries a
+   notice for every PDF page that has a box. Removed text is replaced by spaces
+   of the same width, so the rest of the line stays in place. Boxes are not
+   offered for DOCX, PPTX or XLSX. Drawing needs a mouse.
 
 5. **Choose irreversible or reversible.** *Irreversible* keeps no way back and
    says so. *Reversible* writes an encrypted `.rcpt` recovery container
@@ -285,7 +310,7 @@ Everything below happens offline.
    were cleared are put back too, unless the document changed them since
    (D-74, D-75); the restore message says what was and was not restored.
 
-Reversible redaction works in **every** replacement mode, including the two tag
+Reversible redaction (not offered for standalone images) works in **every** replacement mode, including the two tag
 modes: the tag written into the document is recorded in the container, so the
 original value goes back in its place on restore. The labelled tag uses the
 `RDT` prefix by default (owner decision D-K), so a labelled tag looks like
@@ -293,6 +318,20 @@ original value goes back in its place on restore. The labelled tag uses the
 
 ## Known limitations
 
+- **Drawn boxes.** Available for PDF and images, in irreversible jobs only. The
+  report confirms each box area is clear; it cannot know you covered everything
+  sensitive. Vector drawings under a box stay in the file, covered by the
+  black rectangle. Text touching a box edge may be removed with it. Text stored
+  as hex strings or in CID fonts is not blanked; the output check then fails
+  the job. A standard font with no `/Widths` table can shift later text on the
+  line slightly. Boxes are held in memory for the open document and are not
+  saved between sessions.
+- **Painted pixels.** A standalone image can only be redacted irreversibly.
+  When a reversible job paints a value out of a scanned PDF page, the recovery
+  file holds an encrypted copy of the whole original, and exact restore writes
+  it back. It is therefore larger than the PDF, and a job whose recovery file
+  would exceed 256 MiB is refused. Rehydrating an edited copy does not restore
+  painted pixels.
 - **Redaction finds what the rules match.** Verification confirms no rule
   still matches the output. It cannot find sensitive data no rule describes.
 - **PDF layout.** When a tag is wider than the value it replaces, the tag is

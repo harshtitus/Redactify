@@ -91,6 +91,8 @@ export function RedactionPanel({
     fileType === null || fileType === "" || RATED_FORMATS.includes(fileType.toLowerCase());
   const labelledReversible = reversible && replacementMode.kind === "labelled";
   const rehydrationCapable = labelledReversible && formatRated;
+  // D-141: a standalone image cannot be restored; the backend refuses the job.
+  const isImage = fileType === "image";
 
   // The tag field only means anything in `fixed` mode: a labelled tag is built
   // from the rule's label and the prefix, and a blank replacement is a run of
@@ -160,6 +162,13 @@ export function RedactionPanel({
         </div>
       </div>
 
+      {reversible && isImage && (
+        <div className="notice notice--warning" role="alert">
+          Reversible redaction is not available for images: an image cannot be restored. Choose{" "}
+          <strong>Irreversible Sanitisation</strong> to convert it.
+        </div>
+      )}
+
       {rehydrationCapable && (
         <div className="notice" role="note">
           <strong>Rehydration workflow.</strong> After converting, give the sanitised document to
@@ -171,14 +180,14 @@ export function RedactionPanel({
         </div>
       )}
 
-      {reversible && !labelledReversible && (
+      {reversible && !isImage && !labelledReversible && (
         <div className="notice notice--warning" role="status">
           Rehydration requires <strong>labelled</strong> replacement mode. With fixed or blank
           tags, only exact restore (hash match) is available.
         </div>
       )}
 
-      {labelledReversible && !formatRated && (
+      {labelledReversible && !isImage && !formatRated && (
         <div className="notice notice--warning" role="status">
           This document&apos;s format ({fileType?.toUpperCase()}) is not rated for rehydration, so
           AI rehydration is unavailable: only exact restore (hash match) works. Rehydration is

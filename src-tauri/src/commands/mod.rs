@@ -9,6 +9,7 @@ pub mod document;
 pub mod jobs;
 pub mod recovery;
 pub mod reference;
+pub mod regions;
 pub mod redaction;
 pub mod rules;
 pub mod settings;

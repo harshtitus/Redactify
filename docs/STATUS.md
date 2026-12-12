@@ -15,8 +15,12 @@ This page summarises status. The TRD is normative; where they differ, the TRD wi
 - Exact restoration of every format. Rehydration of a returned document for DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX and XLSX (D-116, D-128): reconciliation, decisions, a separate output and re-verification (TRD §44 to §46). Original images and document-property parts are restored for DOCX, PPTX and XLSX (TRD §43.4).
 - Built-in presets: PII (9 rules), Financial (7) and Credential (9). Custom preset save, list, delete, rename, import and export (TRD §57, §59, §60).
 - Candidate detection for review (`scan_candidates`), and residual-risk warnings W1 to W3 (TRD §3.3.1, §59.7).
-- 42 Tauri commands (TRD §8), including reference lists and match evidence (D-115), the job registry (D-123) and preset trust pins (D-129).
+- 45 Tauri commands (TRD §8), including reference lists and match evidence (D-115), the job registry (D-123), preset trust pins (D-129) and manual regions (D-143).
 - The Python engine is a reference and test engine and is **not shipped** (D-3, TRD §73).
+
+## Built: manual region redaction (D-143, 2026-12-12; TRD section 80 applied, uncommitted)
+
+Draw a box on a PDF page or an image and remove what is under it. Irreversible only; PDF and standalone images only. As built: the report carries a NOTICE for every PDF page with a box; removed text becomes width-matched spaces (from the font's `/Widths`); text touching a box edge may be removed; hex-string and CID text is caught only by verification, which fails the job; drawing is mouse-only. Documentation and the failing tests were written first: `src-tauri/tests/manual_region_redaction.rs`, `src/services/regionService.test.ts`, `src/components/RegionTool/RegionTool.test.tsx` and `e2e/regions.e2e.ts`. The TRD describes the feature in section 80 (applied from `docs/Reports/12122026_TRD_MANUAL_REGIONS_AMENDMENT.md`, uncommitted), and its command count is now 45.
 
 ## Open work
 

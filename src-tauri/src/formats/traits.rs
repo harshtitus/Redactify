@@ -154,6 +154,15 @@ pub trait DocumentAdapter {
         self.replace_segment(segment_id, restored_text)
     }
 
+    /// Remove everything inside each region the user drew (D-143).
+    ///
+    /// Only a format that can say where content is on a page does this: PDF and
+    /// the standalone images. The default refuses, so a format that cannot
+    /// remove content by position never claims to have.
+    fn apply_regions(&mut self, _regions: &[crate::models::Region]) -> Result<()> {
+        Err(crate::error::RedactifyError::UnsupportedFileType)
+    }
+
     /// Strip metadata that could carry a sensitive value.
     fn sanitize_metadata(&mut self) -> Result<()>;
 

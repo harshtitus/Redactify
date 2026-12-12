@@ -50,6 +50,28 @@ export function besideDocument(documentPath: string, name: string): string {
   return documentPath.slice(0, end + 1) + name;
 }
 
+/** Format names the backend reports that are not themselves file extensions,
+ * or that cover several. The first entry is the fallback. */
+const FAMILIES: Record<string, readonly string[]> = {
+  image: ["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff"],
+  markdown: ["md", "markdown"],
+  csv: ["csv", "tsv"],
+  html: ["html", "htm"],
+  xlsx: ["xlsx", "xlsm"],
+};
+
+/**
+ * The extension to suggest and expect when saving `documentPath`, whose format
+ * the backend reports as `fileType`: the document's own extension when it names
+ * that format, else the format's usual one.
+ */
+export function outputExtension(fileType: string, documentPath: string): string {
+  const family = FAMILIES[fileType];
+  if (family === undefined) return fileType;
+  const own = fileTypeOf(documentPath);
+  return family.includes(own) ? own : family[0]!;
+}
+
 /** A human-readable name for a file type, for use in a message. */
 export function describeFileType(fileType: string): string {
   switch (fileType.toLowerCase()) {

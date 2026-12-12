@@ -146,6 +146,10 @@ pub struct PipelineOptions {
     /// Reference-list values the user loaded for this job (W1). In memory
     /// only, like the Python engine's reference lists.
     pub reference_values: Vec<String>,
+    /// Rectangles the user drew (D-143). Applied to a PDF or an image in an
+    /// irreversible job; any other combination is refused before anything is
+    /// written.
+    pub regions: Vec<crate::models::Region>,
 }
 
 impl Default for PipelineOptions {
@@ -163,6 +167,7 @@ impl Default for PipelineOptions {
             placeholder_config: crate::placeholder::PlaceholderConfig::default(),
             residual: crate::engine::residual::ResidualRiskOptions::default(),
             reference_values: Vec::new(),
+            regions: Vec::new(),
         }
     }
 }
@@ -283,6 +288,28 @@ pub fn run_pipeline(
 
     let mut adapter: Box<dyn DocumentAdapter> =
         select_adapter_with(input, options.format_options.clone(), options.ocr_enabled)?;
+    // D-141: a standalone image cannot be restored (its original pixels are not
+    // recorded, DEF-15), so a reversible job is refused before anything is
+    // read or written. The adapter was chosen by content, not by name.
+    if options.reversible && adapter.format_name() == "image" {
+        return Err(RedactifyError::UnsupportedReplacementMode(
+            "Reversible redaction (an image cannot be restored; choose Irreversible Sanitisation)"
+                .to_string(),
+        ));
+    }
+    // D-143 (4b, 2a): drawn boxes are irreversible-only and PDF or image only.
+    // Refused before anything is read or written, like the image case above.
+    if !options.regions.is_empty() {
+        if options.reversible {
+            return Err(RedactifyError::UnsupportedReplacementMode(
+                "Reversible redaction (drawn boxes cannot be restored; choose Irreversible Sanitisation)"
+                    .to_string(),
+            ));
+        }
+        if !matches!(adapter.format_name(), "pdf" | "image") {
+            return Err(RedactifyError::UnsupportedFileType);
+        }
+    }
     adapter.set_cancel_token(cancel);
     adapter.open()?;
     cancel.check()?;
@@ -563,6 +590,11 @@ pub fn run_pipeline(
         replaced_texts.push((segment_id.clone(), replaced));
     }
 
+    // D-143: what is under each drawn box goes after the rules have run.
+    if !options.regions.is_empty() {
+        adapter.apply_regions(&options.regions)?;
+    }
+
     if options.sanitise_metadata {
         adapter.sanitize_metadata()?;
     }
@@ -659,6 +691,32 @@ pub fn run_pipeline(
         // adapter that did the work -- the verifier opens the output afresh and
         // has no way to know them.
         report.warnings.extend(adapter.verification_warnings());
+        // D-143: read the written output again and confirm every drawn box is
+        // clear. A check that could not run is said so, never counted as a pass.
+        if !options.regions.is_empty() {
+            let check = crate::formats::regions::check_output(output, &options.regions)?;
+            if !check.failed.is_empty() {
+                report.passed = false;
+                report.warnings.push(crate::models::VerificationWarning::general(format!(
+                    "{} drawn box(es) still hold content in the output (box numbers {:?}); the                      document is not marked as verified.",
+                    check.failed.len(),
+                    check.failed
+                )));
+            }
+            if let Some(reason) = check.unchecked {
+                report.warnings.push(crate::models::VerificationWarning::notice(format!(
+                    "The drawn boxes could not be checked in the output: {reason}."
+                )));
+            }
+            if adapter.format_name() == "pdf" {
+                let mut pages: Vec<u32> = options.regions.iter().map(|region| region.page).collect();
+                pages.sort_unstable();
+                pages.dedup();
+                report.warnings.push(crate::models::VerificationWarning::notice(format!(
+                    "Drawn boxes on page(s) {pages:?}: text and image pixels under a box were removed.                      Vector drawings, form XObjects and inline images under a box are covered by                      the black rectangle but not removed."
+                )));
+            }
+        }
         // DEV-7 / DEV-9 notices reach the interface through the report, which
         // is what it displays; the job's own list only travels as a count.
         report

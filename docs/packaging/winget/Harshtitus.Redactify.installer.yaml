@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: Harshtitus.Redactify
+PackageVersion: 1.0.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+- interactive
+- silent
+UpgradeBehavior: install
+ReleaseDate: 2026-12-02
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/harshtitus/Redactify/releases/download/1.0.0/Redactify_1.0.0_x64-setup.exe
+  # SHA-256 of the file as downloaded from the release on 2026-12-12. It does
+  # NOT match SHA256SUMS.txt in the repository; see docs/GROWTH_AND_ROADMAP.md.
+  InstallerSha256: F311D0A33A17F3AE8F8BD1D42E2C5F2E55F5928E225F601583183B1526B2CB7F
+ManifestType: installer
+ManifestVersion: 1.6.0

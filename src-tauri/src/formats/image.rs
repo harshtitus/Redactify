@@ -198,6 +198,25 @@ impl DocumentAdapter for ImageAdapter {
         Ok(())
     }
 
+    fn apply_regions(&mut self, regions: &[crate::models::Region]) -> Result<()> {
+        super::regions::validate(regions, 1)?;
+        let (width, height) = self.image.dimensions();
+        let mut rgba: RgbaImage = self.image.to_rgba8();
+        for region in regions {
+            if region.page != 1 {
+                return Err(RedactifyError::InvalidRule("An image has one page.".to_string()));
+            }
+            let (x0, y0, x1, y1) = super::regions::pixel_rect(region, width, height);
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    rgba.put_pixel(x, y, self.fill);
+                }
+            }
+        }
+        self.image = DynamicImage::ImageRgba8(rgba);
+        Ok(())
+    }
+
     fn sanitize_metadata(&mut self) -> Result<()> {
         if !self.remove_metadata {
             return Ok(());

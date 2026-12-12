@@ -334,7 +334,11 @@ pub fn apply_redactions_impl(
     // Session rules plus job-scoped reference-list rules (DEF-3, D-115).
     let rules = crate::commands::reference::active_rules(session)?;
 
-    if rules.is_empty() {
+    // Boxes the user drew for this document (D-143). A box is something to
+    // do, so a job with boxes and no rules is not an empty job.
+    let regions = crate::commands::regions::regions_for(&input, session)?;
+
+    if rules.is_empty() && regions.is_empty() {
         // Redacting with no rules would silently produce a copy, which the
         // user could mistake for a sanitised document.
         return Err(RedactifyError::InvalidRule(
@@ -407,6 +411,7 @@ pub fn apply_redactions_impl(
             ocr_confidence_floor: 0.80,
         },
         reference_values: crate::commands::reference::reference_values(session)?,
+        regions,
         ..Default::default()
     };
 

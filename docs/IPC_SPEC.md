@@ -41,8 +41,11 @@ Every command is invoked through the Tauri IPC system and is subject to the capa
 | `preview_rehydration` | Masked approval preview of a returned document, grouped by category (TRD 1.4 §46.6, DEV-2) |
 | `ai_assisted_restore` | Rehydrate a returned document with validated decisions |
 | `rehydrate_document` | Alias of `ai_assisted_restore` (D-66) |
+| `set_manual_regions` | Replace the drawn regions for a PDF or image (D-143) |
+| `clear_manual_regions` | Empty the drawn regions for a document (D-143) |
+| `render_page_preview` | Render one page as a PNG for drawing regions (D-143) |
 
-The application registers exactly these 33 commands (`src-tauri/src/lib.rs`; TRD 1.4 §8).
+The application registers exactly these 33 commands (`src-tauri/src/lib.rs`; TRD 1.4 §8). The three region commands (D-143) are added to the table above; the TRD amendment that counts them is a draft in `docs/Reports/12122026_TRD_MANUAL_REGIONS_AMENDMENT.md`, and this count line predates them.
 
 ## Command Details
 
@@ -254,6 +257,25 @@ The application registers exactly these 33 commands (`src-tauri/src/lib.rs`; TRD
 - **Sensitive data crosses IPC?** No: the rules are read from the backend's own store; only the name and destination path cross IPC.
 - **Cancellation**: N/A.
 - **Progress events**: None.
+
+### set_manual_regions
+
+- **Purpose**: Hold the rectangles the user drew on a PDF or image (D-143, draft TRD amendment section 2.2 and 2.4).
+- **Request**: `{ document_id: string, regions: Region[] }` where `Region = { page: number, x: number, y: number, width: number, height: number }`. `page` is 1-based; the other four are fractions of the page, origin top left.
+- **Response**: `number`, the count of regions held.
+- **Errors**: `InvalidRule` for a region that is not finite, is outside the page, has no area, names a page past the end, or when more than 500 are given; `UnsupportedFileType` when the document is not a PDF or an image. A refusal stores nothing.
+- **Notes**: replaces the whole set for that document. Held in memory only.
+
+### clear_manual_regions
+
+- **Request**: `{ document_id: string }`. **Response**: `null`.
+
+### render_page_preview
+
+- **Purpose**: Return one page as a PNG so the user can draw on it (D-143, section 2.3).
+- **Request**: `{ document_id: string, page: number, max_width_px: number }`; `max_width_px` is clamped to 200 through 2000.
+- **Response**: `{ page, page_count, width_px, height_px, png_base64 }`.
+- **Notes**: the image holds original content. It is sent only on this command, never logged, cached or written by the backend, and the frontend releases it when the drawing view closes.
 
 ### scan_document
 

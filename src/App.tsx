@@ -21,12 +21,14 @@ import { FileToolbar } from "./components/FileToolbar/FileToolbar";
 import { Header } from "./components/Header/Header";
 import { RecoveryDialog, type RecoveryMode } from "./components/RecoveryDialog/RecoveryDialog";
 import { RedactionPanel } from "./components/RedactionPanel/RedactionPanel";
+import { RegionTool } from "./components/RegionTool/RegionTool";
 import { RulesPanel } from "./components/RulesPanel/RulesPanel";
 import { SettingsDialog } from "./components/SettingsDialog/SettingsDialog";
 
 import * as documentService from "./services/documentService";
 import * as recoveryService from "./services/recoveryService";
 import * as redactionService from "./services/redactionService";
+import { outputExtension } from "./services/savePath";
 
 import { useApplicationStore } from "./stores/applicationStore";
 import { useDocumentStore } from "./stores/documentStore";
@@ -102,6 +104,10 @@ export function App(): JSX.Element {
   const [dialog, setDialog] = useState<RecoveryMode | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
+  // Boxes drawn on the open PDF or image (D-143). The backend holds them; this
+  // is only the count, so the button can say so and Convert can be gated.
+  const [drawing, setDrawing] = useState(false);
+  const [regionCount, setRegionCount] = useState(0);
   // Whether this build writes recovery format 4 (RFV-07); asked once. A
   // backend that cannot answer is treated as "no", so the upgrade stays off.
   const [canUpgradeRecovery, setCanUpgradeRecovery] = useState(false);
@@ -259,8 +265,19 @@ export function App(): JSX.Element {
   const reversible = mode !== "irreversible";
   const rehydrationCapable = reversible && replacementMode.kind === "labelled";
   const passwordProblem = reversible ? recoveryPasswordProblem(password, confirmPassword) : null;
+  // D-141: a standalone image cannot be restored, so it takes no reversible job.
+  const imageNotReversible = reversible && fileType === "image";
+  // D-143: drawn boxes are irreversible-only, and are something to do on their
+  // own, so a job with boxes and no rules can run.
+  const boxesNeedIrreversible = reversible && regionCount > 0;
   const canAnalyse = sourcePath !== null && hasUsableRule && !busy;
-  const canConvert = sourcePath !== null && hasUsableRule && !busy && passwordProblem === null;
+  const canConvert =
+    sourcePath !== null &&
+    (hasUsableRule || regionCount > 0) &&
+    !busy &&
+    passwordProblem === null &&
+    !imageNotReversible &&
+    !boxesNeedIrreversible;
 
   /**
    * The aggregate verdict of the verification report (UI spec section 14).
@@ -286,6 +303,9 @@ export function App(): JSX.Element {
   // password entered for it and any consent dialog that belonged to it.
   useEffect(() => {
     setPasswordSpent(false);
+    // The backend drops boxes when a document opens or closes.
+    setRegionCount(0);
+    setDrawing(false);
   }, [sourcePath]);
 
   useEffect(() => {
@@ -449,7 +469,7 @@ export function App(): JSX.Element {
       const scan = await asJob((jobId) => redactionService.scanDocument(sourcePath, jobId));
       setMatches(scan.matches, scan.warnings);
 
-      const extension = fileType ?? "txt";
+      const extension = outputExtension(fileType ?? "txt", sourcePath);
       const base = `${sourcePath}.redacted.${extension}`;
       // A configured folder is a suggestion for the save dialog, not a silent
       // destination: the user still confirms where the file is written.
@@ -596,7 +616,7 @@ export function App(): JSX.Element {
   const handleExport = useCallback(async () => {
     if (outputPath === null) return;
 
-    const extension = fileType ?? "txt";
+    const extension = outputExtension(fileType ?? "txt", outputPath);
     const choice = await documentService.chooseSaveLocation(outputPath, extension);
 
     if (choice.kind === "cancelled") return;
@@ -662,7 +682,11 @@ export function App(): JSX.Element {
   return (
     <div className="app">
       <Header />
-      <FileToolbar onOpenSettings={() => setSettingsOpen(true)} />
+      <FileToolbar
+        onOpenSettings={() => setSettingsOpen(true)}
+        onDrawBoxes={() => setDrawing(true)}
+        regionCount={regionCount}
+      />
 
       {error !== null && (
         <div className="notice notice--error" role="alert">
@@ -712,7 +736,13 @@ export function App(): JSX.Element {
         onCancel={handleCancel}
         canAnalyse={canAnalyse}
         canConvert={canConvert}
-        convertBlockedReason={passwordSpent ? null : passwordProblem}
+        convertBlockedReason={
+          boxesNeedIrreversible
+            ? "Boxes can only be used with Irreversible Sanitisation."
+            : passwordSpent
+              ? null
+              : passwordProblem
+        }
         hasOutput={outputPath !== null}
         verificationGate={verificationVerdict}
         busy={busy}
@@ -721,6 +751,16 @@ export function App(): JSX.Element {
       />
 
       <AppFooter />
+
+      {drawing && sourcePath !== null && (
+        <RegionTool
+          documentId={sourcePath}
+          onClose={(count) => {
+            setDrawing(false);
+            if (count !== null) setRegionCount(count);
+          }}
+        />
+      )}
 
       {dialog !== null && (
         <RecoveryDialog

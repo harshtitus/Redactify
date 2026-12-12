@@ -193,9 +193,10 @@ $script:stepNumber = 0
 $script:bundle = -not $Quick
 $script:runTests = -not $Quick
 
-# Base steps: preflight, stop instance, decide recompile, prepare, build, collect log, check binary = 7
+# Base phases: preflight, stop instance, decide recompile, prepare, build, collect log,
+# check binary, copy binary, build log, timing summary = 10
 # +1 for bundle (installers), +1 for tests, +1 for clean
-$script:stepTotal = 8
+$script:stepTotal = 10
 if ($script:bundle) { $script:stepTotal++ }
 if ($script:runTests) { $script:stepTotal++ }
 if ($Clean) { $script:stepTotal++ }
@@ -502,6 +503,13 @@ Push-Location $repoRoot
     # in a file and out of PowerShell's error stream.
     Write-Phase 'Building (tauri build) - the slow step'
     Write-Step "$npx $($arguments -join ' ')"
+    if ($script:bundle) {
+        # tauri.conf.json uses webviewInstallMode=offlineInstaller, so the installers
+        # need the ~295 MB WebView2 runtime and tauri prints no progress while it
+        # downloads. A cached copy under %LOCALAPPDATA%\tauri did not stop the
+        # "Downloading" line in a measured run, so no cache check is made here.
+        Write-Step 'NOTE: the installer steps may download the ~295 MB WebView2 runtime ("Downloading https://go.microsoft.com/..."). The output can go quiet for several minutes; it is not hung. A network timeout there fails the build ("timeout: global"). Use -Quick to skip installers.'
+    }
     try {
         $startInfo = New-Object System.Diagnostics.ProcessStartInfo
         $startInfo.FileName = 'cmd.exe'
@@ -668,8 +676,10 @@ else {
     $script:exitCode = 1
 }
 
-# Copy the binary to the repo root for easy access
-if (Test-Path $binaryPath) {
+# Copy the binary to the repo root for easy access. Only after a good build: after
+# a failure the binary on disk is the previous run's, and copying it would hand
+# out a stale Redactify.exe as if it were new.
+if ($script:exitCode -eq 0 -and (Test-Path $binaryPath)) {
     $rootBinaryPath = Join-Path $repoRoot 'Redactify.exe'
     Write-Phase 'Copying binary to repo root'
     Write-Step "Copying $binaryPath -> $rootBinaryPath"
@@ -677,7 +687,8 @@ if (Test-Path $binaryPath) {
     Write-Step "Binary available at $rootBinaryPath"
 }
 
-if ($script:bundle) {
+# Only after a good build: after a failure these files are the previous run's.
+if ($script:bundle -and $script:exitCode -eq 0) {
     Write-Phase 'Listing installers'
     $bundleDir = Join-Path $crateRoot 'target\release\bundle'
     if (Test-Path $bundleDir) {
