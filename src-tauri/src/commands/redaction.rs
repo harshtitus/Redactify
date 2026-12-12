@@ -1196,9 +1196,12 @@ mod tests {
     #[test]
     fn a_second_conversion_replaces_the_recorded_tags_for_its_output() {
         let directory = tempfile::tempdir().expect("a temp directory");
-        let input = directory.path().join("in.txt");
+        // Resolved, as the app resolves paths: the temp folder is a short 8.3 name on
+        // CI's Windows machines and a symlink on macOS.
+        let root = dunce::canonicalize(directory.path()).expect("resolved");
+        let input = root.join("in.txt");
         std::fs::write(&input, "SECRET").expect("the input");
-        let output = directory.path().join("out.txt");
+        let output = root.join("out.txt");
 
         let session = session_with_secret_rule();
         let mut first = reversible_request(&input, &output, Some("correct-horse-battery"));

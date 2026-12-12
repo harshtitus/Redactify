@@ -68,7 +68,11 @@ fn reversible_job() -> (tempfile::TempDir, std::path::PathBuf, Session) {
 fn save_recovery_file_copies_the_jobs_own_container() {
     let (directory, output, session) = reversible_job();
     let own = output.with_extension("txt.rcpt");
-    let copy = directory.path().join("copy.rcpt");
+    // Resolved, as the app resolves paths: the temp folder is a short 8.3 name on
+    // CI's Windows machines and a symlink on macOS.
+    let copy = dunce::canonicalize(directory.path())
+        .expect("resolved")
+        .join("copy.rcpt");
 
     let written = create_recovery_file(
         output.to_str().expect("utf-8"),

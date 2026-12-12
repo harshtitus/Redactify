@@ -132,7 +132,10 @@ mod tests {
     #[test]
     fn a_tag_written_for_another_output_is_not_exempted() {
         let dir = tempfile::tempdir().unwrap();
-        let output = dir.path().join("out.txt");
+        // Resolved, as the app resolves paths: the temp folder is a short 8.3 name on
+        // CI's Windows machines and a symlink on macOS.
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        let output = root.join("out.txt");
         std::fs::write(&output, "[REDACTED-NAME-0001]").unwrap();
 
         let session = Session::default();
@@ -140,13 +143,13 @@ mod tests {
         // The first job wrote this tag -- but into a DIFFERENT output. The
         // map is built before it is assigned: `*map.lock() = f(map.lock())`
         // would lock the same non-reentrant mutex twice and deadlock.
-        let other_output = dir.path().join("first.txt").to_string_lossy().to_string();
+        let other_output = root.join("first.txt").to_string_lossy().to_string();
         *session.written_tags.lock().unwrap() = insert_tags(
             std::collections::HashMap::new(),
             other_output,
             "[REDACTED-NAME-0001]",
         );
-        *session.allowed_root.lock().unwrap() = Some(dir.path().to_path_buf());
+        *session.allowed_root.lock().unwrap() = Some(root);
 
         let report = verify_redaction_impl(&output.to_string_lossy(), "job-1", &session).unwrap();
         assert_eq!(

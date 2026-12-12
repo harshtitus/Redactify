@@ -263,10 +263,13 @@ mod tests {
     #[test]
     fn accepts_a_relative_destination_that_exists() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("sub")).unwrap();
+        // Resolved, as the app resolves paths: the temp folder is a short 8.3 name on
+        // CI's Windows machines and a symlink on macOS.
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        std::fs::create_dir_all(root.join("sub")).unwrap();
 
         // Absolute, so the assertion does not depend on the working directory.
-        let candidate = dir.path().join("sub").join("restored.pdf");
+        let candidate = root.join("sub").join("restored.pdf");
         let resolved = validate_output_path(candidate.to_str().unwrap(), None)
             .expect("a destination in an existing directory is valid");
 
