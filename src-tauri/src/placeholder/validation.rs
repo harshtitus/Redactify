@@ -144,8 +144,10 @@ mod tests {
     /// labelled-tag prefix in the settings.
     #[test]
     fn an_empty_prefix_is_accepted_and_the_limit_is_32() {
-        let mut config = PlaceholderConfig::default();
-        config.prefix = String::new();
+        let mut config = PlaceholderConfig {
+            prefix: String::new(),
+            ..Default::default()
+        };
         assert!(validate_config(&config).is_ok());
         assert_eq!(
             crate::placeholder::identifier::build_identifier(&config, "SSN", 1),
@@ -162,16 +164,20 @@ mod tests {
 
     #[test]
     fn a_multi_character_separator_is_refused() {
-        let mut config = PlaceholderConfig::default();
-        config.separator = "--".to_string();
+        let config = PlaceholderConfig {
+            separator: "--".to_string(),
+            ..Default::default()
+        };
         assert!(validate_config(&config).is_err());
     }
 
     #[test]
     fn a_zero_or_over_wide_sequence_width_is_refused() {
         for width in [0usize, 7] {
-            let mut config = PlaceholderConfig::default();
-            config.sequence_width = width;
+            let config = PlaceholderConfig {
+                sequence_width: width,
+                ..Default::default()
+            };
             assert!(validate_config(&config).is_err(), "width {width}");
         }
     }

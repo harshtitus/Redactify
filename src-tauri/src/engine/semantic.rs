@@ -147,9 +147,7 @@ struct Gloss {
 /// The coarse label for a lexicographer file, or `None` for an index the
 /// embedded `lexnames.tsv` does not define.
 pub fn coarse_label_for_lexfile(lexfile: usize) -> Option<&'static str> {
-    if lexname(lexfile).is_none() {
-        return None;
-    }
+    lexname(lexfile)?;
     COARSE_BY_LEXFILE.get(lexfile).copied()
 }
 
@@ -248,10 +246,8 @@ fn supersense_label(keyword: &str) -> Option<String> {
     }
     // Stage 1b: try the keyword with a trailing 's' stripped (handles
     // plurals such as "proposals" → "proposal").
-    if keyword.ends_with('s') {
-        if let Some(result) = supersense_label_direct(&keyword[..keyword.len() - 1]) {
-            return Some(result);
-        }
+    if let Some(result) = keyword.strip_suffix('s').and_then(supersense_label_direct) {
+        return Some(result);
     }
     // Stage 1c: try the stemmed form (as the spec requires).
     if let Some(result) = supersense_label_via_stem(keyword) {
@@ -266,14 +262,13 @@ fn supersense_label(keyword: &str) -> Option<String> {
 fn supersense_label_direct(keyword: &str) -> Option<String> {
     lexicon_entry(keyword, 'n')
         .or_else(|| lexicon_entry(keyword, 'v'))
-        .map(|(lexfile, ambiguous)| {
+        .and_then(|(lexfile, ambiguous)| {
             if ambiguous {
                 None
             } else {
                 coarse_label_for_lexfile(lexfile).map(str::to_string)
             }
         })
-        .flatten()
 }
 
 /// Try the supersense stage using the stemmed form of the keyword.
@@ -281,14 +276,13 @@ fn supersense_label_via_stem(keyword: &str) -> Option<String> {
     let stemmed = stem(keyword);
     lexicon_entry(&stemmed, 'n')
         .or_else(|| lexicon_entry(&stemmed, 'v'))
-        .map(|(lexfile, ambiguous)| {
+        .and_then(|(lexfile, ambiguous)| {
             if ambiguous {
                 None
             } else {
                 coarse_label_for_lexfile(lexfile).map(str::to_string)
             }
         })
-        .flatten()
 }
 
 /// Stage 2: simplified Lesk over the glosses of an ambiguous keyword.
@@ -499,8 +493,7 @@ fn head_keyword(pattern: &str) -> String {
     let lowered = pattern.to_lowercase();
     lowered
         .split(|c: char| !c.is_ascii_alphabetic())
-        .filter(|token| !token.is_empty())
-        .next_back()
+        .rfind(|token| !token.is_empty())
         .map(|s| s.to_string())
         .unwrap_or_else(|| lowered.trim().to_string())
 }
@@ -523,20 +516,12 @@ fn sentence_with(keyword: &str, document: &str) -> String {
     };
 
     let bytes = lowered.as_bytes();
-    let mut begin = 0;
-    for index in (0..start).rev() {
-        if matches!(bytes[index], b'.' | b'!' | b'?' | b'\n' | b'\r') {
-            begin = index + 1;
-            break;
-        }
-    }
-    let mut end = lowered.len();
-    for index in start..lowered.len() {
-        if matches!(bytes[index], b'.' | b'!' | b'?' | b'\n' | b'\r') {
-            end = index;
-            break;
-        }
-    }
+    let stops = |byte: &u8| matches!(byte, b'.' | b'!' | b'?' | b'\n' | b'\r');
+    let begin = bytes[..start].iter().rposition(stops).map_or(0, |i| i + 1);
+    let end = bytes[start..]
+        .iter()
+        .position(stops)
+        .map_or(lowered.len(), |i| start + i);
 
     word_window(lowered[begin..end].trim(), keyword, 40)
 }

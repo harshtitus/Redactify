@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 
 use image::{DynamicImage, GenericImageView as _};
 
-use crate::engine::pipeline::CancelToken;
 use crate::error::{RedactifyError, Result};
 use crate::formats::image::OcrWord;
 use crate::formats::traits::{ContentSegment, DocumentAdapter, UnsupportedContent};
@@ -742,7 +741,7 @@ impl DocxAdapter {
         if self.binary_parts.is_empty() || !super::ocr::is_available() {
             return Ok(());
         }
-        let cancel = self.cancel_token.clone().unwrap_or_else(CancelToken::new);
+        let cancel = self.cancel_token.clone().unwrap_or_default();
         let mut inspected = 0usize;
         for member in self.binary_parts.clone() {
             cancel.check()?;

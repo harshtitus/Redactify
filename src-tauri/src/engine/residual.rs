@@ -118,7 +118,7 @@ fn sentences(text: &str) -> Vec<&str> {
         let ends = match byte {
             b'.' | b'!' | b'?' => bytes
                 .get(index + 1)
-                .map_or(true, |next| next.is_ascii_whitespace()),
+                .is_none_or(|next| next.is_ascii_whitespace()),
             b'\n' => true,
             _ => false,
         };
@@ -290,11 +290,11 @@ fn count_whole_word(text: &str, value: &str) -> usize {
         let before_ok = lowered[..start]
             .chars()
             .next_back()
-            .map_or(true, |c| !c.is_alphanumeric());
+            .is_none_or(|c| !c.is_alphanumeric());
         let after_ok = lowered[end..]
             .chars()
             .next()
-            .map_or(true, |c| !c.is_alphanumeric());
+            .is_none_or(|c| !c.is_alphanumeric());
         if before_ok && after_ok {
             count += 1;
         }

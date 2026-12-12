@@ -5,8 +5,6 @@
 //! here by editing the text), reconcile the returned document, and restore
 //! the approved placeholders into a separate output.
 
-use std::path::Path;
-
 use redactify_lib::engine::pipeline::{run_pipeline, CancelToken, PipelineOptions};
 use redactify_lib::engine::replacement::ReplacementMode;
 use redactify_lib::error::RedactifyError;
@@ -15,8 +13,7 @@ use redactify_lib::models::{MatchType, RedactionRule, RuleCategory};
 use redactify_lib::placeholder::PlaceholderConfig;
 use redactify_lib::reconciliation::{self, PlaceholderStatus, ReconciliationStatus};
 use redactify_lib::recovery::{
-    create_recovery_file, read_recovery_file, RecoveryMode, REHYDRATION_PAYLOAD_VERSION,
-    WRITTEN_PAYLOAD_VERSION,
+    create_recovery_file, read_recovery_file, RecoveryMode, WRITTEN_PAYLOAD_VERSION,
 };
 use redactify_lib::restoration::{
     ai_assisted_restore, ConflictDecision, RestorationDecision, RestorationStatus,
@@ -54,17 +51,6 @@ fn ai_options() -> PipelineOptions {
     }
 }
 
-fn text_of(path: &Path) -> String {
-    let mut adapter = select_adapter(path).expect("an adapter for the file");
-    adapter.open().expect("the file opens");
-    adapter
-        .segments()
-        .into_iter()
-        .map(|segment| segment.content)
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 const ORIGINAL: &str = "Jane Smith works at Acme Corp.\nThe invoice was 5000 dollars.\nContact Jane Smith for the Acme Corp account.";
 
 #[test]
@@ -90,7 +76,7 @@ fn the_full_ai_assisted_workflow_restores_approved_placeholders() {
     );
     for summary in &outcome.placeholders {
         assert!(summary.placeholder.starts_with("[RDT-"), "{summary:?}");
-        assert_eq!(summary.occurrence_count > 0, true, "{summary:?}");
+        assert!(summary.occurrence_count > 0, "{summary:?}");
     }
 
     let redacted_text = std::fs::read_to_string(&output).unwrap();
@@ -567,8 +553,10 @@ fn the_grouping_policy_is_honoured() {
 /// An unrecognised grouping policy is refused before any document is written.
 #[test]
 fn an_unknown_grouping_policy_is_refused() {
-    let mut config = PlaceholderConfig::default();
-    config.grouping_policy = "magic".to_string();
+    let config = PlaceholderConfig {
+        grouping_policy: "magic".to_string(),
+        ..Default::default()
+    };
     let options = PipelineOptions {
         replacement_mode: ReplacementMode::Fixed {
             value: "[REDACTED]".to_string(),
@@ -598,8 +586,10 @@ fn an_unknown_grouping_policy_is_refused() {
 /// refused before any document is written.
 #[test]
 fn a_malformed_placeholder_configuration_is_refused() {
-    let mut config = PlaceholderConfig::default();
-    config.separator = "--".to_string();
+    let config = PlaceholderConfig {
+        separator: "--".to_string(),
+        ..Default::default()
+    };
     let options = PipelineOptions {
         replacement_mode: ReplacementMode::Fixed {
             value: "[REDACTED]".to_string(),

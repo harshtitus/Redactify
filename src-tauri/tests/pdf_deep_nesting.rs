@@ -9,8 +9,8 @@ fn nested_pdf(depth: usize) -> Vec<u8> {
     let mut body = b"%PDF-1.7\n".to_vec();
     let offset = body.len();
     body.extend_from_slice(b"1 0 obj\n<< /Type /Catalog /Deep ");
-    body.extend(std::iter::repeat(b'[').take(depth));
-    body.extend(std::iter::repeat(b']').take(depth));
+    body.extend(std::iter::repeat_n(b'[', depth));
+    body.extend(std::iter::repeat_n(b']', depth));
     body.extend_from_slice(b" >>\nendobj\n");
     let xref = body.len();
     body.extend_from_slice(

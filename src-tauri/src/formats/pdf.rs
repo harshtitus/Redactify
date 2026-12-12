@@ -1172,10 +1172,7 @@ impl PdfAdapter {
         if self.needs_ocr.is_empty() || !super::ocr::is_available() {
             return Ok(());
         }
-        let cancel = self
-            .cancel_token
-            .clone()
-            .unwrap_or_else(crate::engine::pipeline::CancelToken::new);
+        let cancel = self.cancel_token.clone().unwrap_or_default();
         let pages = Self::page_ids(&self.document);
         for page_number in self.needs_ocr.clone() {
             let Some(page_id) = pages.get(page_number as usize - 1).copied() else {
@@ -1602,7 +1599,9 @@ fn unescape(byte: u8) -> Option<u8> {
 fn decode_metadata_bytes(bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xFE, 0xFF]) {
         let units: Vec<u16> = bytes[2..]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
             .collect();
         return String::from_utf16_lossy(&units);
@@ -4303,7 +4302,7 @@ fn blank_runs_in_rects(
                 body_end
             };
             match removed.get(&i) {
-                Some(spaces) => body.extend(std::iter::repeat(b' ').take(*spaces)),
+                Some(spaces) => body.extend(std::iter::repeat_n(b' ', *spaces)),
                 None if from <= to && to <= stream.len() => {
                     body.extend_from_slice(&stream[from..to])
                 }
@@ -6772,7 +6771,7 @@ mod tests {
         let mut rewritten = stream.clone();
         let page = [0.0, 0.0, 595.32, 841.92];
 
-        let write = write_tag_at_in(
+        let _write = write_tag_at_in(
             &mut rewritten,
             &runs,
             0,
@@ -6856,7 +6855,7 @@ mod tests {
         let metrics = subset_metrics("ABCDEE+Calibri", vec![500.0; 95]);
         let mut rewritten = stream.clone();
 
-        let write = write_tag_at_in(
+        let _write = write_tag_at_in(
             &mut rewritten,
             &runs,
             0,
@@ -6898,7 +6897,7 @@ mod tests {
         let mut rewritten = stream.clone();
 
         // page_box right = 520, so the border is at 520.
-        let write = write_tag_at_in(
+        let _write = write_tag_at_in(
             &mut rewritten,
             &runs,
             0,
@@ -8632,7 +8631,7 @@ mod tests {
             .expect("the word");
         let pixel_box = scanned.word.bounds;
         let image_object = scanned.image_object;
-        let segment_id = format!("ocrpage1w0");
+        let segment_id = "ocrpage1w0".to_string();
 
         adapter
             .replace_segment_tagged(
@@ -8784,7 +8783,7 @@ mod tests {
         let mut adapter = PdfAdapter::new(&path).unwrap();
         adapter.open().unwrap();
         assert!(
-            adapter.ocr_words.get(&1).is_none(),
+            !adapter.ocr_words.contains_key(&1),
             "an undecodable scan must yield no words"
         );
         assert!(

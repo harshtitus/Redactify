@@ -15,7 +15,7 @@
 //! `run_pipeline`: a harness that bypasses the command path can bypass the
 //! replacement-mode plumbing and produce a different document.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat};
 use redactify_lib::engine::replacement::ReplacementMode;
@@ -160,7 +160,7 @@ fn outline_titles(path: &PathBuf) -> Vec<String> {
     titles
 }
 
-fn run_job(input: &PathBuf, output: &PathBuf) {
+fn run_job(input: &Path, output: &Path) {
     let session = Session::default();
     set_rules(
         vec![rule("rule-1", "total"), rule("rule-2", "proposal")],

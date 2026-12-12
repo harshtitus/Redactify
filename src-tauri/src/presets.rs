@@ -66,7 +66,7 @@ pub fn tfn_valid(value: &str) -> bool {
         .zip(weights.iter())
         .map(|(digit, weight)| digit * weight)
         .sum();
-    sum % 11 == 0
+    sum.is_multiple_of(11)
 }
 
 /// Australian Business Number checksum (modulus 89).
@@ -112,7 +112,7 @@ pub fn luhn_valid(value: &str) -> bool {
         }
         total += digit;
     }
-    total % 10 == 0
+    total.is_multiple_of(10)
 }
 
 /// The validator a materialised preset rule runs (`preset:<preset>:<id>`).

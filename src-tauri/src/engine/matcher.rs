@@ -614,6 +614,6 @@ mod dev5_bounded_execution {
     #[test]
     fn the_limits_are_set_explicitly() {
         assert_eq!(BACKTRACK_LIMIT, 1_000_000);
-        assert!(COMPILED_SIZE_LIMIT > 0 && DFA_SIZE_LIMIT > 0);
+        const { assert!(COMPILED_SIZE_LIMIT > 0 && DFA_SIZE_LIMIT > 0) };
     }
 }

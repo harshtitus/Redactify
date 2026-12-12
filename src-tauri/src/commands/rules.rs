@@ -745,7 +745,11 @@ mod tests {
 
     /// Each test points the configuration directory at its own sandbox, so a
     /// preset read or write never reaches the developer's real configuration.
-    struct ConfigSandbox(std::path::PathBuf, std::sync::MutexGuard<'static, ()>);
+    struct ConfigSandbox(
+        std::path::PathBuf,
+        #[allow(dead_code)] // held only for its Drop
+        std::sync::MutexGuard<'static, ()>,
+    );
 
     impl ConfigSandbox {
         fn new(tag: &str) -> Self {

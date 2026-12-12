@@ -173,7 +173,7 @@ fn an_invalid_region_is_refused_and_stores_nothing() {
         region(1, f64::INFINITY, 0.1, 0.1, 0.1),
     ];
     for one in bad {
-        let error = set_manual_regions(&id, vec![one.clone()], &session).expect_err("refused");
+        let error = set_manual_regions(&id, vec![one], &session).expect_err("refused");
         assert!(
             matches!(error, RedactifyError::InvalidRule(_)),
             "{one:?}: {error}"

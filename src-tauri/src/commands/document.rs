@@ -349,7 +349,10 @@ impl PreviewMask {
                 continue;
             }
             out.push_str(&text[at..start]);
-            out.extend(std::iter::repeat('\u{2022}').take(text[start..end].chars().count()));
+            out.extend(std::iter::repeat_n(
+                '\u{2022}',
+                text[start..end].chars().count(),
+            ));
             at = end;
         }
         out.push_str(&text[at..]);

@@ -292,7 +292,7 @@ pub mod base64_bytes {
 
     pub fn decode(text: &str) -> Option<Vec<u8>> {
         let bytes = text.as_bytes();
-        if bytes.len() % 4 != 0 {
+        if !bytes.len().is_multiple_of(4) {
             return None;
         }
         let value =
@@ -331,6 +331,16 @@ pub mod base64_bytes {
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
         let text = String::deserialize(deserializer)?;
         decode(&text).ok_or_else(|| serde::de::Error::custom("invalid base64"))
+    }
+}
+
+/// TRD 53 (DEV-3, D-91): wipe the original value when this is dropped. The
+/// allocator may still hold an earlier copy, so this narrows retention; it
+/// does not promise erasure (53).
+impl Drop for OriginalPart {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.original.zeroize();
     }
 }
 
@@ -492,15 +502,5 @@ mod tests {
         let input = directory.path().join("in.txt");
         std::fs::write(&input, "x").unwrap();
         assert!(changed_parts(&input, &input).unwrap().is_empty());
-    }
-}
-
-/// TRD 53 (DEV-3, D-91): wipe the original value when this is dropped. The
-/// allocator may still hold an earlier copy, so this narrows retention; it
-/// does not promise erasure (53).
-impl Drop for OriginalPart {
-    fn drop(&mut self) {
-        use zeroize::Zeroize;
-        self.original.zeroize();
     }
 }

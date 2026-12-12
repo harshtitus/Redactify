@@ -105,7 +105,7 @@ describe("IPC Boundary Security", () => {
     const mockInvoke = ((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as {
       invoke: ReturnType<typeof vi.fn>;
     }) ?? { invoke: vi.fn() };
-    mockInvoke.invoke.mockResolvedValueOnce({} as any);
+    mockInvoke.invoke.mockResolvedValueOnce({});
 
     // Act: attempt invoke with empty data
     const result = await mockInvoke.invoke("tauri:command", {});
@@ -126,7 +126,7 @@ describe("IPC Boundary Security", () => {
     mockInvoke.invoke.mockResolvedValueOnce(null);
 
     // Act: attempt invoke with incomplete data
-    const result = await mockInvoke.invoke("tauri:command", { partial: "data" } as any);
+    const result = await mockInvoke.invoke("tauri:command", { partial: "data" });
 
     // Assert: result should indicate rejection
     expect(result).toBeNull();

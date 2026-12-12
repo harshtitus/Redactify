@@ -78,7 +78,7 @@ impl CancelToken {
         let done = self.progress.done.fetch_add(1, Ordering::SeqCst) + 1;
         let total = self.progress.total.load(Ordering::SeqCst);
         let step = (total / 100).max(1);
-        if done % step == 0 || done >= total {
+        if done.is_multiple_of(step) || done >= total {
             self.notify();
         }
     }
@@ -376,7 +376,7 @@ pub fn run_pipeline(
             &per_segment,
             &segments,
             rules,
-            &options,
+            options,
             adapter.as_ref(),
             &value_keys,
             &mut placeholder_collisions,
@@ -850,6 +850,7 @@ pub fn run_pipeline(
 /// Every identifier-shaped token the document already contains is reserved
 /// before generation, so the generator cannot hand out a sequence number the
 /// document already uses (TRD 1.3 section 40.5).
+#[allow(clippy::too_many_arguments)] // one call site; a struct would only rename the list
 fn assign_placeholders(
     input: &Path,
     per_segment: &[(String, Vec<MatchSpan>)],
@@ -1114,11 +1115,11 @@ impl StagedOutput {
     /// volumes it falls back to a copy, and a failed copy removes the partial
     /// destination. The temporary directory is deleted either way.
     fn commit(mut self, destination: &Path) -> Result<()> {
-        if std::fs::rename(&self.path, destination).is_err() {
-            if std::fs::copy(&self.path, destination).is_err() {
-                let _ = std::fs::remove_file(destination);
-                return Err(RedactifyError::IoError);
-            }
+        if std::fs::rename(&self.path, destination).is_err()
+            && std::fs::copy(&self.path, destination).is_err()
+        {
+            let _ = std::fs::remove_file(destination);
+            return Err(RedactifyError::IoError);
         }
         drop(self.directory.take());
         Ok(())
@@ -2141,7 +2142,7 @@ mod dev13_job_nonce {
             run_pipeline(
                 &input,
                 &dir.path().join("out.txt"),
-                &[rule.clone()],
+                std::slice::from_ref(&rule),
                 &options,
                 &CancelToken::new(),
             )

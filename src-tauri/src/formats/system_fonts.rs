@@ -288,7 +288,7 @@ pub fn closest_system_font(base_font: &str) -> Option<&'static SystemFont> {
         // The fewer EXTRA words the candidate carries, the closer the match
         // (`Cambria` beats `CambriaMath` for a `Cambria` request).
         let score = candidate_words.len();
-        if best.map_or(true, |(_, best_score)| score < best_score) {
+        if best.is_none_or(|(_, best_score)| score < best_score) {
             best = Some((font, score));
         }
     }

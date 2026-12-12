@@ -285,10 +285,7 @@ mod tests {
         };
         // The password check happens before the path is even validated, so
         // the error is authentication-shaped, not path-shaped.
-        assert!(matches!(
-            reconcile_document_impl(&request, &session),
-            Err(_)
-        ));
+        assert!(reconcile_document_impl(&request, &session).is_err());
     }
 
     /// TRD 1.3 section 46.4: the user must be able to cancel restoration.
@@ -299,13 +296,9 @@ mod tests {
     #[test]
     fn a_cancelled_restoration_reports_cancelled() {
         use crate::engine::pipeline::CancelToken;
-        use crate::models::{DocumentLocation, MatchType, RedactionRule, RuleCategory};
-        use crate::placeholder::{
-            PlaceholderConfig, PlaceholderEntity, PlaceholderMapping, PlaceholderOccurrence,
-        };
-        use crate::recovery::{
-            create_recovery_file, read_recovery_file, DocumentIdentity, RecoveryMode,
-        };
+        use crate::models::{MatchType, RedactionRule, RuleCategory};
+        use crate::placeholder::PlaceholderConfig;
+        use crate::recovery::{create_recovery_file, read_recovery_file};
 
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("in.txt");
@@ -390,11 +383,9 @@ mod tests {
     #[test]
     fn a_restoration_registers_its_job_for_cancellation() {
         use crate::engine::pipeline::CancelToken;
-        use crate::models::{DocumentLocation, MatchType, RedactionRule, RuleCategory};
-        use crate::placeholder::{
-            PlaceholderConfig, PlaceholderEntity, PlaceholderMapping, PlaceholderOccurrence,
-        };
-        use crate::recovery::{create_recovery_file, read_recovery_file};
+        use crate::models::{MatchType, RedactionRule, RuleCategory};
+        use crate::placeholder::PlaceholderConfig;
+        use crate::recovery::create_recovery_file;
 
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("in.txt");

@@ -124,6 +124,16 @@ impl Default for PlaceholderConfig {
     }
 }
 
+/// TRD 53 (DEV-3, D-91): wipe the original value when this is dropped. The
+/// allocator may still hold an earlier copy, so this narrows retention; it
+/// does not promise erasure (53).
+impl Drop for PlaceholderEntity {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.original_value.zeroize();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,15 +166,5 @@ mod tests {
             json,
             r#"{"placeholder":"RDT-PERSON-0001","category":"PERSON","occurrence_count":2}"#
         );
-    }
-}
-
-/// TRD 53 (DEV-3, D-91): wipe the original value when this is dropped. The
-/// allocator may still hold an earlier copy, so this narrows retention; it
-/// does not promise erasure (53).
-impl Drop for PlaceholderEntity {
-    fn drop(&mut self) {
-        use zeroize::Zeroize;
-        self.original_value.zeroize();
     }
 }

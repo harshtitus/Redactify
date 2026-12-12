@@ -443,6 +443,14 @@ fn remaining_tags<'a>(texts: impl Iterator<Item = &'a str>, expected: &[String])
     survivors
 }
 
+/// Whether two paths name the same file, canonically when both exist.
+fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -590,13 +598,5 @@ mod tests {
         let originals = vec!["proposal".to_string()];
 
         assert!(missing_originals(["the propo sal", "is due"].into_iter(), &originals).is_empty());
-    }
-}
-
-/// Whether two paths name the same file, canonically when both exist.
-fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
-    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => a == b,
     }
 }

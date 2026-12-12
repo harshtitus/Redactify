@@ -278,7 +278,10 @@ fn mask_spans(content: &str, spans: &[crate::engine::matcher::MatchSpan]) -> Str
             continue;
         }
         out.push_str(&content[at..start]);
-        out.extend(std::iter::repeat('\u{2022}').take(content[start..end].chars().count()));
+        out.extend(std::iter::repeat_n(
+            '\u{2022}',
+            content[start..end].chars().count(),
+        ));
         at = end;
     }
     out.push_str(&content[at..]);
@@ -447,7 +450,6 @@ pub fn apply_redactions_impl(
         },
         reference_values: crate::commands::reference::reference_values(session)?,
         regions,
-        ..Default::default()
     };
 
     let (cancel, job) = crate::commands::JobGuard::register(

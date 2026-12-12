@@ -19,6 +19,7 @@ export default tseslint.config(
       "test-data/**",
       "skills/**",
       "tools/**",
+      "out_review/**",
     ],
   },
   js.configs.recommended,
@@ -43,6 +44,13 @@ export default tseslint.config(
     files: ["*.{js,mjs,cjs}", "*.ts"],
     languageOptions: {
       globals: globals.node,
+    },
+  },
+  {
+    // Node script whose page.evaluate callbacks run in the browser.
+    files: ["docs/assets/source/*.mjs"],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
     },
   },
   {
