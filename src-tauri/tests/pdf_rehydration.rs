@@ -35,13 +35,26 @@ fn text_of(path: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Write `pages` (lines of text) as a new PDF, in an embedded Arial subset or a
-/// standard, non-embedded font.
+/// A TrueType font every supported system has: Arial on Windows and macOS,
+/// DejaVu Sans on Linux.
+fn installed_font() -> Vec<u8> {
+    [
+        "C:/Windows/Fonts/arial.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]
+    .iter()
+    .find_map(|path| std::fs::read(path).ok())
+    .expect("Arial or DejaVu Sans is installed")
+}
+
+/// Write `pages` (lines of text) as a new PDF, in an embedded subset of an
+/// installed font or a standard, non-embedded font.
 fn regenerate(pages: &[String], destination: &Path, embed_font: bool) {
     let pdfium = library().expect("the PDFium library is available");
     let mut document = pdfium.create_new_pdf().expect("new document");
     let font = if embed_font {
-        let bytes = std::fs::read("C:/Windows/Fonts/arial.ttf").expect("Arial is installed");
+        let bytes = installed_font();
         document
             .fonts_mut()
             .load_true_type_from_bytes(&bytes, false)

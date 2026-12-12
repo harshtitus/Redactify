@@ -6082,7 +6082,9 @@ mod tests {
                 .get(b"Flags")
                 .and_then(Object::as_i64)
                 .expect("flags");
-            let italic = name.to_ascii_lowercase().contains("italic");
+            // Some families, such as DejaVu on Linux, call the slanted face oblique.
+            let lower = name.to_ascii_lowercase();
+            let italic = lower.contains("italic") || lower.contains("oblique");
             assert_eq!(flags & 64 != 0, italic, "{name} italic flag");
             assert!(flags & 32 != 0, "{name} uses a Latin encoding");
         }
