@@ -6,14 +6,17 @@
 //! cannot reconstruct a document, and repeated identical values must stay
 //! distinguishable.
 //!
+//! Every new reversible job writes format 3, standard and rehydration-capable
+//! alike (format 4 once its writer is enabled). Versions 1 and 2 are read only.
+//!
 //! Payload versions:
 //!
-//! * Version 2 — the standard reversible workflow. Its entries pair an
+//! * Version 2 — the earlier standard reversible workflow. Its entries pair an
 //!   original value with the exact tag written in its place, and restoration
 //!   requires the redacted document hash to match (TRD 1.4 section 44.1).
-//! * Version 3 — the rehydration-capable reversible workflow. It additionally
+//! * Version 3 — the written format. A rehydration-capable job additionally
 //!   carries the placeholder mapping (per distinct value, not per occurrence),
-//!   and restoration does NOT require the hash to match, because the returned
+//!   and its restoration does NOT require the hash to match, because the returned
 //!   document is expected to have changed (TRD 1.4 section 44.2).
 //!   A version 2 container is never silently interpreted as rehydration-capable.
 
@@ -32,14 +35,14 @@ pub mod marker;
 pub mod parts;
 pub use parts::{OriginalPart, PartsOutcome};
 
-/// Payload format version for the standard reversible workflow.
+/// The earlier standard-workflow format, now read only.
 ///
 /// Version 2 records the tag written in place of each original value, so
 /// restoration knows what to search for. In version 1 the field was unused and
 /// always empty, and restoration skipped such entries (TRD section 43.2).
 pub const PAYLOAD_VERSION: u32 = 2;
 
-/// Payload format version for the rehydration-capable reversible workflow
+/// Payload format version 3, which adds the rehydration fields
 /// (TRD 1.4 section 48.2).
 pub const REHYDRATION_PAYLOAD_VERSION: u32 = 3;
 
@@ -61,10 +64,10 @@ pub const WRITTEN_PAYLOAD_VERSION: u32 = if crypto::v4::writer_enabled() {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum RecoveryMode {
-    /// The standard reversible workflow; payload versions 1 and 2.
+    /// The standard reversible workflow (any payload version).
     #[default]
     Standard,
-    /// The rehydration-capable reversible workflow; payload version 3.
+    /// The rehydration-capable reversible workflow; payload version 3 or 4.
     RehydrationCapable,
 }
 
@@ -130,16 +133,17 @@ pub struct RecoveryPayload {
     #[serde(default)]
     pub recovery_mode: RecoveryMode,
     /// A stable identifier for this recovery package
-    /// (TRD 1.4 section 48.2). Written only at version 3.
+    /// (TRD 1.4 section 48.2). Set only for rehydration-capable jobs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recovery_id: Option<String>,
     /// The placeholder configuration the redaction ran with, so the
     /// reconciliation engine can recognise the identifier shape without
-    /// trusting the caller to supply one (TRD 1.4 section 48.2). Version 3.
+    /// trusting the caller to supply one (TRD 1.4 section 48.2). Rehydration
+    /// jobs only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder_configuration: Option<PlaceholderConfig>,
-    /// The placeholder mapping (TRD 1.4 sections 41.3 and 48.2). Version 3
-    /// only; its presence is what distinguishes an rehydration-capable payload.
+    /// The placeholder mapping (TRD 1.4 sections 41.3 and 48.2). Its presence
+    /// is what distinguishes a rehydration-capable payload.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder_mapping: Option<PlaceholderMapping>,
     /// The adapter that produced the redacted document, as provenance
@@ -152,8 +156,8 @@ pub struct RecoveryPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_nonce: Option<String>,
     /// The residual-risk warnings the job raised (TRD 1.4 section 59.7),
-    /// persisted so a later review sees what the engine flagged. Version 3
-    /// only; the messages never quote a value.
+    /// persisted so a later review sees what the engine flagged. Kept for
+    /// every reversible job; the messages never quote a value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub residual_warnings: Option<Vec<String>>,
     /// Whether this package supports AI-assisted rehydration, and why not
@@ -225,7 +229,7 @@ pub struct RecoveryMapping {
     /// WP2 / TRD 44.3: the job nonce carried into the payload.
     pub job_nonce: Option<String>,
     /// The residual-risk warnings the job raised (TRD 1.4 section 59.7),
-    /// carried into the payload. Version 3 only.
+    /// carried into the payload.
     pub residual_warnings: Option<Vec<String>>,
     /// Original images and properties parts (TRD 43.4); see
     /// [`RecoveryMapping::record_original_parts`].
@@ -324,8 +328,8 @@ impl RecoveryMapping {
 
     /// Serialise the mapping into the payload that gets encrypted.
     ///
-    /// A standard mapping is a version 2 payload; an rehydration-capable mapping is a
-    /// version 3 payload that carries the recovery identifier, the
+    /// Every payload is written at [`WRITTEN_PAYLOAD_VERSION`]. A
+    /// rehydration-capable mapping also carries the recovery identifier, the
     /// placeholder configuration and the placeholder mapping
     /// (TRD 1.4 section 48.2).
     pub fn to_payload(&self) -> RecoveryPayload {
@@ -598,7 +602,7 @@ pub fn read_recovery_file(path: &Path, password: &str) -> Result<RecoveryPayload
     // refused, not half-parsed.
     //
     // TRD 1.4 section 48.3: a standard container is never silently
-    // interpreted as an rehydration-capable one, and the other way round. The mode is
+    // interpreted as a rehydration-capable one, and the other way round. The mode is
     // validated against the schema version before the contents are trusted.
     // The payload number must match the envelope it arrived in: format 4
     // only in the RCS-1 envelope, formats 1-3 only in RCS-0 (RFV-01: no
@@ -650,13 +654,6 @@ pub fn recovery_id_for(original_sha256: &str) -> String {
     )
 }
 
-/// Validate an rehydration-capable payload's schema before its contents are trusted
-/// (TRD 1.4 sections 44.2 and 48.4).
-///
-/// Checks the recovery mode, the mapping schema version, the association
-/// between the mapping and the document identity, and the syntax and
-/// uniqueness of every placeholder identifier. A mapping the engine cannot
-/// interpret unambiguously is refused rather than half-restored.
 /// Occurrences and redaction entries a payload may hold (TRD 1.4 section
 /// 54.8; DEV-25). Ten per entity at the 100 000-entity cap.
 pub const MAX_OCCURRENCES: usize = 1_000_000;
@@ -681,8 +678,13 @@ pub fn check_counts(payload: &RecoveryPayload) -> Result<()> {
     Ok(())
 }
 
-/// Refuse a rehydration payload that is inconsistent or too large to process
-/// (TRD 48.4).
+/// Validate a rehydration-capable payload's schema before its contents are
+/// trusted (TRD 1.4 sections 44.2 and 48.4).
+///
+/// Checks the recovery mode, the mapping schema version, the association
+/// between the mapping and the document identity, and the syntax and
+/// uniqueness of every placeholder identifier. A mapping the engine cannot
+/// interpret unambiguously is refused rather than half-restored.
 pub fn validate_rehydration_payload(payload: &RecoveryPayload) -> Result<()> {
     if !matches!(
         payload.format_version,

@@ -55,6 +55,14 @@ pub struct PlaceholderOccurrence {
     pub original_text: Option<String>,
 }
 
+/// TRD 53 (DEV-3): each occurrence holds its own copy of the value.
+impl Drop for PlaceholderOccurrence {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.original_text.zeroize();
+    }
+}
+
 /// The complete placeholder-to-entity mapping for one document
 /// (TRD 1.4 section 41.3). Serialised only inside the encrypted payload.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -91,7 +99,8 @@ pub struct PlaceholderConfig {
     /// special key `default` for rules with no usable category.
     pub categories: HashMap<String, String>,
     /// Grouping policy: how identical text is assigned to entities.
-    /// - `per_rule_value`: same rule + identical text = one entity (default).
+    /// - `per_rule_value`: same normalised value = one entity, across rules
+    ///   (default).
     /// - `per_occurrence`: each occurrence gets its own entity.
     /// - `per_rule`: same rule = one entity regardless of text.
     pub grouping_policy: String,

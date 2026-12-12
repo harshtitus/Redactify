@@ -135,8 +135,9 @@ pub fn compile_rule(rule: &RedactionRule) -> Result<Option<Regex>> {
 /// So the assertion is added per side, and only where it is meaningful:
 ///
 /// * `guide`   -> `\bguide\b`   (both ends are word characters)
-/// * `a|b`     -> `\ba\|b`      (the trailing `b` is a word character, so the
-///   closing boundary would be wrong: `a|b` must still match in `a|b|c`)
+/// * `a|b`     -> `\ba\|b\b`    (`a` and `b` are word characters; it still
+///   matches inside `a|b|c`, because `|` is a boundary)
+/// * `(a)`     -> `\(a\)`       (neither end is a word character)
 ///
 /// Adding a boundary next to a non-word character would require the text to
 /// contain a word character there, which is the opposite of what was asked for.

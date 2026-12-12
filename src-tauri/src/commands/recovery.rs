@@ -22,12 +22,13 @@ pub struct RestoreResponse {
     pub restored_count: usize,
     pub output_path: String,
     /// Images and document-properties parts put back (TRD 43.4), and any
-    /// that could not be (P6). All zero for a container without them.
+    /// that could not be. All zero for a container without them.
     #[serde(default)]
     pub parts: crate::recovery::PartsOutcome,
 }
 
-/// Create a recovery file for an already-redacted document (PRD FR-007).
+/// Save the recovery file of an already-redacted document: a copy of the
+/// container its job wrote (PRD FR-007).
 ///
 /// `async` so recovery work runs off the main thread (UI spec section 30:
 /// recovery is a job and must not block the UI).
@@ -405,11 +406,6 @@ pub fn restore_document_impl(
     })
 }
 
-/// The recorded tags still present in the restored document.
-///
-/// `expected` holds the exact strings the container recorded as written, so a
-/// tag that is still there is a value that was not put back. An empty result is
-/// what TRD section 52 step 10 requires before success is reported.
 /// The recorded original values (of whitespace-only replacements) that are
 /// absent from the restored document. Whitespace is ignored on both sides,
 /// because a PDF re-extraction may segment the restored value differently.
@@ -438,6 +434,11 @@ fn missing_originals<'a, S: AsRef<str>>(
         .collect()
 }
 
+/// The recorded tags still present in the restored document.
+///
+/// `expected` holds the exact strings the container recorded as written, so a
+/// tag that is still there is a value that was not put back. An empty result is
+/// what TRD section 52 step 10 requires before success is reported.
 fn remaining_tags<'a>(texts: impl Iterator<Item = &'a str>, expected: &[String]) -> Vec<String> {
     let texts: Vec<&str> = texts.collect();
     let mut survivors: Vec<String> = Vec::new();

@@ -4,9 +4,9 @@
 //! A rehydration-capable job writes its 256-bit job nonce into the output, so
 //! a returned document can be matched to its recovery file:
 //!
-//! * DOCX: a custom document property `redactify-job` (`docProps/custom.xml`);
+//! * DOCX, PPTX, XLSX and XLSM: a custom document property `redactify-job` (`docProps/custom.xml`);
 //! * TXT: a final line `redactify-job:<nonce>`;
-//! * Markdown and HTML: a final line `<!-- redactify-job:<nonce> -->`;
+//! * Markdown and HTML (`.md`, `.markdown`, `.html`, `.htm`): a final line `<!-- redactify-job:<nonce> -->`;
 //! * CSV and JSON: no marker, because any line added changes the data
 //!   (a row, or invalid JSON). The job nonce and tag set still apply.
 //!

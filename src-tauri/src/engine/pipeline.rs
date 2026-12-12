@@ -147,11 +147,13 @@ pub struct PipelineOptions {
     /// Run the rehydration-capable reversible workflow (TRD 1.4 sections 40 and 48):
     /// every selected value is replaced by a generated placeholder and the
     /// recovery payload carries the placeholder mapping at version 3.
-    /// Only takes effect when `reversible` is true and `replacement_mode` is
-    /// `Labelled`. Fixed and blank reversible jobs restore strictly only.
+    /// The pipeline does not check `reversible` or `replacement_mode` here:
+    /// the command layer sets this only for a labelled reversible job in a
+    /// rehydration-rated format.
     pub rehydration_capable: bool,
     /// The placeholder identifier configuration. Validated before the job
-    /// starts; ignored unless `rehydration_capable` is set.
+    /// starts. Every labelled job takes its labels from this; a
+    /// rehydration-capable job also takes the identifier format from it.
     pub placeholder_config: crate::placeholder::PlaceholderConfig,
     /// Residual-risk warnings (TRD 1.4 section 59.7). On by default.
     pub residual: crate::engine::residual::ResidualRiskOptions,
@@ -372,8 +374,7 @@ pub fn run_pipeline(
     // entity receives a placeholder, which is the tag each of its occurrences
     // is replaced by. Assignment happens before the tag loop so the loop sees
     // a complete per-span tag map, exactly as it does for `Labelled`.
-    // Only takes effect when `reversible` is true and `replacement_mode` is
-    // `Labelled`. Fixed and blank reversible jobs restore strictly only.
+    // The command layer asks for this only on labelled reversible jobs.
     let placeholder_mapping = if options.rehydration_capable {
         Some(assign_placeholders(
             input,
@@ -463,7 +464,8 @@ pub fn run_pipeline(
     }
 
     // WP2 / TRD 44.3: a random job nonce for the hand-off identity. Never
-    // derived from any value, never reused, never written to the document.
+    // derived from any value, never reused. A rehydration-capable job also
+    // writes it into the output as its provenance marker (DEF-14).
     let job_nonce: String = {
         // TRD 44.3 (DEV-13): 256 bits. Readers accept any length,
         // so a container written with the earlier 128-bit nonce still opens.
@@ -626,8 +628,8 @@ pub fn run_pipeline(
     // A reversible job keeps the record its restore reads; an irreversible one
     // must not ship it. This is the last moment before the bytes are written.
     adapter.finalise_for_output(options.reversible);
-    // TRD 22 (DEV-4): the output is written to a staging file beside the
-    // destination and moved into place only once every later stage has run.
+    // TRD 22 (DEV-4): the output is written to a staging file in a private
+    // temporary directory and moved into place only once every later stage has run.
     // An error or a cancellation from here on drops `staged`, which deletes
     // the staging file, so nothing partial is left at the destination.
     let final_output = output;

@@ -112,12 +112,6 @@ pub struct ReconciliationReport {
     pub residual_warnings: Option<Vec<String>>,
 }
 
-/// Analyse a returned document against a validated AI-assisted payload
-/// (TRD 1.4 section 45.2).
-///
-/// `returned_segments` is the content extracted from the returned document;
-/// `unsupported` is the content its adapter could not inspect. The payload
-/// must already have been authenticated and schema-validated.
 /// Compare a returned document's provenance marker with the container's job
 /// nonce (DEF-14). A marker that names another job blocks the report;
 /// no marker, or no nonce in the container, changes nothing. Returns whether
@@ -149,7 +143,11 @@ pub fn apply_marker(
 pub const MAX_RETURNED_TOKENS: usize = 1_000_000;
 
 /// Classify every placeholder in a returned document against the recovery
-/// mapping (TRD 45).
+/// mapping (TRD 1.4 sections 45 and 45.2).
+///
+/// `returned_segments` is the content extracted from the returned document;
+/// `unsupported` is the content its adapter could not inspect. The payload
+/// must already have been authenticated and schema-validated.
 pub fn analyse(
     returned_segments: &[ContentSegment],
     unsupported: &[UnsupportedContent],
@@ -488,12 +486,6 @@ fn count_token(content: &str, token: &str, separator: &str) -> usize {
     count
 }
 
-/// Bounded Levenshtein distance, or `None` beyond `max`.
-///
-/// Bounded because an identifier is at most
-/// [`crate::placeholder::identifier::MAX_IDENTIFIER_LEN`] characters, so an
-/// unbounded matrix is never needed and a malicious token cannot make the
-/// analysis allocate without limit (TRD 1.4 section 76 constraint 15).
 /// Every `[...]` span of at most 64 characters with no nested bracket or line
 /// break (DEV-17).
 fn bracketed_spans(content: &str) -> Vec<String> {
@@ -525,6 +517,11 @@ fn letters_and_digits(text: &str) -> String {
         .collect()
 }
 
+/// Bounded Levenshtein distance, or `None` beyond `max`.
+///
+/// Strings whose lengths differ by more than `max` are refused before the
+/// matrix is built, so a long returned token cannot make the analysis allocate
+/// without limit (TRD 1.4 section 76 constraint 15).
 fn edit_distance(left: &str, right: &str, max: usize) -> Option<usize> {
     if left == right {
         return Some(0);

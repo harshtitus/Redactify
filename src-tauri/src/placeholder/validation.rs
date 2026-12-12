@@ -10,11 +10,6 @@ use crate::error::{RedactifyError, Result};
 use super::identifier::{is_valid_category, MAX_IDENTIFIER_LEN};
 use super::mapping::PlaceholderConfig;
 
-/// Validate a placeholder configuration.
-///
-/// Every constraint produces [`RedactifyError::InvalidSettings`]: the format
-/// is a setting, not a rule, and TRD 1.4 section 12.1's rule for tag prefixes
-/// carries over.
 /// The locked configuration (TRD 1.4 sections 40.2 and 40.4; DEV-11, DEV-12):
 /// one syntax and one identity policy. A job's configuration may differ from
 /// the built-in one only in its prefix, which must equal the labelled job's
@@ -48,6 +43,10 @@ pub fn locked_config(requested: &PlaceholderConfig, job_prefix: &str) -> Result<
 }
 
 /// Refuse a placeholder configuration that could write a broken tag (TRD 13.0.1).
+///
+/// Every constraint produces [`RedactifyError::InvalidSettings`]: the format
+/// is a setting, not a rule, and TRD 1.4 section 12.1's rule for tag prefixes
+/// carries over.
 pub fn validate_config(config: &PlaceholderConfig) -> Result<()> {
     // The prefix follows the same rule as the labelled-tag prefix (TRD 1.4
     // section 13.0.1): empty is allowed -- the tag is then

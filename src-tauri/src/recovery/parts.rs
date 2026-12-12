@@ -7,6 +7,9 @@
 //!   (`*/media/*`, P2), and
 //! * **document properties** the job clears (`docProps/*`, P3).
 //!
+//! A painted scanned PDF page is covered too: the whole original document is
+//! kept as one part ([`WHOLE_DOCUMENT`]).
+//!
 //! The original bytes of every such part are recorded here and travel ONLY
 //! inside the encrypted, authenticated recovery payload. On restore each part is
 //! written back, but only when the document being restored still holds exactly

@@ -1,8 +1,8 @@
 //! Number assignment for labelled redaction (TRD section 38.1.1.1).
 //!
 //! The number identifies a **distinct value**, not an occurrence: two
-//! occurrences of the same value, matched by the same rule, receive the same
-//! number. A reader of the redacted document can therefore see that two gaps
+//! occurrences of the same value receive the same number, whichever rule or
+//! label matched them. A reader of the redacted document can therefore see that two gaps
 //! were the same value without learning either.
 //!
 //! A number is assigned by position of first appearance and nothing else. It
@@ -141,7 +141,7 @@ pub struct LabelNumbers {
     /// and "Jane Smith", "Jane  Smith" and "Jane Smith." are one entity
     /// (TRD 1.4 section 79).
     assigned: HashMap<String, usize>,
-    /// How many pairs have been seen, which is what the next number is.
+    /// The last number taken (assigned or skipped).
     next: usize,
     /// Numbers the source document already uses in tag-shaped text; never
     /// assigned, so a written tag cannot repeat existing text (TRD 40.5,
@@ -152,7 +152,7 @@ pub struct LabelNumbers {
 }
 
 impl LabelNumbers {
-    /// The number for this `(label, value)` pair, assigning one if it is new.
+    /// The number for this value, assigning one if it is new. `label` is ignored.
     ///
     /// The comparison is on the matched text as it appears in the document:
     /// exact for a case-sensitive rule, case-folded otherwise, so `Proposal`
@@ -218,7 +218,7 @@ impl LabelNumbers {
         self.skipped
     }
 
-    /// How many distinct pairs have been seen.
+    /// How many distinct values have been seen.
     #[cfg(test)] // housekeeping 2026-11-29: only tests call this
     pub fn distinct_count(&self) -> usize {
         self.assigned.len()

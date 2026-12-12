@@ -44,7 +44,8 @@ pub enum ReplacementMode {
     ///
     /// The label and number are supplied per span by [`labelled_tag`], because
     /// they depend on the rule that matched, which [`replacement_for`] does not
-    /// receive. The pipeline substitutes them before calling [`apply_spans`].
+    /// receive. For a labelled job the pipeline applies each tag itself and does not call
+    /// [`apply_spans`].
     Labelled {
         /// What the tag starts with, before the label. Defaults to
         /// [`DEFAULT_LABEL_PREFIX`]; may be empty.
@@ -131,6 +132,37 @@ pub fn prefix_of(mode: &ReplacementMode) -> &str {
     }
 }
 
+/// Whether `pattern` holds any letter or digit of its own, as opposed to only
+/// class escapes (`\d`, `\w`, `\s`, `\b`), their `{n,m}` counts and punctuation.
+fn has_literal_text(pattern: &str) -> bool {
+    let mut chars = pattern.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            if c.is_alphanumeric() {
+                return true;
+            }
+            continue;
+        }
+        match chars.next() {
+            Some('d' | 'D' | 'w' | 'W' | 's' | 'S' | 'b' | 'B') => {
+                // A count belongs to the escape before it; braces anywhere
+                // else are read as text.
+                let mut rest = chars.clone();
+                if rest.next() == Some('{')
+                    && rest
+                        .find(|c| !(c.is_ascii_digit() || *c == ','))
+                        .is_some_and(|c| c == '}')
+                {
+                    chars = rest;
+                }
+            }
+            Some(other) if other.is_alphanumeric() => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Whether a label would disclose the value it is meant to hide.
 ///
 /// A label is written into the document, so one that reproduces the pattern
@@ -138,8 +170,8 @@ pub fn prefix_of(mode: &ReplacementMode) -> &str {
 /// writes `[REDACTED-TOTAL-0001]`, which still reads as `total`.
 ///
 /// Compared with case and separators removed, because `Total`, `T-O-T-A-L` and
-/// `total` all disclose the same thing. A pattern that normalises to nothing,
-/// such as `\d+`, cannot be compared and is not treated as a leak.
+/// `total` all disclose the same thing. A pattern with no literal text, such as
+/// `\d+`, cannot be compared and is not treated as a leak.
 ///
 /// Shared by rule validation (which refuses such a label) and by label
 /// derivation (which falls back rather than deriving one), so the two can
@@ -162,6 +194,10 @@ pub fn label_discloses_pattern(label: &str, pattern: &str) -> bool {
         !left.is_empty()
             && !right.is_empty()
             && (left == right || left.contains(right) || right.contains(left))
+    }
+
+    if !has_literal_text(pattern) {
+        return false;
     }
 
     // The `to_lowercase` projection, which is what this check has always used.
@@ -204,9 +240,8 @@ pub fn replacement_for(mode: &ReplacementMode, span: &MatchSpan) -> String {
             .map(|character| if character == '\n' { '\n' } else { *fill })
             .collect(),
         ReplacementMode::Fixed { value } => value.clone(),
-        // A labelled tag is resolved before `apply_spans` runs, so by the time
-        // this is reached the span already carries its tag. The fallback keeps
-        // the function total.
+        // The pipeline applies labelled tags itself, so it does not reach this.
+        // The fallback keeps the function total.
         ReplacementMode::Labelled { .. } => DEFAULT_TAG.to_string(),
     }
 }
@@ -511,5 +546,18 @@ mod tests {
         assert!(!label_discloses_pattern("", "proposal"));
         assert!(!label_discloses_pattern("proposal", ""));
         assert!(!label_discloses_pattern("", ""));
+    }
+}
+
+#[cfg(test)]
+mod regex_escape_is_not_a_leak {
+    #[test]
+    fn a_digit_escape_does_not_refuse_labels_containing_d() {
+        for label in ["ID", "CARD"] {
+            assert!(
+                !super::label_discloses_pattern(label, r"\d+"),
+                "{label} was refused for the pattern \\d+, which holds no literal text"
+            );
+        }
     }
 }

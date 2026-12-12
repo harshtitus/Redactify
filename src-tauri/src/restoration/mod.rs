@@ -2,7 +2,7 @@
 //!
 //! Two logical operations with separate validation policies:
 //!
-//! * strict restoration — the existing `recovery::restore_document` path,
+//! * strict restoration — the existing `commands::recovery::restore_document` path,
 //!   which requires the sanitised document hash to match (TRD 1.4 section 44.1).
 //! * [`ai_assisted_restore`] — restoration of approved placeholders into a
 //!   document an external AI tool has modified. The sanitised hash is treated
@@ -228,7 +228,7 @@ pub struct RestorationReport {
     pub decisions: Vec<RestorationDecisionRecord>,
     pub reconciliation: ReconciliationReport,
     /// Images and document-properties parts put back (TRD 43.4), and any
-    /// left alone because the returned document changed them (P6).
+    /// left alone because the returned document changed them.
     #[serde(default)]
     pub parts: crate::recovery::PartsOutcome,
 }
@@ -777,8 +777,8 @@ fn restore_run(
     }
 
     // TRD 1.4 section 46.2: reopen the restored document and verify it.
-    // Restored placeholders must be gone; unresolved and excluded ones must
-    // still be there, unchanged.
+    // Restored placeholders must be gone, apart from excluded occurrences. An
+    // unrestored one must keep every copy it had.
     let restored_segments: Vec<ContentSegment> = if nothing_restored {
         Vec::new()
     } else {
@@ -811,14 +811,15 @@ fn restore_run(
             if was_restored {
                 continue;
             }
-            let found_in_returned = results_by_placeholder
-                .get(entity.placeholder.as_str())
-                .is_some_and(|result| result.actual_occurrences > 0);
-            if found_in_returned
-                && restored_segments.iter().all(|segment| {
-                    find_occurrences(&segment.content, &entity.placeholder).is_empty()
-                })
-            {
+            let returned: usize = segments
+                .iter()
+                .map(|segment| find_occurrences(&segment.content, &entity.placeholder).len())
+                .sum();
+            let restored: usize = restored_segments
+                .iter()
+                .map(|segment| find_occurrences(&segment.content, &entity.placeholder).len())
+                .sum();
+            if !unrestored_tag_intact(returned, restored) {
                 verification_passed = false;
             }
         }
@@ -930,7 +931,8 @@ pub struct PreviewItem {
     pub masked_value: String,
     pub value_length: usize,
     /// Returned-document text around each occurrence of the tag. It is the
-    /// external system's output, which holds tags, not original values.
+    /// external system's output as received, so it can contain real values that
+    /// system kept or added.
     pub excerpts: Vec<String>,
 }
 
@@ -1138,6 +1140,12 @@ fn find_occurrences(text: &str, token: &str) -> Vec<(usize, usize)> {
         start = begin + token.len();
     }
     occurrences
+}
+
+/// Whether a tag nobody restored is still acceptable in the output, given how
+/// often it appeared before and after.
+fn unrestored_tag_intact(returned: usize, restored: usize) -> bool {
+    restored >= returned
 }
 
 #[cfg(test)]
@@ -1946,5 +1954,16 @@ mod def13_occurrences {
             assert_eq!(error.code(), "INVALID_RESTORATION_REQUEST");
             assert!(!output.exists());
         }
+    }
+}
+
+#[cfg(test)]
+mod unrestored_tag_loss {
+    #[test]
+    fn losing_some_copies_of_an_unrestored_tag_fails_verification() {
+        assert!(
+            !super::unrestored_tag_intact(3, 1),
+            "two of three copies vanished and the check still passed"
+        );
     }
 }

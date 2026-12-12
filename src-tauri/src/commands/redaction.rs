@@ -384,9 +384,10 @@ pub fn apply_redactions_impl(
     }
 
     // A reversible job writes a recovery container.
-    // When the replacement mode is `labelled`, the container supports rehydration
-    // (restoring approved values into an AI-modified document). Fixed and blank
-    // reversible jobs restore strictly only (exact hash match required).
+    // When the replacement mode is `labelled` and the format is rehydration-rated,
+    // the container supports rehydration (restoring approved values into an
+    // AI-modified document). Other reversible jobs restore strictly only (exact
+    // hash match required).
     let reversible = request.mode != RedactionMode::Irreversible;
     let labelled_reversible = reversible
         && matches!(
