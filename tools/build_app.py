@@ -42,14 +42,17 @@ def version_problem(root: Path) -> str | None:
 
 
 def preflight_problem() -> str | None:
-    """What would make the build fail later with a less helpful message."""
+    """What would make the build fail, or release the wrong version."""
+    problem = version_problem(ROOT)
+    if problem:
+        return problem
     # Without the local CLI, npx would try to download one.
     if not (ROOT / "node_modules" / "@tauri-apps" / "cli").is_dir():
         return "the Tauri CLI is not installed. Run: npm ci"
     # Without it the app builds and runs, but PDF preview and rehydration fail.
     if not WINDOWS and not any((ROOT / "src-tauri" / "pdfium").glob("libpdfium.*")):
         return "the PDFium library is missing. Run: python tools/fetch_pdfium.py"
-    return version_problem(ROOT)
+    return None
 
 
 def tauri_command(quick: bool, system: str) -> list[str]:

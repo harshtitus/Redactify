@@ -131,9 +131,11 @@ def test_this_repository_has_one_version(tools):
     assert tools("build_app").version_problem(ROOT) is None
 
 
-def test_a_version_mismatch_stops_the_build(tools, monkeypatch, capsys):
+def test_a_version_mismatch_stops_the_build(tools, tmp_path, monkeypatch, capsys):
+    """Also without node_modules, which the Python CI job does not install."""
     build_app = tools("build_app")
-    monkeypatch.setattr(build_app, "version_problem", lambda _: "the versions differ")
+    _write_versions(tmp_path, cargo="9.9.9")
+    monkeypatch.setattr(build_app, "ROOT", tmp_path)
     monkeypatch.setattr(build_app, "close_running", lambda: pytest.fail("the build went on"))
     assert build_app.main(["--quick"]) == 1
-    assert "the versions differ" in capsys.readouterr().out
+    assert "the app version differs" in capsys.readouterr().out
