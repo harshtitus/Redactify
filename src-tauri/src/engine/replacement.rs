@@ -1,4 +1,4 @@
-//! Replacement application (TRD section 19).
+//! Replacement application (TRD section 20).
 //!
 //! Spans are applied right-to-left so earlier offsets stay valid, and each
 //! span is applied exactly once. Replacement text is never re-scanned, so a
@@ -23,7 +23,7 @@ pub enum ReplacementMode {
     /// One blanking character per matched character. Preserves document
     /// length, and preserves newlines so line structure survives.
     ///
-    /// TRD section 35.1 names this `Blank` and specifies a space as the fill:
+    /// TRD section 38.1 names this `Blank` and specifies a space as the fill:
     /// a space is invisible, so the document reads as a gap rather than as a
     /// field of blocks that draw attention to where the secret was.
     Blank {
@@ -39,7 +39,7 @@ pub enum ReplacementMode {
     /// `[REDACTED-SSN-0001]`, `[REDACTED-CARD-NO-0002]`.
     ///
     /// The prefix travels with the mode rather than with the job, because the
-    /// prefix is part of what the tag looks like and TRD section 35.1 defines
+    /// prefix is part of what the tag looks like and TRD section 38.1 defines
     /// it here. An empty prefix is valid and produces `[SSN-0001]`.
     ///
     /// The label and number are supplied per span by [`labelled_tag`], because
@@ -57,7 +57,7 @@ pub enum ReplacementMode {
 ///
 /// A rule with no label, or one that is empty after trimming, falls back to the
 /// default tag rather than writing a malformed one such as `[REDACTED--0001]`
-/// (TRD section 35.2).
+/// (TRD section 38.1.1).
 ///
 /// The number is written verbatim: it is formatted by the registry, so this
 /// must not re-format it.
@@ -75,11 +75,11 @@ pub fn labelled_tag(prefix: &str, label: Option<&str>, number: &str) -> String {
 }
 
 /// The prefix a labelled tag starts with unless the user sets another.
-/// TRD 1.4 section 40.2 (owner D-K A): the labelled tag
+/// TRD 1.4 section 40.2: the labelled tag
 /// prefix is `RDT`, and the fixed tag is `[RDT]` ([`DEFAULT_TAG`]).
 pub const DEFAULT_LABEL_PREFIX: &str = "RDT";
 
-/// The longest label a tag accepts (TRD section 12.1), so a tag cannot dominate
+/// The longest label a tag accepts (TRD section 13.0.1), so a tag cannot dominate
 /// the text it replaces. Defined here rather than in the command layer because
 /// label derivation in the engine is bounded by the same limit.
 pub const MAX_LABEL_LEN: usize = 32;
@@ -99,12 +99,12 @@ pub fn labelled_with_default_prefix() -> ReplacementMode {
     }
 }
 
-/// Check a labelled-tag prefix (TRD sections 12.1 and 35.2): empty, or at most
+/// Check a labelled-tag prefix (TRD sections 13.0.1 and 38.1.1): empty, or at most
 /// 32 ASCII letters, digits and hyphens, so a prefix can never close or break
 /// its tag.
 ///
 /// Rejected with [`RedactifyError::InvalidSettings`] rather than `InvalidRule`:
-/// the prefix is a setting, not a rule, and TRD section 12.1 names this
+/// the prefix is a setting, not a rule, and TRD section 13.0.1 names this
 /// variant. The message names the constraint that failed.
 pub fn validate_label_prefix(prefix: &str) -> crate::error::Result<()> {
     if prefix.len() > 32 {
@@ -173,7 +173,7 @@ pub fn label_discloses_pattern(label: &str, pattern: &str) -> bool {
     }
 
     // The same comparison under Unicode **simple** case folding, which is the
-    // fold the numbering key uses (TRD section 35.2.1 rule 4). The two folds
+    // fold the numbering key uses (TRD section 38.1.1.1 rule 4). The two folds
     // disagree once the ASCII filter is applied -- `to_lowercase` maps
     // `I-dot-above` (U+0130) to `i`, simple case folding maps `long-s` (U+017F)
     // to `s` -- so a label can disclose a pattern under one and not the other.
@@ -187,7 +187,7 @@ pub fn label_discloses_pattern(label: &str, pattern: &str) -> bool {
 
 impl Default for ReplacementMode {
     fn default() -> Self {
-        // Fixed, per TRD section 35.1: a job that does not opt in behaves as
+        // Fixed, per TRD section 38.1: a job that does not opt in behaves as
         // before, and the fixed tag is the least surprising replacement.
         Self::Fixed {
             value: DEFAULT_TAG.to_string(),
@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn the_wire_name_of_the_blank_mode_is_blank() {
-        // TRD section 35.1 names the variant `Blank`. The frontend and the
+        // TRD section 38.1 names the variant `Blank`. The frontend and the
         // settings file both use that name, so it is part of the contract.
         let json = serde_json::to_string(&ReplacementMode::Blank { fill: ' ' }).expect("json");
         assert!(json.contains("\"blank\""), "got: {json}");
@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn blank_writes_a_space_and_preserves_newlines() {
-        // TRD section 35.1: "One space per character, preserving newlines."
+        // TRD section 38.1: one space per matched character, newlines preserved.
         // A block character would be visible in the output; a space is not.
         let written = replacement_for(
             &ReplacementMode::Blank { fill: ' ' },
@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn the_default_mode_is_the_fixed_tag() {
-        // TRD section 35.1: "Fixed is the default, so a job that does not opt
+        // TRD section 38.1: "Fixed is the default, so a job that does not opt
         // in behaves as before."
         assert_eq!(
             ReplacementMode::default(),

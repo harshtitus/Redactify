@@ -1,7 +1,5 @@
-//! D-143 (draft TRD amendment, `docs/Reports/12122026_TRD_MANUAL_REGIONS_AMENDMENT.md`):
-//! manual region redaction. Written before the feature, so it fails to build
-//! until `set_manual_regions`, `clear_manual_regions`, `render_page_preview`
-//! and `models::Region` exist. Requirement ids MR-1 to MR-8 are in
+//! TRD 1.4 section 80: manual region redaction, through the command path.
+//! Requirement ids MR-1 to MR-8 are in
 //! `docs/REQUIREMENT_TRACEABILITY.md`.
 //!
 //! Command path (`service::apply_redactions`). Outputs are read with the `image`

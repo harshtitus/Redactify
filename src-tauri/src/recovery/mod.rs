@@ -1,4 +1,4 @@
-//! Recovery mapping and reconstruction (TRD sections 36-38, 43; TRD 1.4
+//! Recovery mapping and reconstruction (TRD sections 39, 42-43, 52; TRD 1.4
 //! sections 44 and 47-48).
 //!
 //! The mapping records, for every redaction, the original value *and* the
@@ -36,7 +36,7 @@ pub use parts::{OriginalPart, PartsOutcome};
 ///
 /// Version 2 records the tag written in place of each original value, so
 /// restoration knows what to search for. In version 1 the field was unused and
-/// always empty, and restoration skipped such entries (TRD section 38.2).
+/// always empty, and restoration skipped such entries (TRD section 43.2).
 pub const PAYLOAD_VERSION: u32 = 2;
 
 /// Payload format version for the rehydration-capable reversible workflow
@@ -44,7 +44,7 @@ pub const PAYLOAD_VERSION: u32 = 2;
 pub const REHYDRATION_PAYLOAD_VERSION: u32 = 3;
 
 /// The one payload format this release writes, for every reversible job
-/// (TRD 1.4 RFV-06, owner decision D-69). [`PAYLOAD_VERSION`] (2) and 1 are
+/// (TRD 1.4 RFV-06). [`PAYLOAD_VERSION`] (2) and 1 are
 /// read for compatibility, never written. Format 4 replaces this once its
 /// writer is enabled after the independent review (RFV-07).
 pub const WRITTEN_PAYLOAD_VERSION: u32 = if crypto::v4::writer_enabled() {
@@ -69,7 +69,7 @@ pub enum RecoveryMode {
 }
 
 /// Which format adapter produced the redacted document
-/// (TRD 1.3 section 48.2 `format_metadata`).
+/// (TRD 1.4 section 48.2 `format_metadata`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FormatMetadata {
     pub adapter: String,
@@ -81,7 +81,7 @@ fn default_adapter_version() -> String {
     "1.0".to_string()
 }
 
-/// One restorable redaction (TRD section 38).
+/// One restorable redaction (TRD section 43).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecoveryEntry {
     pub id: String,
@@ -126,27 +126,27 @@ pub struct RecoveryPayload {
     /// Which workflow this payload belongs to. Absent in a version 1 or 2
     /// payload written by an earlier build; such a payload deserialises as
     /// [`RecoveryMode::Standard`], which is the only mode those versions may
-    /// carry (TRD 1.3 section 48.3).
+    /// carry (TRD 1.4 section 48.3).
     #[serde(default)]
     pub recovery_mode: RecoveryMode,
     /// A stable identifier for this recovery package
-    /// (TRD 1.3 section 48.2). Written only at version 3.
+    /// (TRD 1.4 section 48.2). Written only at version 3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recovery_id: Option<String>,
     /// The placeholder configuration the redaction ran with, so the
     /// reconciliation engine can recognise the identifier shape without
-    /// trusting the caller to supply one (TRD 1.3 section 48.2). Version 3.
+    /// trusting the caller to supply one (TRD 1.4 section 48.2). Version 3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder_configuration: Option<PlaceholderConfig>,
-    /// The placeholder mapping (TRD 1.3 sections 41.3 and 48.2). Version 3
+    /// The placeholder mapping (TRD 1.4 sections 41.3 and 48.2). Version 3
     /// only; its presence is what distinguishes an rehydration-capable payload.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder_mapping: Option<PlaceholderMapping>,
     /// The adapter that produced the redacted document, as provenance
-    /// evidence for the recovery association (TRD 1.3 section 44.3).
+    /// evidence for the recovery association (TRD 1.4 section 44.3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format_metadata: Option<FormatMetadata>,
-    /// WP2 / D-F P1: a random, non-sensitive job nonce recorded at redaction
+    /// WP2 / TRD 44.3: a random, non-sensitive job nonce recorded at redaction
     /// and surfaced in the reconciliation report, so the user can tie a
     /// returned document to this hand-off. Never derived from any value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -164,7 +164,7 @@ pub struct RecoveryPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rehydration: Option<RehydrationSupport>,
     /// Original images and document-properties parts the job changed, kept
-    /// so restore can put them back (owner decisions D-74, D-75). Absent in
+    /// so restore can put them back (TRD section 43.4). Absent in
     /// containers written before the field existed and for formats it does
     /// not apply to; an older reader ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -182,14 +182,14 @@ pub struct RehydrationSupport {
 }
 
 /// Format 4 payload number (TRD 1.4 RFV-04). Read always; written only when
-/// [`crypto::v4::writer_enabled`] (RFV-07, D-69).
+/// [`crypto::v4::writer_enabled`] (RFV-07).
 pub const V4_PAYLOAD_VERSION: u32 = crypto::v4::FORMAT_VERSION;
 
 /// Document identity and integrity hashes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocumentIdentity {
     /// A stable identifier for the document
-    /// (TRD 1.3 section 48.2). Derived from the original document's hash, so
+    /// (TRD 1.4 section 48.2). Derived from the original document's hash, so
     /// it needs no separate store. Absent in containers written before the
     /// field existed.
     #[serde(default)]
@@ -202,7 +202,7 @@ pub struct DocumentIdentity {
     ///
     /// For the rehydration-capable workflow this is provenance information only: the
     /// returned document is expected to have changed, and restoration must
-    /// not treat it as an equality requirement (TRD 1.3 section 44.2).
+    /// not treat it as an equality requirement (TRD 1.4 section 44.2).
     pub redacted_sha256: String,
 }
 
@@ -218,16 +218,16 @@ pub struct RecoveryMapping {
     /// The placeholder mapping, present only for the rehydration-capable workflow.
     pub placeholder_mapping: Option<PlaceholderMapping>,
     /// The placeholder configuration in force, recorded so the payload can
-    /// carry it (TRD 1.3 section 48.2).
+    /// carry it (TRD 1.4 section 48.2).
     pub placeholder_config: Option<PlaceholderConfig>,
     /// The adapter that produced the redacted document.
     pub format_metadata: Option<FormatMetadata>,
-    /// WP2 / D-F P1: the job nonce carried into the payload.
+    /// WP2 / TRD 44.3: the job nonce carried into the payload.
     pub job_nonce: Option<String>,
     /// The residual-risk warnings the job raised (TRD 1.4 section 59.7),
     /// carried into the payload. Version 3 only.
     pub residual_warnings: Option<Vec<String>>,
-    /// Original images and properties parts (D-74, D-75); see
+    /// Original images and properties parts (TRD 43.4); see
     /// [`RecoveryMapping::record_original_parts`].
     pub original_parts: Vec<OriginalPart>,
 }
@@ -327,10 +327,10 @@ impl RecoveryMapping {
     /// A standard mapping is a version 2 payload; an rehydration-capable mapping is a
     /// version 3 payload that carries the recovery identifier, the
     /// placeholder configuration and the placeholder mapping
-    /// (TRD 1.3 section 48.2).
+    /// (TRD 1.4 section 48.2).
     pub fn to_payload(&self) -> RecoveryPayload {
-        // Every reversible job writes format 3 (TRD 1.4 RFV-06, owner decision
-        // D-69): a release writes exactly one format, the newest it enables.
+        // Every reversible job writes format 3 (TRD 1.4 RFV-06):
+        // a release writes exactly one format, the newest it enables.
         // A standard (fixed or blank) job is a format 3 payload in the
         // `standard` recovery mode, with no placeholder mapping; only a
         // rehydration-capable job adds the mapping. Formats 1 and 2 are still
@@ -370,10 +370,10 @@ impl RecoveryMapping {
     }
 
     /// Record the original bytes of every image and document-properties part
-    /// the job changed or removed (D-74, D-75), once the output exists.
+    /// the job changed or removed (TRD 43.4), once the output exists.
     pub fn record_original_parts(&mut self, input: &Path, output: &Path) -> Result<()> {
         self.original_parts = parts::changed_parts(input, output)?;
-        // D-142: a match painted out of a scanned PDF page leaves no tag to
+        // TRD 43.4: a match painted out of a scanned PDF page leaves no tag to
         // restore from, so the whole original travels in the encrypted payload.
         let painted = self.entries.iter().any(|entry| {
             entry
@@ -423,20 +423,19 @@ pub fn create_recovery_file(
     let mut payload = mapping.to_payload();
     check_counts(&payload)?;
     let container = if crypto::v4::writer_enabled() {
-        // Format 4 only when the reviewed writer is enabled (RFV-07, D-69).
+        // Format 4 only when the reviewed writer is enabled (RFV-07, TRD 48.5.1).
         payload.format_version = V4_PAYLOAD_VERSION;
         payload.rehydration = Some(rehydration_support_for(&payload));
         encrypt_payload_v4(&payload, password)?
     } else {
         // The serialised payload holds every original value in plaintext, so
-        // its buffer is wiped when it goes out of scope (TRD 1.4 section 53,
-        // D-72).
+        // its buffer is wiped when it goes out of scope (TRD 1.4 section 53).
         let json = zeroize::Zeroizing::new(
             serde_json::to_vec(&payload).map_err(|_| RedactifyError::EncryptionError)?,
         );
         crypto::encrypt(&json, password, KdfParams::default())?
     };
-    // A container the reader would refuse must not be written (D-142: a
+    // A container the reader would refuse must not be written (TRD 43.4: a
     // recorded whole document can be large).
     if container.len() as u64 > MAX_CONTAINER_BYTES {
         return Err(RedactifyError::ResourceLimitExceeded);
@@ -462,8 +461,8 @@ pub(crate) fn rehydration_support_for(payload: &RecoveryPayload) -> RehydrationS
             supported: true,
             reason: None,
         },
-        // TRD 48.2 (DEV-19, D-111): a labelled job in a format not rated for
-        // rehydration (D-66) says so, rather than looking like a fixed or
+        // TRD 48.2 (DEV-19): a labelled job in a format not rated for
+        // rehydration says so, rather than looking like a fixed or
         // blank job. A labelled job is one whose entries carry a label.
         RecoveryMode::Standard => {
             let labelled = payload.redactions.iter().any(|entry| entry.label.is_some());
@@ -487,10 +486,10 @@ pub(crate) fn rehydration_support_for(payload: &RecoveryPayload) -> RehydrationS
 }
 
 /// Serialise and encrypt a payload as a format 4 container, with `a2id-1`
-/// parameters calibrated upward from the floor (D-70).
+/// parameters calibrated upward from the floor (TRD 48.5.3).
 fn encrypt_payload_v4(payload: &RecoveryPayload, password: &str) -> Result<Vec<u8>> {
     let json = zeroize::Zeroizing::new(
-        // DEV-18 (D-112): canonical, so the bytes are deterministic.
+        // DEV-18 (TRD 48.5.3): canonical, so the bytes are deterministic.
         crypto::v4::canonical_json(payload)?,
     );
     let params = crypto::v4::calibrate(std::time::Duration::from_millis(500));
@@ -498,7 +497,7 @@ fn encrypt_payload_v4(payload: &RecoveryPayload, password: &str) -> Result<Vec<u
 }
 
 /// Upgrade any readable recovery container to format 4 (TRD 1.4 section
-/// 48.5.5, owner decisions D-69 and D-70): an explicit user action only.
+/// 48.5.5): an explicit user action only.
 ///
 /// Refused with [`RedactifyError::CommandNotPermitted`] while the format 4
 /// writer is disabled (RFV-07). See [`upgrade_recovery_file_unchecked`] for
@@ -566,7 +565,7 @@ pub fn upgrade_recovery_file_unchecked(
     result
 }
 
-/// The largest recovery container the engine will read (TRD 1.3 section 76
+/// The largest recovery container the engine will read (TRD 1.4 section 76
 /// constraint 15: malformed recovery data must not trigger unbounded resource
 /// allocation). A container for even the largest supported document is a few
 /// megabytes; 256 MiB leaves an order of magnitude of headroom.
@@ -593,12 +592,12 @@ pub fn read_recovery_file(path: &Path, password: &str) -> Result<RecoveryPayload
     let payload: RecoveryPayload =
         serde_json::from_slice(&json).map_err(|_| RedactifyError::InvalidRecoveryFile)?;
     check_counts(&payload)?;
-    // A version 1 container restores as before (TRD sections 38.2 and 53):
+    // A version 1 container restores as before (TRD sections 43.2 and 64):
     // its entries carry no `replacement`, and restoration skips entries with
     // no recorded tag. A version NEWER than this build understands must be
     // refused, not half-parsed.
     //
-    // TRD 1.3 section 48.3: a standard container is never silently
+    // TRD 1.4 section 48.3: a standard container is never silently
     // interpreted as an rehydration-capable one, and the other way round. The mode is
     // validated against the schema version before the contents are trusted.
     // The payload number must match the envelope it arrived in: format 4
@@ -615,7 +614,7 @@ pub fn read_recovery_file(path: &Path, password: &str) -> Result<RecoveryPayload
                 return Err(RedactifyError::InvalidRecoveryFile);
             }
         }
-        // Format 3 carries either workflow (D-69). A standard payload must not
+        // Format 3 carries either workflow (TRD 48.5.1). A standard payload must not
         // carry a mapping, so it can never be read as rehydration-capable; a
         // rehydration-capable one is validated in full.
         REHYDRATION_PAYLOAD_VERSION | V4_PAYLOAD_VERSION => match payload.recovery_mode {
@@ -634,7 +633,7 @@ pub fn read_recovery_file(path: &Path, password: &str) -> Result<RecoveryPayload
 }
 
 /// A stable document identifier derived from the original document's hash
-/// (TRD 1.3 section 48.2).
+/// (TRD 1.4 section 48.2).
 pub fn document_id_for(original_sha256: &str) -> String {
     format!(
         "document-{}",
@@ -643,7 +642,7 @@ pub fn document_id_for(original_sha256: &str) -> String {
 }
 
 /// A stable recovery-package identifier derived from the original document's
-/// hash (TRD 1.3 section 48.2).
+/// hash (TRD 1.4 section 48.2).
 pub fn recovery_id_for(original_sha256: &str) -> String {
     format!(
         "recovery-{}",
@@ -652,15 +651,16 @@ pub fn recovery_id_for(original_sha256: &str) -> String {
 }
 
 /// Validate an rehydration-capable payload's schema before its contents are trusted
-/// (TRD 1.3 sections 44.2 and 48.4).
+/// (TRD 1.4 sections 44.2 and 48.4).
 ///
 /// Checks the recovery mode, the mapping schema version, the association
 /// between the mapping and the document identity, and the syntax and
 /// uniqueness of every placeholder identifier. A mapping the engine cannot
 /// interpret unambiguously is refused rather than half-restored.
 /// Occurrences and redaction entries a payload may hold (TRD 1.4 section
-/// 54.8; DEV-25, D-106). Ten per entity at the 100 000-entity cap.
+/// 54.8; DEV-25). Ten per entity at the 100 000-entity cap.
 pub const MAX_OCCURRENCES: usize = 1_000_000;
+/// The most redaction entries a recovery payload may hold.
 pub const MAX_REDACTION_ENTRIES: usize = 1_000_000;
 
 /// Refuse a payload whose counts would drive unbounded work, on write and on
@@ -681,6 +681,8 @@ pub fn check_counts(payload: &RecoveryPayload) -> Result<()> {
     Ok(())
 }
 
+/// Refuse a rehydration payload that is inconsistent or too large to process
+/// (TRD 48.4).
 pub fn validate_rehydration_payload(payload: &RecoveryPayload) -> Result<()> {
     if !matches!(
         payload.format_version,
@@ -701,7 +703,7 @@ pub fn validate_rehydration_payload(payload: &RecoveryPayload) -> Result<()> {
     // A configuration or identifier the engine cannot interpret makes the
     // whole payload unusable, so the payload is refused as an invalid
     // recovery file rather than passing a settings error upward
-    // (TRD 1.3 section 48.4).
+    // (TRD 1.4 section 48.4).
     if let Some(config) = &payload.placeholder_configuration {
         crate::placeholder::validation::validate_config(config)
             .map_err(|_| RedactifyError::InvalidRecoveryFile)?;
@@ -712,7 +714,7 @@ pub fn validate_rehydration_payload(payload: &RecoveryPayload) -> Result<()> {
         .as_ref()
         .unwrap_or(&default_config);
     // A bounded mapping keeps a crafted payload from driving unbounded work
-    // in reconciliation and restoration (TRD 1.3 section 76 constraint 15).
+    // in reconciliation and restoration (TRD 1.4 section 76 constraint 15).
     // One entity per matched value; even a document at the 512 MiB job limit
     // cannot plausibly need more distinct entities than this.
     const MAX_ENTITIES: usize = 100_000;
@@ -732,7 +734,7 @@ pub fn validate_rehydration_payload(payload: &RecoveryPayload) -> Result<()> {
 
 /// Verify the redacted document matches the mapping.
 ///
-/// TRD section 43: if the redacted document hash differs, recovery must stop.
+/// TRD section 52: if the redacted document hash differs, recovery must stop.
 pub fn validate_against_document(payload: &RecoveryPayload, redacted: &Path) -> Result<()> {
     let actual = hash_file(redacted)?;
     if actual != payload.document.redacted_sha256 {
@@ -752,7 +754,7 @@ pub fn restore_text(text: &str, entries: &[RecoveryEntry]) -> Result<String> {
 
 /// [`restore_text`] over borrowed entries, so a caller that selects a subset
 /// of a payload's entries does not have to clone their original values (TRD
-/// 1.4 section 53: avoid cloning sensitive strings, D-72).
+/// 1.4 section 53: avoid cloning sensitive strings).
 pub fn restore_text_refs(text: &str, entries: &[&RecoveryEntry]) -> Result<String> {
     let mut result = text.to_string();
     let mut ordered: Vec<&RecoveryEntry> = entries.to_vec();
@@ -889,7 +891,7 @@ mod tests {
         assert!(!as_text.contains("StrongPassword123!"));
     }
 
-    /// TRD 1.4 RFV-06 (owner decision D-69): a release writes exactly one
+    /// TRD 1.4 RFV-06: a release writes exactly one
     /// format. A standard (fixed or blank) job writes format 3 in the
     /// `standard` mode, with no placeholder mapping, and reads back as such.
     #[test]
@@ -1054,7 +1056,7 @@ mod tests {
         assert_eq!(restore_text("unchanged", &entries).unwrap(), "unchanged");
     }
 
-    /// A version 1 container still opens (TRD sections 38.2 and 53). Its
+    /// A version 1 container still opens (TRD sections 43.2 and 64). Its
     /// entries carry no usable tag, so restoration is a no-op -- but refusing
     /// the container outright would strand every recovery file written before
     /// version 2 existed.
@@ -1115,7 +1117,7 @@ mod tests {
     }
 
     /// A version 3 payload round-trips with its placeholder mapping, and the
-    /// mode and identifiers survive the container (TRD 1.3 section 48.2).
+    /// mode and identifiers survive the container (TRD 1.4 section 48.2).
     /// A rehydration-capable mapping used by the format 4 tests.
     fn rehydration_mapping() -> RecoveryMapping {
         RecoveryMapping {
@@ -1148,7 +1150,7 @@ mod tests {
         }
     }
 
-    /// TRD 1.4 section 48.5.5 (D-69): migrating a format 3 container to
+    /// TRD 1.4 section 48.5.5: migrating a format 3 container to
     /// format 4 writes a NEW file, keeps the mapping, the mode and the job
     /// nonce, records rehydration as supported, and leaves the original
     /// readable and unchanged.
@@ -1238,7 +1240,7 @@ mod tests {
         assert!(upgrade_recovery_file_unchecked(&v3, &v3, "pw").is_err());
     }
 
-    /// RFV-07 (D-69): with the format 4 writer disabled -- the default build
+    /// RFV-07 (TRD 48.5.1): with the format 4 writer disabled -- the default build
     /// -- the user-facing upgrade is refused and nothing is written.
     #[test]
     fn the_upgrade_is_refused_while_the_writer_is_disabled() {
@@ -1329,7 +1331,7 @@ mod tests {
         );
     }
 
-    /// TRD 1.3 section 48.3: a standard container is never silently
+    /// TRD 1.4 section 48.3: a standard container is never silently
     /// interpreted as an rehydration-capable one. A version 2 payload claiming the
     /// rehydration-capable mode is refused.
     #[test]
@@ -1392,7 +1394,7 @@ mod tests {
     }
 
     /// A version 3 payload without a placeholder mapping is not a valid
-    /// rehydration-capable container (TRD 1.3 section 48.4).
+    /// rehydration-capable container (TRD 1.4 section 48.4).
     #[test]
     fn a_version_three_payload_without_a_mapping_is_refused() {
         let dir = tempfile::tempdir().unwrap();
@@ -1420,7 +1422,7 @@ mod tests {
     }
 
     /// The mapping must be tied to the payload's document identity
-    /// (TRD 1.3 section 48.4).
+    /// (TRD 1.4 section 48.4).
     #[test]
     fn a_mapping_tied_to_another_document_is_refused() {
         let dir = tempfile::tempdir().unwrap();
@@ -1453,7 +1455,7 @@ mod tests {
     }
 
     /// A malformed identifier inside the mapping makes the whole payload
-    /// unusable: restoration would be ambiguous (TRD 1.3 section 48.4).
+    /// unusable: restoration would be ambiguous (TRD 1.4 section 48.4).
     #[test]
     fn a_mapping_with_a_malformed_identifier_is_refused() {
         let dir = tempfile::tempdir().unwrap();
@@ -1491,7 +1493,7 @@ mod tests {
         write_and_reject(&dir, &payload);
     }
 
-    /// WP2 / D-F P1: a job nonce recorded in the payload survives the
+    /// WP2 / TRD 44.3: a job nonce recorded in the payload survives the
     /// encrypted container round trip. The nonce is random, never derived
     /// from any value, and is the non-sensitive hand-off identity.
     #[test]
@@ -1542,7 +1544,7 @@ mod tests {
     }
 }
 
-/// TRD 53 (DEV-3, D-91): wipe the original value when this is dropped. The
+/// TRD 53 (DEV-3): wipe the original value when this is dropped. The
 /// allocator may still hold an earlier copy, so this narrows retention; it
 /// does not promise erasure (53).
 impl Drop for RecoveryEntry {
@@ -1566,7 +1568,7 @@ pub fn job_container_path(output: &Path) -> std::path::PathBuf {
 
 #[cfg(test)]
 mod dev25_counts {
-    //! TRD 1.4 section 54.8 (DEV-25, D-106).
+    //! TRD 1.4 section 54.8 (DEV-25).
     use super::*;
 
     fn bare_payload() -> RecoveryPayload {

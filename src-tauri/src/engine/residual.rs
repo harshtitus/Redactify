@@ -57,7 +57,7 @@ pub struct ResidualRiskOptions {
     /// W1: a surviving person candidate must repeat at least this many times
     /// (configurable, default 2).
     pub person_threshold: usize,
-    /// W3: the fixed OCR confidence floor (owner decision: 0.80).
+    /// W3: the fixed OCR confidence floor (TRD section 59.7: 0.80).
     pub ocr_confidence_floor: f32,
 }
 
@@ -89,8 +89,8 @@ pub struct SegmentInput<'a> {
 
 /// The rules W2 runs: every enabled rule the user classified as a date rule.
 ///
-/// A rule is date-classified when its name or label names a date. The owner's
-/// choice is that only dates matched by enabled date rules are flagged, so a
+/// A rule is date-classified when its name or label names a date. The TRD's
+/// rule (section 59.7) is that only dates matched by enabled date rules are flagged, so a
 /// job with no date rule produces no W2 warnings at all.
 fn date_rules(rules: &[RedactionRule]) -> Vec<&RedactionRule> {
     rules
@@ -171,7 +171,7 @@ pub fn assess(
         min_score: 0.5,
         kinds: vec![CandidateKind::Person],
         max_results: 0,
-        // W1 is unchanged by D-119: the keyword window serves review only.
+        // W1 does not use the keyword window; it serves review only (TRD 59.5).
         keyword_window: 0,
         extra_keywords: Vec::new(),
         name_sequences: false,
@@ -390,7 +390,7 @@ mod tests {
 
     #[test]
     fn a_name_an_enabled_rule_covers_is_not_flagged() {
-        // The owner's Q5: values matched by an enabled rule are excluded.
+        // TRD section 59.7: values matched by an enabled rule are excluded.
         let rules = vec![rule("r1", "Jane Smith", "name rule")];
         let text = "Name: Jane Smith. Then Jane Smith left again.";
         let warnings = assess(
@@ -428,7 +428,7 @@ mod tests {
 
     #[test]
     fn a_date_in_the_same_sentence_as_a_tag_is_flagged() {
-        // TRD 1.4 section 59.7 W2, owner Q7: only dates matched by enabled
+        // TRD 1.4 section 59.7 W2: only dates matched by enabled
         // date rules count.
         let rules = vec![rule("r-date", r"\b\d{2}/\d{2}/\d{4}\b", "Invoice date")];
         let text = "On 12/03/2024 the [RDT-SSN-0001] was filed.";
@@ -487,7 +487,7 @@ mod tests {
 
     #[test]
     fn low_confidence_ocr_words_are_aggregated_per_segment() {
-        // TRD 1.4 section 59.7 W3: fixed floor 0.80 (owner Q8).
+        // TRD 1.4 section 59.7 W3: fixed floor 0.80.
         let low = vec![
             LowConfidenceOcrWord {
                 segment_id: "s1".to_string(),
@@ -525,7 +525,7 @@ mod tests {
 
     #[test]
     fn the_toggle_silences_every_warning() {
-        // Owner Q10: the settings switch disables the whole pass.
+        // TRD section 59.7: the settings switch disables the whole pass.
         let opts = ResidualRiskOptions {
             enabled: false,
             ..ResidualRiskOptions::default()

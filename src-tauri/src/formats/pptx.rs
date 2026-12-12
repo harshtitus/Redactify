@@ -1,4 +1,4 @@
-//! PPTX adapter (TRD section 30).
+//! PPTX adapter (TRD section 32).
 //!
 //! Supports slide text, text shapes, tables, speaker notes, hidden slides and
 //! document properties. PowerPoint splits text across XML elements, so each
@@ -767,7 +767,7 @@ impl DocumentAdapter for PptxAdapter {
         )]
     }
 
-    /// The core properties as they now stand (TRD section 57, input (2)). A
+    /// The core properties as they now stand (TRD section 69, input (2)). A
     /// job that sanitised metadata blanked them, so the scan finds nothing; a
     /// job that did not leaves the original values for the rules to find.
     fn metadata_fields(&self) -> Vec<String> {
@@ -804,7 +804,7 @@ impl DocumentAdapter for PptxAdapter {
         true
     }
 
-    /// Whether the comments were inspected (TRD section 27).
+    /// Whether the comments were inspected (TRD section 29).
     ///
     /// Every `ppt/comments` member is read as a content segment, so its text
     /// passes through the same rules as slide text.
@@ -821,7 +821,7 @@ impl DocumentAdapter for PptxAdapter {
         Vec::new()
     }
 
-    /// Every member's decompressed bytes (TRD section 57, input (3)): a value
+    /// Every member's decompressed bytes (TRD section 69, input (3)): a value
     /// in a property part or any other XML member is caught here even though
     /// it is no slide run.
     fn raw_container_bytes(&self) -> Result<Vec<Vec<u8>>> {
@@ -1375,8 +1375,8 @@ mod tests {
 }
 
 #[cfg(test)]
-mod d127_entities {
-    //! D-127: slide text is decoded for matching and encoded once on write.
+mod ooxml_entities {
+    //! TRD 32: slide text is decoded for matching and encoded once on write.
     use super::*;
     use std::io::Read;
 

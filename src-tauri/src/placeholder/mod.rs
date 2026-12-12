@@ -1,4 +1,4 @@
-//! Placeholder management (TRD 1.3 section 40).
+//! Placeholder management (TRD 1.4 section 40).
 //!
 //! A placeholder is a non-sensitive identifier (`RDT-PERSON-0001`) that
 //! replaces a sensitive value in an AI-assisted reversible redaction. The

@@ -1,4 +1,4 @@
-//! TRD 1.4 section 13.0.2 (DEF-5 option A, D-120): the optional rule fields
+//! TRD 1.4 section 13.0.2 (DEF-5 option A): the optional rule fields
 //! `rule_version`, `validator`, `reference_list` and `context` are checked
 //! wherever a rule is accepted, and a custom rule's validator sets its match
 //! confidence. Command path, synthetic data only.

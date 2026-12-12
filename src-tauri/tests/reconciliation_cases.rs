@@ -1,5 +1,5 @@
-//! TRD 1.4 section 63.3, cases 11, 14, 15 and 16 (DEV-27, D-108; 15 and 16 amended by
-//! D-128), through the real DOCX, XLSX and PPTX adapters and the format gate. Synthetic documents only.
+//! TRD 1.4 section 63.3, cases 11, 14, 15 and 16 (DEV-27; 15 and 16 amended later),
+//! through the real DOCX, XLSX and PPTX adapters and the format gate. Synthetic documents only.
 
 use std::io::Write as _;
 use std::path::Path;
@@ -146,7 +146,7 @@ fn status_in_package(name: &str, members: &[(&str, String)]) -> PlaceholderStatu
 
 #[test]
 fn case_15_a_tag_moved_to_another_spreadsheet_cell_is_an_exact_match() {
-    // D-128: spreadsheets are rated for rehydration; a tag is found wherever
+    // TRD 37.5: spreadsheets are rated for rehydration; a tag is found wherever
     // the external tool moved it.
     let members = [
         ("[Content_Types].xml", "<?xml version=\"1.0\"?><Types/>".to_string()),
@@ -182,7 +182,7 @@ fn case_16_a_tag_moved_to_another_slide_is_an_exact_match() {
 
 #[test]
 fn an_image_is_still_refused_before_it_is_opened_and_a_pdf_is_accepted() {
-    // PDF is rated since D-138; images stay unrated (DEF-15 remainder).
+    // PDF is rated since TRD 37.5; images stay unrated (DEF-15 remainder).
     let error = redactify_lib::restoration::ensure_rehydration_path(Path::new("returned.png"))
         .expect_err("png");
     assert!(matches!(

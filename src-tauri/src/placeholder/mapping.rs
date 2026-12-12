@@ -1,4 +1,4 @@
-//! Placeholder data models (TRD 1.3 sections 41.1-41.4).
+//! Placeholder data models (TRD 1.4 sections 41.1-41.4).
 //!
 //! `PlaceholderEntity.original_value` is sensitive information. It must stay
 //! in the Rust backend and only ever be serialised into the encrypted
@@ -12,10 +12,10 @@ use serde::{Deserialize, Serialize};
 use crate::models::DocumentLocation;
 
 /// Schema version of the placeholder mapping inside a recovery payload
-/// (TRD 1.3 sections 41.3 and 48.4).
+/// (TRD 1.4 sections 41.3 and 48.4).
 pub const MAPPING_VERSION: u32 = 1;
 
-/// One sensitive value and every place it was replaced (TRD 1.3 section 41.1).
+/// One sensitive value and every place it was replaced (TRD 1.4 section 41.1).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlaceholderEntity {
     pub entity_id: String,
@@ -25,7 +25,7 @@ pub struct PlaceholderEntity {
     pub occurrences: Vec<PlaceholderOccurrence>,
 }
 
-/// One location where an entity appeared (TRD 1.3 section 41.2).
+/// One location where an entity appeared (TRD 1.4 section 41.2).
 ///
 /// The location is format-aware: the pipeline records the adapter's own
 /// location for each occurrence, falling back to the segment's location, and
@@ -39,12 +39,12 @@ pub struct PlaceholderOccurrence {
     /// future matching strategy. `None` today: a context hash derived from
     /// text that can itself contain neighbouring sensitive values risks
     /// exposing them, so it is only computed when a consumer can prove it
-    /// safe (TRD 1.3 section 41.2).
+    /// safe (TRD 1.4 section 41.2).
     #[serde(default)]
     pub original_context_hash: Option<String>,
     /// The exact text this occurrence replaced (TRD 1.4 section 41.2).
     ///
-    /// An entity groups occurrences by their normalised value (D-71), so one
+    /// An entity groups occurrences by their normalised value, so one
     /// entity can cover `Proposal` and `proposal`; restoring each occurrence
     /// from the entity's single `original_value` would change the case of the
     /// second. Each occurrence therefore carries its own text, and restoration
@@ -56,7 +56,7 @@ pub struct PlaceholderOccurrence {
 }
 
 /// The complete placeholder-to-entity mapping for one document
-/// (TRD 1.3 section 41.3). Serialised only inside the encrypted payload.
+/// (TRD 1.4 section 41.3). Serialised only inside the encrypted payload.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlaceholderMapping {
     pub mapping_id: String,
@@ -65,7 +65,7 @@ pub struct PlaceholderMapping {
     pub mapping_version: u32,
 }
 
-/// The frontend-safe representation of an entity (TRD 1.3 section 41.4).
+/// The frontend-safe representation of an entity (TRD 1.4 section 41.4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaceholderSummary {
     pub placeholder: String,
@@ -73,7 +73,7 @@ pub struct PlaceholderSummary {
     pub occurrence_count: usize,
 }
 
-/// Configuration of the placeholder identifier format (TRD 1.3 section 40.2).
+/// Configuration of the placeholder identifier format (TRD 1.4 section 40.2).
 ///
 /// The default reproduces the recommended format: `RDT-PERSON-0001`. The
 /// configuration contains no sensitive values, so it may travel over IPC and
@@ -124,7 +124,7 @@ impl Default for PlaceholderConfig {
     }
 }
 
-/// TRD 53 (DEV-3, D-91): wipe the original value when this is dropped. The
+/// TRD 53 (DEV-3): wipe the original value when this is dropped. The
 /// allocator may still hold an earlier copy, so this narrows retention; it
 /// does not promise erasure (53).
 impl Drop for PlaceholderEntity {
@@ -138,7 +138,7 @@ impl Drop for PlaceholderEntity {
 mod tests {
     use super::*;
 
-    /// TRD 1.3 section 40.2: the default configuration reproduces the
+    /// TRD 1.4 section 40.2: the default configuration reproduces the
     /// recommended format.
     #[test]
     fn the_default_configuration_matches_the_recommended_format() {
@@ -153,7 +153,7 @@ mod tests {
     }
 
     /// A summary never carries the original value: the struct has nowhere to
-    /// put one, which is the requirement stated in TRD 1.3 section 41.4.
+    /// put one, which is the requirement stated in TRD 1.4 section 41.4.
     #[test]
     fn a_summary_carries_only_counts_and_categories() {
         let summary = PlaceholderSummary {

@@ -1,4 +1,4 @@
-//! Restore of a reversible DOCX job (TRD sections 35.3 and 43).
+//! Restore of a reversible DOCX job (TRD sections 38.1.2 and 52).
 //!
 //! Two defects made restoring a real document fail, and both are covered here.
 //! Each one hid the other: the first aborted the run before the second could be
@@ -167,7 +167,7 @@ fn two_values_redacted_from_one_run_restore() {
 
     let redacted = member_text(&output, "word/document.xml");
     assert!(
-        redacted.contains("REDACTED-"), // D-100: the job prefix is used (owner-approved)
+        redacted.contains("REDACTED-"), // TRD 40.2: the job prefix is used
         "both values must be tagged: {redacted}"
     );
 
@@ -245,7 +245,7 @@ fn a_run_holding_a_tab_does_not_stop_the_restore() {
     // the path that used to fail.
     let redacted = member_text(&output, "word/document.xml");
     assert!(
-        redacted.contains("REDACTED-"), // D-100: the job prefix is used (owner-approved)
+        redacted.contains("REDACTED-"), // TRD 40.2: the job prefix is used
         "both values must be tagged: {redacted}"
     );
 

@@ -1,4 +1,4 @@
-//! Run one manual-region job through the COMMAND PATH (D-143), for review.
+//! Run one manual-region job through the COMMAND PATH (TRD 80), for review.
 //!
 //! No rules: only the boxes. Irreversible. Counts only are printed.
 //!

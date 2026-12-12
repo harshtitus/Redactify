@@ -1,6 +1,6 @@
 //! Candidate scanning over the document already open in the session.
 //!
-//! TRD 17 and 54.6 (DEV-1, owner decision D-86): no candidate value reaches
+//! TRD 17 and 54.6 (DEV-1): no candidate value reaches
 //! the frontend. The scan keeps each value in the session, keyed by a sealed
 //! rule id, and returns only what a reviewer needs to decide: the kind, the
 //! score and its reasons, the count, the value's length and up to

@@ -226,3 +226,34 @@ def test_only_the_pdf_check_writes_to_the_review_folder(monkeypatch):
     review = str(Path("out_review") / "verify_redactify" / "test-1.pdf")
     assert seen.pop("verify-pdf").endswith(review)
     assert set(seen.values()) == {"callers-own"}
+
+
+def test_verbose_shows_and_logs_the_output_of_a_passing_check(monkeypatch, tmp_path, capsys):
+    """Without the option a pass prints one line and its output is lost."""
+    script = "import sys; print('shown in full'); sys.exit(int(sys.argv[1]))"
+    checks = [("demo", [sys.executable, "-c", script, "0"], False)]
+
+    assert verify_all.run_checks(checks) is True
+    assert "shown in full" not in capsys.readouterr().out
+
+    with (tmp_path / "gate.log").open("w", encoding="utf-8") as log:
+        monkeypatch.setattr(verify_all, "verbose_log", log)
+        assert verify_all.run_checks(checks) is True
+        failing = [("demo", [sys.executable, "-c", script, "3"], False)]
+        assert verify_all.run_checks(failing) is False
+
+    screen = capsys.readouterr().out
+    logged = (tmp_path / "gate.log").read_text(encoding="utf-8")
+    for text in (screen, logged):
+        # Once for each run: a failure must not repeat what was already shown.
+        assert text.count("    shown in full") == 2
+        assert "demo               PASS (exit 0)" in text
+        assert "demo               FAIL (exit 3)" in text
+        assert "took " in text
+
+
+def test_verbose_asks_the_test_runners_for_one_line_per_test():
+    assert verify_all.verbose_cmd(["cargo", "test", "-q"]) == ["cargo", "test"]
+    assert verify_all.verbose_cmd(["py", "-m", "pytest", "-q"]) == ["py", "-m", "pytest", "-v"]
+    assert verify_all.verbose_cmd(["npx", "vitest", "run", "--reporter=basic"])[-1] == "--reporter=verbose"
+    assert verify_all.verbose_cmd(["npx", "tsc"]) == ["npx", "tsc"]

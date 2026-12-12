@@ -1,4 +1,4 @@
-//! Number assignment for labelled redaction (TRD section 35.2.1).
+//! Number assignment for labelled redaction (TRD section 38.1.1.1).
 //!
 //! The number identifies a **distinct value**, not an occurrence: two
 //! occurrences of the same value, matched by the same rule, receive the same
@@ -19,7 +19,7 @@ use std::collections::HashMap;
 /// The smallest width of a number, zero padded.
 const NUMBER_WIDTH: usize = 4;
 
-/// The identity key of a matched value (TRD 1.4 section 38.1.1.1, D-A B).
+/// The identity key of a matched value (TRD 1.4 section 38.1.1.1).
 ///
 /// Token identity is the normalised VALUE, not the rule or label that matched
 /// it: the same text matched under two rules carries one tag. Case is folded
@@ -30,7 +30,7 @@ const NUMBER_WIDTH: usize = 4;
 ///
 /// Shared by irreversible labelled numbering ([`LabelNumbers`]) and reversible
 /// placeholder generation, so the two paths cannot disagree about what counts
-/// as one value (owner decision D-71).
+/// as one value (TRD section 38.1.1.1).
 pub fn value_key(value: &str, case_sensitive: bool) -> String {
     let base = base_key(value);
     if case_sensitive {
@@ -42,7 +42,7 @@ pub fn value_key(value: &str, case_sensitive: bool) -> String {
 
 /// The value key before any case folding: Unicode NFC, whitespace runs
 /// collapsed, edge non-alphanumerics stripped (TRD 1.4 section 38.1.1.1 rule 4,
-/// D-J A; DEV-10 (a)).
+/// DEV-10).
 pub fn base_key(value: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
     let composed: String = value.nfc().collect();
@@ -53,7 +53,7 @@ pub fn base_key(value: &str) -> String {
 }
 
 /// Every span's value key for one job, and the rules that matched each key
-/// (TRD 1.4 section 38.1.1.1 rules 2 and 4, D-J A; DEV-10, D-94).
+/// (TRD 1.4 section 38.1.1.1 rules 2 and 4; DEV-10).
 ///
 /// Case is folded for a value only when **every** rule that matched it is
 /// case-insensitive; otherwise every occurrence of it compares exactly. The
@@ -66,6 +66,8 @@ pub struct ValueKeys {
 }
 
 impl ValueKeys {
+    /// Decide each match's value key across the whole job (TRD 38.1.1.1). One
+    /// case-sensitive rule on a value makes its key case-sensitive.
     pub fn resolve(
         per_segment: &[(String, Vec<crate::engine::matcher::MatchSpan>)],
         rules: &[crate::models::RedactionRule],
@@ -113,7 +115,7 @@ impl ValueKeys {
             .map(String::as_str)
     }
 
-    /// The rule whose label a value is written with (D-J A): among the rules
+    /// The rule whose label a value is written with (TRD 38.1.1.1): among the rules
     /// that matched its key and that `eligible` accepts, the highest
     /// `priority`, ties broken by the smallest rule id.
     pub fn winner<'a>(
@@ -130,20 +132,20 @@ impl ValueKeys {
     }
 }
 
-/// Assigns a stable number to each distinct normalised value (D-A B).
+/// Assigns a stable number to each distinct normalised value (TRD 38.1.1.1).
 #[derive(Default)]
 pub struct LabelNumbers {
     /// Keyed by the normalised value alone: whitespace runs collapsed and
     /// edge punctuation stripped, after simple case folding for
     /// case-insensitive rules. The same text under two labels is one entry,
     /// and "Jane Smith", "Jane  Smith" and "Jane Smith." are one entity
-    /// (TRD 1.4 section 79, D-A B).
+    /// (TRD 1.4 section 79).
     assigned: HashMap<String, usize>,
     /// How many pairs have been seen, which is what the next number is.
     next: usize,
     /// Numbers the source document already uses in tag-shaped text; never
     /// assigned, so a written tag cannot repeat existing text (TRD 40.5,
-    /// DEV-9, D-99).
+    /// DEV-9).
     reserved: std::collections::HashSet<usize>,
     /// How many reserved numbers were skipped.
     skipped: usize,
@@ -155,10 +157,10 @@ impl LabelNumbers {
     /// The comparison is on the matched text as it appears in the document:
     /// exact for a case-sensitive rule, case-folded otherwise, so `Proposal`
     /// and `PROPOSAL` share a number under a case-insensitive rule
-    /// (TRD section 35.2.1, rule 4).
+    /// (TRD section 38.1.1.1, rule 4).
     pub fn number_for(&mut self, label: &str, value: &str, case_sensitive: bool) -> String {
         // The label parameter is kept for signature compatibility but is not
-        // part of the identity key (D-A B).
+        // part of the identity key (TRD 38.1.1.1).
         let _ = &label;
         self.number_for_key(&value_key(value, case_sensitive))
     }
@@ -183,7 +185,7 @@ impl LabelNumbers {
     }
 
     /// Reserve the number of every tag-shaped token in the document with this
-    /// prefix (TRD 40.5, DEV-9, D-99). Returns how many tokens were found.
+    /// prefix (TRD 40.5, DEV-9). Returns how many tokens were found.
     pub fn reserve_document_tokens<'a>(
         &mut self,
         contents: impl IntoIterator<Item = &'a str>,
@@ -257,7 +259,7 @@ mod tests {
 
     #[test]
     fn the_same_text_under_two_labels_gets_one_number() {
-        // D-A B (owner, TRD 1.4 section 79): token identity is the
+        // TRD 1.4 section 38.1.1.1: token identity is the
         // normalised value, not the (label, value) pair. The same text
         // matched under two different rules carries one token, so a reader
         // can see the two redactions were the same text.
@@ -283,7 +285,7 @@ mod tests {
 
     #[test]
     fn every_number_in_a_document_is_unique() {
-        // D-A B: the number identifies the distinct VALUE, so each distinct
+        // TRD 38.1.1.1: the number identifies the distinct VALUE, so each distinct
         // value gets exactly one number no matter how many labels matched it.
         let mut numbers = LabelNumbers::default();
         let mut seen = std::collections::HashSet::new();

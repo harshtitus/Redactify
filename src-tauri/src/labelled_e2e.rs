@@ -1,4 +1,4 @@
-//! End-to-end check for labelled redaction (TRD sections 35 and 38).
+//! End-to-end check for labelled redaction (TRD sections 38 and 43).
 //!
 //! Runs against the reference `test.pdf` at the repository root, verified by
 //! hash through [`crate::test_inputs`].
@@ -259,7 +259,7 @@ fn the_reported_words_are_removed() {
             output_path: output.to_string_lossy().to_string(),
             password: None,
             format_options: Default::default(),
-            // Labelled mode with the default prefix (RDT, D-H B)
+            // Labelled mode with the default prefix (RDT, TRD 40.2)
             replacement_mode: Some(crate::engine::replacement::labelled_with_default_prefix()),
             ocr_enabled: true,
             placeholder_config: None,
@@ -471,7 +471,7 @@ fn labelled_end_to_end() {
 
     // One number identifies one distinct VALUE. The rule is case-insensitive,
     // so `Guidelines` and `guidelines` fold to the same comparison key and
-    // share a number (TRD section 35.2.1, rule 4) -- the reader must not learn
+    // share a number (TRD section 38.1.1.1, rule 4) -- the reader must not learn
     // that the document used two capitalisations.
     assert_eq!(
         per_number.len(),
@@ -569,7 +569,7 @@ fn labelled_tag_is_written_in_place_of_the_value() {
     let after = text_of(&output);
 
     // The three expected lines. The tag's number depends on the document-order
-    // numbering (TRD section 35.2.1), so each context is asserted on its SHAPE:
+    // numbering (TRD section 38.1.1.1), so each context is asserted on its SHAPE:
     // the tag immediately followed by the surviving text. A tag detached from
     // the line it replaced (the overlay defect) fails these.
     //

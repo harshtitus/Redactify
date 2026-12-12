@@ -1,4 +1,4 @@
-//! Format adapters (TRD sections 22-34).
+//! Format adapters (TRD sections 24-36).
 //!
 //! Every adapter implements the same trait so the engine never needs to know
 //! which format it is working on. Detection is by content signature, not by
@@ -37,7 +37,7 @@ use crate::error::{RedactifyError, Result};
 /// Per-format choices that change what a document search covers.
 ///
 /// The requirements call for several of these to be configurable rather than
-/// fixed in code (TRD sections 25 and 26), so they travel with the job instead
+/// fixed in code (TRD sections 27 and 28), so they travel with the job instead
 /// of being hard-coded in an adapter's constructor.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -59,7 +59,7 @@ pub struct FormatOptions {
     pub ocr_language: String,
 }
 
-/// The documented defaults (TRD sections 25 and 26).
+/// The documented defaults (TRD sections 27 and 28).
 ///
 /// Written out rather than derived, because `ocr_language` is not the empty
 /// string: the bundled engine recognises Latin script, and the value is
@@ -69,7 +69,7 @@ pub struct FormatOptions {
 /// a settings file written before these fields existed still loads.
 ///
 /// The OCR switch is deliberately **not** here. It is `Settings.ocr_enabled`,
-/// the single field TRD section 46 shows, and it reaches a job as
+/// the single field TRD section 56 shows, and it reaches a job as
 /// `PipelineOptions.ocr_enabled`.
 impl Default for FormatOptions {
     fn default() -> Self {
@@ -139,7 +139,7 @@ fn escape_xml_text(text: &str) -> String {
 
 /// Decode the character references of an XML text node (`&amp;`, `&lt;`,
 /// `&gt;`, `&quot;`, `&apos;`, `&#N;`, `&#xN;`), the inverse of
-/// [`escape_xml_text`] (D-127). An unknown or malformed reference is kept as
+/// [`escape_xml_text`] (TRD 30). An unknown or malformed reference is kept as
 /// written.
 fn unescape_xml_text(text: &str) -> String {
     if !text.contains('&') {
@@ -193,7 +193,7 @@ fn ensure_parent_dir(destination: &Path) -> Result<()> {
 /// The text bodies of every listed element in one OOXML property part.
 ///
 /// Shared by the DOCX, XLSX and PPTX adapters so verification's metadata
-/// input (TRD section 57, input (2)) reads the properties as they now stand:
+/// input (TRD section 69, input (2)) reads the properties as they now stand:
 /// a part this job blanked yields empty strings, and a part it did not touch
 /// yields its original values, which the rules are then run over.
 pub(crate) fn ooxml_property_values(xml: &str, tags: &[&str]) -> Vec<String> {
@@ -389,11 +389,11 @@ pub(crate) struct Run {
     pub body_start: usize,
     /// Where the run's body ends in the part (raw bytes).
     pub body_end: usize,
-    /// The run's text, decoded from the part's character references (D-127),
+    /// The run's text, decoded from the part's character references (TRD 30),
     /// so the matcher sees `Smith & Sons` where the part has `Smith &amp; Sons`.
     pub text: String,
     /// For each byte offset into `text` (and one past its end), the matching
-    /// offset into the raw body, so an edit lands on the raw bytes (D-127).
+    /// offset into the raw body, so an edit lands on the raw bytes (TRD 30).
     pub raw_offsets: Vec<usize>,
     /// The byte offset of the `<w:t ...>`/`<a:t ...>` open tag that holds the
     /// body, so a split can reproduce it verbatim.
@@ -466,7 +466,7 @@ pub(crate) fn extract_run_layout(xml: &str, syntax: RunSyntax) -> RunLayout {
 }
 
 impl Run {
-    /// The part offset of byte `local` of the decoded text (D-127).
+    /// The part offset of byte `local` of the decoded text (TRD 30).
     pub fn raw(&self, local: usize) -> usize {
         let local = local.min(self.text.len());
         self.body_start
@@ -1330,7 +1330,7 @@ fn push_attribute_values(tag: &str, out: &mut String) {
 }
 
 /// Whether an attribute's value is a name the OOXML format itself requires,
-/// not document content (owner decision D-77, P5).
+/// not document content (TRD section 69).
 ///
 /// The residual scan counted these as "remaining" matches, so a clean
 /// test-1.docx FAILED verification with remaining=11: the part name
@@ -1489,7 +1489,7 @@ pub(crate) fn read_member_bounded<R: Read>(member: &mut R) -> Result<Vec<u8>> {
 }
 
 /// The decompressed bytes of every member of a ZIP container, for
-/// verification's raw-content input (TRD section 57, input (3)).
+/// verification's raw-content input (TRD section 69, input (3)).
 ///
 /// Shared by the OOXML adapters: a value that survives in a part no text
 /// extraction reaches (a property part, a chart cache, a settings part) is
@@ -1631,7 +1631,7 @@ pub fn select_adapter_with(
         "png" | "jpeg" | "gif" | "bmp" | "tiff" => Ok(Box::new(image::ImageAdapter::new(path)?)),
         "zip" => match ooxml_kind(path) {
             // DOCX is the one OOXML format that reads its images (TRD sections
-            // 32 and 33), so it is the one that needs the job's options. XLSX
+            // 34 and 35), so it is the one that needs the job's options. XLSX
             // and PPTX take none yet; see `docs/DEPENDENCIES.md`.
             Some("docx") => Ok(Box::new(docx::DocxAdapter::with_ocr(path, ocr_enabled)?)),
             Some("xlsx") => Ok(Box::new(xlsx::XlsxAdapter::new(path)?)),
@@ -1675,7 +1675,7 @@ pub fn select_adapter_with(
 }
 
 /// A warning when a file's content signature and its extension name different
-/// formats (TRD 1.4 sections 24 and 61; DEV-7, D-97). The signature still
+/// formats (TRD 1.4 sections 24 and 61; DEV-7). The signature still
 /// decides the adapter, so the file is processed as what it is; the user is
 /// told, because a document named `.txt` that is really a PDF may not be the
 /// file they meant. The message names formats only, never content. `None`
@@ -1792,12 +1792,12 @@ mod document_format_tests {
 #[cfg(test)]
 mod format_options_tests {
     //! The per-format options and how they survive a settings file
-    //! (TRD sections 7, 25 and 26).
+    //! (TRD sections 7, 27 and 28).
 
     use super::*;
 
     /// The OCR switch is not part of these options any more: it is
-    /// `Settings.ocr_enabled` (TRD section 46), so a settings file cannot
+    /// `Settings.ocr_enabled` (TRD section 56), so a settings file cannot
     /// carry two switches that could disagree.
     #[test]
     fn the_ocr_switch_is_not_part_of_the_format_options() {
@@ -1869,7 +1869,7 @@ mod fitted_run_restore_tests {
         );
     }
 
-    /// D-77 (P5): names the OOXML format requires are not scanned as content.
+    /// TRD 69: names the OOXML format requires are not scanned as content.
     /// These are the shapes that made test-1.docx fail with remaining=11.
     #[test]
     fn format_required_names_are_not_content() {
@@ -1889,7 +1889,7 @@ mod fitted_run_restore_tests {
         }
     }
 
-    /// D-77 (P5): real content in attributes is still scanned, so a value that
+    /// TRD 69: real content in attributes is still scanned, so a value that
     /// survived there still fails verification.
     #[test]
     fn content_in_attributes_is_still_scanned() {

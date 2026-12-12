@@ -1,5 +1,4 @@
-//! Recovery container format 4, suite `RCS-1` (TRD 1.4 sections 48.5.1-48.5.4;
-//! owner decisions D-69, D-70, D-73).
+//! Recovery container format 4, suite `RCS-1` (TRD 1.4 sections 48.5.1-48.5.4).
 //!
 //! ```text
 //! +--------------------------------------------------------------+
@@ -12,7 +11,7 @@
 //! +--------------------------------------------------------------+
 //! ```
 //!
-//! Key schedule (D-73): an Argon2id master key (profile `a2id-1`) is
+//! Key schedule: an Argon2id master key (profile `a2id-1`) is
 //! expanded with HKDF-SHA-256, salt = the container salt, into two
 //! purpose-restricted keys:
 //!
@@ -29,7 +28,7 @@
 //!
 //! RFV-07: this module can always READ format 4. Writing it is gated by the
 //! `recovery-v4` Cargo feature, off by default, until the independent
-//! cryptographic review is recorded (D-69).
+//! cryptographic review is recorded.
 
 use std::collections::BTreeMap;
 
@@ -53,9 +52,9 @@ pub const FORMAT_VERSION: u32 = 4;
 pub const SUITE: &str = "RCS-1";
 /// The only KDF profile format 4 allows.
 pub const KDF_PROFILE: &str = "a2id-1";
-/// HKDF context string for the payload encryption key (D-73).
+/// HKDF context string for the payload encryption key (TRD 48.5.3).
 pub const INFO_PAYLOAD_ENC: &[u8] = b"redactify:rcs1:payload-enc:1";
-/// HKDF context string for the header MAC key (D-73).
+/// HKDF context string for the header MAC key (TRD 48.5.3).
 pub const INFO_RECORD_MAC: &[u8] = b"redactify:rcs1:record-mac:1";
 /// HMAC-SHA-256 output length.
 pub const MAC_LEN: usize = 32;
@@ -63,7 +62,7 @@ pub const MAC_LEN: usize = 32;
 /// hundred bytes; the bound keeps a crafted length from driving allocation.
 pub const MAX_HEADER_LEN: u32 = 4096;
 
-/// The `a2id-1` minimum (D-70): OWASP's second Argon2id profile. A container
+/// The `a2id-1` minimum (TRD 48.5.3): OWASP's second Argon2id profile. A container
 /// declaring less is refused; calibration may only go upward.
 pub const A2ID1_MIN: KdfParams = KdfParams {
     time_cost: 1,
@@ -73,7 +72,7 @@ pub const A2ID1_MIN: KdfParams = KdfParams {
 
 /// The compatibility manifest (section 48.5.4): the schema ids this container
 /// declares. Format 4 allows exactly one combination.
-/// Canonical JSON (TRD 1.4 section 48.5.3, D-70; DEV-18, D-112): object keys
+/// Canonical JSON (TRD 1.4 section 48.5.3; DEV-18): object keys
 /// sorted at every depth, no insignificant whitespace. Sorted explicitly, so
 /// the bytes do not depend on serde_json's `preserve_order` feature, which a
 /// dependency could switch on, or on the order a `HashMap` iterates.
@@ -99,10 +98,11 @@ pub fn canonical_json<T: serde::Serialize>(value: &T) -> Result<Vec<u8>> {
     serde_json::to_vec(&sorted(value)).map_err(|_| RedactifyError::EncryptionError)
 }
 
+/// The only schema ids a format 4 container may declare (TRD 48.5.4).
 pub fn allowed_manifest() -> BTreeMap<String, String> {
     [
         ("payload", "redactify.recovery.payload/2"),
-        // DEV-18 (D-112): format 4 stores the version 1 mapping, as format 3 does.
+        // DEV-18 (TRD 48.5.3): format 4 stores the version 1 mapping, as format 3 does.
         ("mapping", "redactify.recovery.mapping/1"),
         ("rehydration", "redactify.recovery.rehydration/1"),
     ]
@@ -334,7 +334,7 @@ pub fn decrypt(container: &[u8], password: &str) -> Result<Zeroizing<Vec<u8>>> {
         .map_err(|_| RedactifyError::AuthenticationFailed)
 }
 
-/// Whether this build writes format 4 (RFV-07, D-69): only with the
+/// Whether this build writes format 4 (RFV-07, TRD 48.5.1): only with the
 /// `recovery-v4` feature, which stays off until the independent
 /// cryptographic review is recorded.
 pub const fn writer_enabled() -> bool {
@@ -342,7 +342,7 @@ pub const fn writer_enabled() -> bool {
 }
 
 /// Pick `a2id-1` parameters for this machine: the minimum, with the time cost
-/// raised until one derivation takes about `target` (D-70: calibrate upward,
+/// raised until one derivation takes about `target` (TRD 48.5.3: calibrate upward,
 /// record the result). Never returns less than [`A2ID1_MIN`].
 pub fn calibrate(target: std::time::Duration) -> KdfParams {
     let mut params = A2ID1_MIN;
@@ -411,7 +411,7 @@ mod tests {
         ));
     }
 
-    /// D-73: the header MAC covers the manifest. Editing a header byte while
+    /// TRD 48.5.3: the header MAC covers the manifest. Editing a header byte while
     /// keeping it valid canonical JSON (a different nonce) fails at the MAC.
     #[test]
     fn an_edited_header_fails_the_header_mac() {
@@ -563,7 +563,7 @@ mod tests {
 
 #[cfg(test)]
 mod dev18_canonical {
-    //! TRD 1.4 section 48.5 (DEV-18, D-112).
+    //! TRD 1.4 section 48.5 (DEV-18).
     use super::*;
 
     #[test]

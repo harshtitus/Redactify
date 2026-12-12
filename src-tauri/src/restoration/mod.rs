@@ -1,17 +1,17 @@
-//! The restoration engine (TRD 1.3 section 46).
+//! The restoration engine (TRD 1.4 section 46).
 //!
 //! Two logical operations with separate validation policies:
 //!
 //! * strict restoration — the existing `recovery::restore_document` path,
-//!   which requires the sanitised document hash to match (TRD 1.3 section 44.1).
+//!   which requires the sanitised document hash to match (TRD 1.4 section 44.1).
 //! * [`ai_assisted_restore`] — restoration of approved placeholders into a
 //!   document an external AI tool has modified. The sanitised hash is treated
 //!   as provenance only: the returned document is expected to have changed
-//!   (TRD 1.3 section 44.2).
+//!   (TRD 1.4 section 44.2).
 //!
 //! The returned document and the original source are never overwritten; the
 //! restored document is written to a separate output, and the output is
-//! reopened and verified before success is reported (TRD 1.3 sections 46.2
+//! reopened and verified before success is reported (TRD 1.4 sections 46.2
 //! and 46.3).
 
 use std::collections::{HashMap, HashSet};
@@ -27,9 +27,9 @@ use crate::reconciliation::{self, PlaceholderStatus, ReconciliationReport};
 use crate::recovery::RecoveryPayload;
 
 /// Labels whose values need a second, separate approval before they are
-/// rehydrated (TRD 1.4 section 46.6 item 3; owner decision D-85): account
+/// rehydrated (TRD 1.4 section 46.6 item 3): account
 /// and card numbers, government identifiers, credentials, amounts, and the
-/// high-risk Legal labels (D-M).
+/// high-risk Legal labels.
 pub const HIGH_RISK_LABELS: &[&str] = &[
     "ACCOUNT",
     "BSB",
@@ -49,7 +49,7 @@ pub const HIGH_RISK_LABELS: &[&str] = &[
 ];
 
 /// Categories never reconstructed by rehydration, whatever the user approves
-/// (TRD 1.4 section 46.6 item 4, `rehydration_eligible`; DEV-2, D-95):
+/// (TRD 1.4 section 46.6 item 4, `rehydration_eligible`; DEV-2):
 /// credentials. They stay as tags and the review shows them as not
 /// restorable.
 pub const INELIGIBLE_LABELS: &[&str] = &[
@@ -93,11 +93,11 @@ pub struct RestorationApproval {
     /// Categories the user marked high-risk in this review, in addition to
     /// [`HIGH_RISK_LABELS`].
     pub marked_high_risk: Vec<String>,
-    /// Token-group approval (section 46.6 item 2; D-95): placeholders inside
+    /// Token-group approval (section 46.6 item 2): placeholders inside
     /// an approved category that the user unticked. They stay as tags.
     pub excluded_placeholders: Vec<String>,
     /// Single occurrences the user kept as tags (TRD 1.4 section 40.4;
-    /// DEF-13 option A, D-126): a tag the external tool used for two
+    /// DEF-13 option A): a tag the external tool used for two
     /// meanings can be restored in one place and left in another.
     pub excluded_occurrences: Vec<OccurrenceRef>,
 }
@@ -146,7 +146,7 @@ impl RestorationApproval {
     }
 }
 
-/// A user's decision about one placeholder (TRD 1.3 section 46.4).
+/// A user's decision about one placeholder (TRD 1.4 section 46.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConflictDecision {
@@ -158,7 +158,7 @@ pub enum ConflictDecision {
 
 /// One decision the frontend sends. It names placeholders, never original
 /// values: the backend resolves approved identifiers against the
-/// authenticated recovery mapping (TRD 1.3 section 46.4).
+/// authenticated recovery mapping (TRD 1.4 section 46.4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RestorationDecision {
     pub placeholder: String,
@@ -167,7 +167,7 @@ pub struct RestorationDecision {
     pub decision: ConflictDecision,
 }
 
-/// The overall restoration outcome (TRD 1.3 section 46.5).
+/// The overall restoration outcome (TRD 1.4 section 46.5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RestorationStatus {
@@ -179,7 +179,7 @@ pub enum RestorationStatus {
 }
 
 /// How one decision was applied, recorded in the report
-/// (TRD 1.3 section 46.4: all decisions are included).
+/// (TRD 1.4 section 46.4: all decisions are included).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RestorationDecisionRecord {
     pub placeholder: String,
@@ -212,7 +212,7 @@ pub struct RestorationReport {
     #[serde(default)]
     pub unapproved_entities: usize,
     /// Restorable entities left as tags because their category is never
-    /// eligible (section 46.6 item 4; D-95).
+    /// eligible (section 46.6 item 4).
     #[serde(default)]
     pub ineligible_entities: usize,
     /// Tags that occur more often than the mapping recorded (section 46.6
@@ -220,15 +220,14 @@ pub struct RestorationReport {
     #[serde(default)]
     pub extra_occurrences: Vec<ExtraOccurrence>,
     pub verification_passed: bool,
-    /// RST-003 when the restored output did not verify (TRD 1.4 section 68;
-    /// D-124).
+    /// RST-003 when the restored output did not verify (TRD 1.4 section 68).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagnostic: Option<String>,
     pub status: RestorationStatus,
     pub warnings: Vec<String>,
     pub decisions: Vec<RestorationDecisionRecord>,
     pub reconciliation: ReconciliationReport,
-    /// Images and document-properties parts put back (D-74, D-75), and any
+    /// Images and document-properties parts put back (TRD 43.4), and any
     /// left alone because the returned document changed them (P6).
     #[serde(default)]
     pub parts: crate::recovery::PartsOutcome,
@@ -242,16 +241,8 @@ pub struct ExtraOccurrence {
     pub actual: usize,
 }
 
-/// Restore approved placeholders into a document an external AI tool
-/// modified (TRD 1.3 sections 44.2 and 46.2).
-///
-/// The reconciliation is re-run here, so the decisions are validated against
-/// exactly the analysis the restoration acts on. The restored document is
-/// written to `output`, which must differ from `returned`; both inputs are
-/// left untouched.
-/// D-E A, widened by D-116 (CSV, JSON, HTML) and D-128 (PPTX, XLSX): every
-/// other format (PDF, images) fails closed before any document is opened,
-/// with a code the interface can name.
+/// Rehydration covers the rated formats (TRD 37.5): every other format, such as
+/// an image, fails closed with a code the interface can name.
 pub fn ensure_rehydration_format(format_name: &str) -> Result<()> {
     const FIRST_RELEASE: [&str; 10] = [
         "docx", "txt", "md", "markdown", "csv", "json", "html", "pptx", "xlsx", "pdf",
@@ -266,8 +257,8 @@ pub fn ensure_rehydration_format(format_name: &str) -> Result<()> {
     }
 }
 
-/// The D-66 gate by file name, applied before any adapter is built or any
-/// document opened (TRD 1.4 sections 37.5 and 38.3; DEV-15, D-103). The
+/// The gate by file name, applied before any adapter is built or any
+/// document opened (TRD 1.4 sections 37.5 and 38.3; DEV-15). The
 /// extension names the format the job would use; an unrated or unknown one is
 /// refused with `REHYDRATION_FORMAT_NOT_SUPPORTED`. The adapter's own format
 /// is checked again after opening, because content decides the adapter.
@@ -282,7 +273,7 @@ pub fn ensure_rehydration_path(path: &Path) -> Result<()> {
     }
 }
 
-/// Whether a job on `input` may be rehydration-capable (D-66, DEV-15): its
+/// Whether a job on `input` may be rehydration-capable (TRD 37.5, DEV-15): its
 /// extension and its content must both name a rated format.
 pub fn is_rehydration_rated(input: &Path) -> bool {
     ensure_rehydration_path(input).is_ok()
@@ -291,6 +282,13 @@ pub fn is_rehydration_rated(input: &Path) -> bool {
             .unwrap_or(false)
 }
 
+/// Restore approved placeholders into a document an external AI tool
+/// modified (TRD 1.4 sections 44.2 and 46.2).
+///
+/// The reconciliation is re-run here, so the decisions are validated against
+/// exactly the analysis the restoration acts on. The restored document is
+/// written to `output`, which must differ from `returned`; both inputs are
+/// left untouched.
 pub fn ai_assisted_restore(
     returned: &Path,
     output: &Path,
@@ -299,7 +297,7 @@ pub fn ai_assisted_restore(
     approval: &RestorationApproval,
     cancel: &CancelToken,
 ) -> Result<RestorationReport> {
-    // TRD 46.5 (DEV-20, D-111): a cancellation is a report, not an error. The
+    // TRD 46.5 (DEV-20): a cancellation is a report, not an error. The
     // inner run stops before anything is written, so nothing needs undoing.
     match restore_run(returned, output, payload, decisions, approval, cancel) {
         Err(RedactifyError::Cancelled) => Ok(cancelled_report(payload)),
@@ -367,10 +365,10 @@ fn restore_run(
     approval: &RestorationApproval,
     cancel: &CancelToken,
 ) -> Result<RestorationReport> {
-    // TRD 1.3 section 44.2 steps 1-3: the container was authenticated and
+    // TRD 1.4 section 44.2 steps 1-3: the container was authenticated and
     // schema-validated on load; the mode check is repeated here because this
     // function is the security boundary for restoration, not the caller.
-    // Formats 3 and 4 both carry a rehydration mapping (D-69).
+    // Formats 3 and 4 both carry a rehydration mapping.
     if !matches!(
         payload.format_version,
         crate::recovery::REHYDRATION_PAYLOAD_VERSION | crate::recovery::V4_PAYLOAD_VERSION
@@ -387,12 +385,12 @@ fn restore_run(
     if let (Ok(a), Ok(b)) = (dunce::canonicalize(returned), dunce::canonicalize(output)) {
         if a == b {
             // Overwriting the returned document would destroy the user's only
-            // copy of the AI's work (TRD 1.3 section 76 constraint 11).
+            // copy of the AI's work (TRD 1.4 section 76 constraint 11).
             return Err(RedactifyError::PathNotPermitted);
         }
     }
 
-    // TRD 1.3 section 44.2 step 4: the returned document's format must match
+    // TRD 1.4 section 44.2 step 4: the returned document's format must match
     // the one the container was written for.
     let mut adapter = select_rehydration_adapter(returned)?;
     if !adapter
@@ -406,10 +404,10 @@ fn restore_run(
     let segments = adapter.segments();
     let unsupported = adapter.unsupported_content();
 
-    // TRD 1.3 sections 46.2 and 46.4: reconciliation first, then validation
+    // TRD 1.4 sections 46.2 and 46.4: reconciliation first, then validation
     // of the user's decisions against it.
     let mut reconciliation_report = reconciliation::analyse(&segments, &unsupported, payload)?;
-    // DEF-14 (D-115): a document marked by another job is refused outright.
+    // DEF-14 (TRD 44.3): a document marked by another job is refused outright.
     if reconciliation::apply_marker(&mut reconciliation_report, returned, payload)? {
         return Err(RedactifyError::InvalidRestorationRequest(
             "the returned document belongs to a different Redactify job".to_string(),
@@ -473,7 +471,7 @@ fn restore_run(
     for decision in decisions {
         // A decision names something the mapping does not know — an unknown
         // token, a typo, or a forged identifier — and is refused rather than
-        // silently ignored (TRD 1.3 section 46.4).
+        // silently ignored (TRD 1.4 section 46.4).
         if !entities_by_placeholder.contains(decision.placeholder.as_str()) {
             return Err(RedactifyError::InvalidRestorationRequest(
                 "a decision names a placeholder the recovery mapping does not contain".to_string(),
@@ -496,7 +494,7 @@ fn restore_run(
                 ));
             }
         }
-        // TRD 46.4 (DEV-16, D-109): Confirm and Reject answer one question,
+        // TRD 46.4 (DEV-16): Confirm and Reject answer one question,
         // "is this candidate the altered tag?", so they are accepted only for
         // an Altered placeholder with exactly one candidate. LeaveUnresolved
         // and ExcludeFromRestoration stay valid for any status.
@@ -515,7 +513,7 @@ fn restore_run(
         }
         match (result.status, decision.decision) {
             // Ambiguous candidates must remain unresolved; a confirmation of
-            // one is refused outright (TRD 1.3 section 45.6).
+            // one is refused outright (TRD 1.4 section 45.6).
             (PlaceholderStatus::Ambiguous, ConflictDecision::ConfirmAssociation) => {
                 return Err(RedactifyError::InvalidRestorationRequest(
                     "an ambiguous placeholder must remain unresolved".to_string(),
@@ -535,10 +533,10 @@ fn restore_run(
     }
 
     // Build the restoration plan: which text token is replaced by which
-    // entity's original value (TRD 1.3 section 46.3).
+    // entity's original value (TRD 1.4 section 46.3).
     //
     // Exact matches and reported additional occurrences of a valid exact
-    // mapping are restorable (TRD 1.3 section 45.7). Missing and unsupported
+    // mapping are restorable (TRD 1.4 section 45.7). Missing and unsupported
     // locations are never restored. Altered identifiers only with an
     // explicit confirmation. Unknown identifiers are never restored.
     struct Approved {
@@ -565,13 +563,13 @@ fn restore_run(
             && decision.is_some_and(|d| d.decision == ConflictDecision::ConfirmAssociation);
 
         let mut keep = restorable || confirmed_altered;
-        // Section 46.6 item 4 (D-95): an ineligible category is never
+        // Section 46.6 item 4: an ineligible category is never
         // reconstructed, approved or not.
         if keep && !is_rehydration_eligible(&entity.category) {
             ineligible += 1;
             continue;
         }
-        // Section 46.6 item 2 (D-95): a placeholder the user unticked inside
+        // Section 46.6 item 2: a placeholder the user unticked inside
         // an approved category stays a tag.
         if keep
             && approval
@@ -613,7 +611,7 @@ fn restore_run(
         if !keep {
             // Missing, unsupported, unresolved, rejected and excluded entities
             // stay as the returned document has them
-            // (TRD 1.3 section 46.3).
+            // (TRD 1.4 section 46.3).
             if decision.is_some_and(|d| d.decision == ConflictDecision::ExcludeFromRestoration) {
                 excluded += 1;
             }
@@ -633,7 +631,7 @@ fn restore_run(
         });
     }
 
-    // D-126: an excluded occurrence must name an approved tag and one of its
+    // TRD 40.4: an excluded occurrence must name an approved tag and one of its
     // occurrences in this document; anything else is refused, not ignored.
     for occurrence in &approval.excluded_occurrences {
         let Some(item) = approved
@@ -662,11 +660,11 @@ fn restore_run(
     };
     let mut seen_occurrences: HashMap<String, usize> = HashMap::new();
 
-    // Apply the replacements segment by segment (TRD 1.3 section 46.2).
+    // Apply the replacements segment by segment (TRD 1.4 section 46.2).
     //
     // A cancelled job stops before anything is written, so the returned
     // document is never half-restored and the inputs are never touched
-    // (TRD 1.3 section 46.4).
+    // (TRD 1.4 section 46.4).
     struct SegmentPlan {
         segment_id: String,
         replacements: Vec<TaggedReplacement>,
@@ -681,7 +679,7 @@ fn restore_run(
             let fallback = entity_original(mapping, &item.placeholder)
                 .expect("approved tokens come from mapped entities");
             // The originals this entity recorded in THIS segment, in document
-            // order. An entity groups occurrences by normalised value (D-71),
+            // order. An entity groups occurrences by normalised value,
             // so `Proposal` and `proposal` can share one placeholder; the k-th
             // occurrence found here takes the k-th recorded original, so each
             // comes back with its own case (TRD 1.4 section 41.2). An extra
@@ -736,7 +734,7 @@ fn restore_run(
 
     // Nothing was approved: writing a copy of the returned document would
     // look like a restoration that did something it did not. No output is
-    // written, and the report says so (TRD 1.3 section 46.5).
+    // written, and the report says so (TRD 1.4 section 46.5).
     let nothing_restored = segment_plans.is_empty();
     if !nothing_restored {
         if let Some(parent) = output.parent() {
@@ -761,7 +759,7 @@ fn restore_run(
         }
         adapter.save(output)?;
     }
-    // The original images and properties parts the job changed (D-74, D-75).
+    // The original images and properties parts the job changed (TRD 43.4).
     // Only a part the returned document still holds exactly as redaction wrote
     // it is put back; one the external tool changed is left and reported.
     let parts = if nothing_restored {
@@ -772,13 +770,13 @@ fn restore_run(
             payload.original_parts.as_deref().unwrap_or(&[]),
         )?
     };
-    // DEF-14 (D-115): the restored document is the original; it carries no
+    // DEF-14 (TRD 44.3): the restored document is the original; it carries no
     // provenance marker.
     if !nothing_restored {
         crate::recovery::marker::strip(output)?;
     }
 
-    // TRD 1.3 section 46.2: reopen the restored document and verify it.
+    // TRD 1.4 section 46.2: reopen the restored document and verify it.
     // Restored placeholders must be gone; unresolved and excluded ones must
     // still be there, unchanged.
     let restored_segments: Vec<ContentSegment> = if nothing_restored {
@@ -790,7 +788,7 @@ fn restore_run(
     };
     let mut verification_passed = true;
     // A restored tag must be gone, except the occurrences the user kept
-    // (D-126): exactly that many remain.
+    // (TRD 40.4): exactly that many remain.
     for item in &approved {
         let kept = approval
             .excluded_occurrences
@@ -917,11 +915,12 @@ fn restore_run(
 /// preview excerpt, and excerpts kept per tag (TRD 1.4 section 46.6 item 1:
 /// a bounded context window).
 pub const EXCERPT_CHARS: usize = 40;
+/// The most masked excerpts shown for one proposed substitution (TRD 46.6).
 pub const MAX_EXCERPTS: usize = 3;
 
 /// One proposed substitution, safe for the interface (TRD 1.4 section 46.6
 /// items 1 and 5). The value is masked: its first character and its length
-/// cross the IPC boundary, nothing else (owner decision D-85).
+/// cross the IPC boundary, nothing else.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PreviewItem {
     pub placeholder: String,
@@ -940,7 +939,7 @@ pub struct PreviewItem {
 pub struct PreviewGroup {
     pub category: String,
     pub high_risk: bool,
-    /// False for a category never reconstructed (section 46.6 item 4, D-95).
+    /// False for a category never reconstructed (section 46.6 item 4).
     #[serde(default = "eligible_by_default")]
     pub eligible: bool,
     pub placeholders: Vec<PreviewItem>,
@@ -958,7 +957,7 @@ pub struct RehydrationPreview {
 }
 
 /// The first character of `value` followed by one bullet per remaining
-/// character (D-85).
+/// character (TRD 46.6).
 pub fn mask_value(value: &str) -> String {
     let mut chars = value.chars();
     match chars.next() {
@@ -1041,7 +1040,7 @@ pub fn preview(returned: &Path, payload: &RecoveryPayload) -> Result<Rehydration
             expected_occurrences: result.expected_occurrences,
             actual_occurrences: result.actual_occurrences,
             // An ineligible value is never restored, so not even its first
-            // character is shown (D-95).
+            // character is shown (TRD 46.6).
             masked_value: if is_rehydration_eligible(&entity.category) {
                 mask_value(&entity.original_value)
             } else {
@@ -1071,7 +1070,7 @@ pub fn preview(returned: &Path, payload: &RecoveryPayload) -> Result<Rehydration
 
 /// The original value of a mapped entity. The value exists only here and in
 /// the encrypted payload — never in a report, a log or the frontend
-/// (TRD 1.3 section 41.1).
+/// (TRD 1.4 section 41.1).
 fn entity_original<'a>(
     mapping: &'a crate::placeholder::PlaceholderMapping,
     placeholder: &str,
@@ -1110,7 +1109,7 @@ fn occurrence_originals<'a>(
 ///
 /// The boundary rule is the one
 /// [`crate::placeholder::collision::identifier_tokens`] uses: a separator
-/// run is part of the identifier (TRD 1.3 section 45.6). Splicing the
+/// run is part of the identifier (TRD 1.4 section 45.6). Splicing the
 /// expected value into an altered identifier would leave its extra segments
 /// behind as residue while reporting the restoration as complete.
 fn find_occurrences(text: &str, token: &str) -> Vec<(usize, usize)> {
@@ -1199,7 +1198,7 @@ mod tests {
         }
     }
 
-    /// TRD 1.3 section 45.6: a separator-continued run
+    /// TRD 1.4 section 45.6: a separator-continued run
     /// (`RDT-PERSON-0001-9`) is one identifier that merely starts with
     /// `RDT-PERSON-0001`, so restoring the expected value into it would splice
     /// inside the altered identifier. The boundary rule must agree with
@@ -1213,7 +1212,7 @@ mod tests {
         );
     }
 
-    /// D-E A widened by D-116, D-128 and D-138: DOCX, TXT, Markdown, CSV, JSON,
+    /// TRD 37.5: DOCX, TXT, Markdown, CSV, JSON,
     /// HTML, PPTX, XLSX and PDF are rehydrated. Every other format fails closed
     /// before any document is opened.
     #[test]
@@ -1286,7 +1285,7 @@ mod tests {
         }
     }
 
-    // ---- D-95: eligibility, token-group exclusion, extra entries ----
+    // ---- TRD 46.6: eligibility, token-group exclusion, extra entries ----
 
     #[test]
     fn d95_a_credential_category_is_never_restored_even_when_approved() {
@@ -1413,7 +1412,7 @@ mod tests {
     }
 
     #[test]
-    fn dev2_the_high_risk_table_matches_the_owner_decision() {
+    fn dev2_the_high_risk_table_matches_the_trd() {
         for label in [
             "ACCOUNT",
             "BSB",
@@ -1561,7 +1560,7 @@ mod tests {
 
 #[cfg(test)]
 mod dev15_format_gate {
-    //! TRD 1.4 sections 37.5 and 38.3, D-66 (DEV-15, D-103).
+    //! TRD 1.4 sections 37.5 and 38.3 (DEV-15).
     use super::*;
 
     #[test]
@@ -1629,8 +1628,8 @@ mod dev15_format_gate {
 }
 
 #[cfg(test)]
-mod d109_decisions_and_loose_candidates {
-    //! TRD 1.4 sections 45.6 and 46.4 (DEV-16, DEV-17, D-109).
+mod decisions_and_loose_candidates {
+    //! TRD 1.4 sections 45.6 and 46.4 (DEV-16, DEV-17).
     use super::*;
 
     fn one(dir: &Path, text: &str) -> (std::path::PathBuf, RecoveryPayload) {
@@ -1734,7 +1733,7 @@ mod d109_decisions_and_loose_candidates {
 
 #[cfg(test)]
 mod def14_marker {
-    //! TRD 1.4 sections 44.3 and 48.5.2 (DEF-14, D-115).
+    //! TRD 1.4 sections 44.3 and 48.5.2 (DEF-14).
     use super::*;
 
     const OURS: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -1802,7 +1801,7 @@ mod def14_marker {
 
 #[cfg(test)]
 mod def10_diagnostics {
-    //! TRD 1.4 section 68 (DEF-10 option A, D-124).
+    //! TRD 1.4 section 68 (DEF-10 option A).
     use super::*;
     use crate::reconciliation::PlaceholderStatus;
 
@@ -1872,7 +1871,7 @@ mod def10_diagnostics {
 
 #[cfg(test)]
 mod def13_occurrences {
-    //! TRD 1.4 section 40.4 (DEF-13 option A, D-126).
+    //! TRD 1.4 section 40.4 (DEF-13 option A).
     use super::*;
 
     fn setup() -> (tempfile::TempDir, std::path::PathBuf, RecoveryPayload) {

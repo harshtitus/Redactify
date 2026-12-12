@@ -1,5 +1,5 @@
 //! The in-document provenance marker (TRD 1.4 sections 44.3 and 48.5.2;
-//! DEF-14, D-F amended, D-115).
+//! DEF-14).
 //!
 //! A rehydration-capable job writes its 256-bit job nonce into the output, so
 //! a returned document can be matched to its recovery file:
@@ -8,7 +8,7 @@
 //! * TXT: a final line `redactify-job:<nonce>`;
 //! * Markdown and HTML: a final line `<!-- redactify-job:<nonce> -->`;
 //! * CSV and JSON: no marker, because any line added changes the data
-//!   (a row, or invalid JSON). The job nonce and tag set still apply (D-116).
+//!   (a row, or invalid JSON). The job nonce and tag set still apply.
 //!
 //! The nonce is random and names no value. The TXT and Markdown forms are
 //! visible to the external tool, which may change or drop them; an absent
@@ -20,6 +20,7 @@ use std::path::Path;
 
 use crate::error::{RedactifyError, Result};
 
+/// The custom document property that holds the job nonce (TRD 44.3).
 pub const PROPERTY: &str = "redactify-job";
 const TEXT_PREFIX: &str = "redactify-job:";
 const CUSTOM_PART: &str = "docProps/custom.xml";
@@ -42,7 +43,7 @@ fn is_nonce(text: &str) -> bool {
 }
 
 /// Write the marker into an output in a rated format. Other formats are left
-/// alone (they are never rehydration-capable, D-66).
+/// alone (they are never rehydration-capable, TRD 37.5).
 pub fn write(path: &Path, nonce: &str) -> Result<()> {
     if !is_nonce(nonce) {
         return Err(RedactifyError::EncryptionError);
@@ -52,7 +53,7 @@ pub fn write(path: &Path, nonce: &str) -> Result<()> {
         "md" | "markdown" | "html" | "htm" => {
             append_line(path, &format!("<!-- {TEXT_PREFIX}{nonce} -->"))
         }
-        // DOCX, PPTX and XLSX are all OOXML packages: one custom property (D-128).
+        // DOCX, PPTX and XLSX are all OOXML packages: one custom property (TRD 37.5).
         "docx" | "pptx" | "xlsx" | "xlsm" => write_docx(path, nonce),
         _ => Ok(()),
     }

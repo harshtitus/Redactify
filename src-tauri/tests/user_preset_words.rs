@@ -1,4 +1,4 @@
-//! D-144: words a user keeps in `<config>/presets/<preset>.txt` are merged into
+//! TRD 59.8: words a user keeps in `<config>/presets/<preset>.txt` are merged into
 //! the matching built-in preset. One test binary, one test: it points the
 //! process at a temporary configuration directory. Command path, synthetic data.
 

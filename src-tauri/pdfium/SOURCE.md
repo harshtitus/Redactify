@@ -1,4 +1,4 @@
-# Bundled PDFium (D-138)
+# Bundled PDFium
 
 `pdfium.dll` is loaded at run time by `src/formats/pdf_rehydrate.rs` to read and
 edit PDFs returned by an external AI tool. It is not linked into the executable.

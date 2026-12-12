@@ -1,4 +1,4 @@
-//! Deterministic overlap resolution (TRD section 17).
+//! Deterministic overlap resolution (TRD section 18).
 //!
 //! Priority order: explicit rule priority, then longer match, then more
 //! specific match type, then earlier start, then stable rule id. The selection

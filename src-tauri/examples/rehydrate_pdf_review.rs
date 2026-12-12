@@ -1,4 +1,4 @@
-//! Review harness for PDF rehydration (D-138), through the COMMAND PATH.
+//! Review harness for PDF rehydration (TRD 37.5), through the COMMAND PATH.
 //!
 //! 1. Redact `REDACTIFY_IN` (rules `proposal` and `total`, labelled tags,
 //!    reversible) with `service::apply_redactions`.

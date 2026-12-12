@@ -1,4 +1,4 @@
-//! TRD 1.4 section 22 (DEV-4, owner decision D-92): a reversible job whose
+//! TRD 1.4 section 22 (DEV-4): a reversible job whose
 //! recovery file cannot be written leaves no output behind; a job whose
 //! verification does not pass keeps its output, marked as not verified.
 //!

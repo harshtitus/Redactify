@@ -1,4 +1,4 @@
-//! Markdown adapter (TRD section 26).
+//! Markdown adapter (TRD section 28).
 //!
 //! Markdown processing distinguishes prose, fenced and inline code, link and
 //! image targets, and YAML front matter. Code and URLs are left alone by
@@ -6,7 +6,7 @@
 //! than protecting it, and a URL is more often a destination than a secret.
 //!
 //! Both are opt-in through [`MarkdownOptions`], because the requirement is that
-//! configuration decides whether they are included (TRD section 26).
+//! configuration decides whether they are included (TRD section 28).
 
 use std::path::{Path, PathBuf};
 
@@ -325,7 +325,7 @@ impl DocumentAdapter for MarkdownAdapter {
 
     /// Markdown carries no metadata beyond the document text (front matter is
     /// a segment), so enumerating zero metadata fields is complete (TRD
-    /// section 57, input (2)).
+    /// section 69, input (2)).
     fn metadata_inspectable(&self) -> bool {
         true
     }

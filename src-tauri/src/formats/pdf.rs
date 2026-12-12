@@ -1,4 +1,4 @@
-//! PDF adapter (TRD section 27).
+//! PDF adapter (TRD section 29).
 //!
 //! PDF support is security critical. The requirements are explicit that a
 //! visual overlay is not redaction, so this adapter rewrites the text rather
@@ -25,7 +25,7 @@
 //! * Metadata, XMP, annotations, form values, hidden text and embedded files
 //!   are all sanitised.
 //! * A page that requires the OCR path (no text layer, an all-invisible text
-//!   layer, or a full-page scan, TRD section 32) has its placed images read
+//!   layer, or a full-page scan, TRD section 34) has its placed images read
 //!   by the bundled OCR engine, and a matched word is painted out of the
 //!   image pixels, so a value that lives only in the scan is destroyed
 //!   rather than merely reported.
@@ -343,7 +343,7 @@ struct TextRun {
     clip: Option<[f32; 4]>,
     /// The graphics CTM in effect when the run was shown (`cm`/`q`/`Q`). Text
     /// position code elsewhere works in text space; manual region removal
-    /// (D-143) needs the page position, which the CTM carries.
+    /// (TRD 80) needs the page position, which the CTM carries.
     ctm: [f32; 6],
 }
 
@@ -440,7 +440,7 @@ struct PlacedImage {
     /// page's user space.
     rect: [f32; 4],
     /// The CTM the image was drawn with: the unit square mapped to the page.
-    /// Manual region removal (D-143) inverts it to find the pixels a box covers.
+    /// Manual region removal (TRD 80) inverts it to find the pixels a box covers.
     ctm: [f32; 6],
     /// The resource name the page's `Do` operand used, so a placement can be
     /// matched back to its XObject.
@@ -471,7 +471,7 @@ struct ScannedImage {
 }
 
 /// Fraction of the page box a placed image must cover for the page to be
-/// treated as a scan (TRD section 32).
+/// treated as a scan (TRD section 34).
 ///
 /// A full-page scan covers essentially all of the page; a letterhead logo
 /// covers a few per cent. Half splits the two with room on both sides.
@@ -479,7 +479,7 @@ const OCR_IMAGE_COVER_FRACTION: f32 = 0.5;
 
 /// Whether a page's content can be redacted as text, or needs the OCR path.
 ///
-/// The decision (TRD section 32) is made from three signals:
+/// The decision (TRD section 34) is made from three signals:
 ///
 /// 1. **No text layer.** The page's content stream shows no text at all. (The
 ///    pre-existing rule; a blank page is included.)
@@ -517,7 +517,7 @@ fn placed_rect(ctm: [f32; 6]) -> [f32; 4] {
     ]
 }
 
-/// Assess one page's need for the OCR path (TRD section 32).
+/// Assess one page's need for the OCR path (TRD section 34).
 fn assess_page(
     page: u32,
     runs: &[TextRun],
@@ -566,14 +566,14 @@ fn assess_page(
 ///
 /// Metadata is a place a value survives when the body text is clean, so it is
 /// exposed as a segment of its own and the engine's rules apply to it exactly
-/// as they do to page text (TRD sections 11 and 57).
+/// as they do to page text (TRD sections 12 and 69).
 const METADATA_SEGMENT: &str = "metadata";
 
 /// Adapter for `.pdf` files.
 pub struct PdfAdapter {
     document: Document,
     needs_ocr: Vec<u32>,
-    /// The per-page OCR assessment, computed at `open()` (TRD section 32).
+    /// The per-page OCR assessment, computed at `open()` (TRD section 34).
     ocr_assessments: BTreeMap<u32, OcrAssessment>,
     /// Decompressed content stream of each page, by page number.
     ///
@@ -595,14 +595,14 @@ pub struct PdfAdapter {
     /// Held apart from `metadata` because the two are written back to different
     /// places: `metadata` goes into the `/Info` dictionary, these go into the
     /// outline items they came from. Both are metadata strings for the purposes
-    /// of TRD section 27, so both reach the rules and both are scanned by
+    /// of TRD section 29, so both reach the rules and both are scanned by
     /// verification.
     outlines: Vec<(ObjectId, String)>,
     /// Warnings recorded while redacting, for the verification report.
     ///
     /// One `LAYOUT_ADJUSTED` per line whose geometry changed and one
     /// `FONT_SUBSTITUTED` per base font a tag could not be drawn in
-    /// (TRD sections 27.1 and 58).
+    /// (TRD sections 29.1 and 70).
     verification_warnings: Vec<crate::models::VerificationWarning>,
     /// Base fonts whose glyphs could not draw a tag, deduplicated.
     substituted_fonts: std::collections::BTreeMap<String, String>,
@@ -611,7 +611,7 @@ pub struct PdfAdapter {
     /// carries.
     adjusted_lines: std::collections::BTreeSet<(u32, i32)>,
     /// The words the OCR engine read out of each scanned page's placed
-    /// images, in reading order, by page number (TRD section 32).
+    /// images, in reading order, by page number (TRD section 34).
     ocr_words: BTreeMap<u32, Vec<ScannedWord>>,
     /// The decoded pixels of every scanned image read at `open()`, keyed by
     /// (page number, image object id). A match is painted here and the
@@ -672,7 +672,7 @@ impl PdfAdapter {
             .iter()
             .map(|(_, value)| value.as_str())
             .collect();
-        // The bookmark titles are metadata strings too (TRD section 27), so
+        // The bookmark titles are metadata strings too (TRD section 29), so
         // they reach the rules from the same segment as the `/Info` values.
         parts.extend(self.outlines.iter().map(|(_, title)| title.as_str()));
         parts.join("\n")
@@ -739,7 +739,7 @@ impl PdfAdapter {
     /// back into the `/Info` object the file is saved with, the original
     /// values are still in the document. That is exactly the leak the
     /// redaction is meant to prevent, so this write-back is what makes the
-    /// metadata redaction real rather than cosmetic (TRD sections 11 and 57).
+    /// metadata redaction real rather than cosmetic (TRD sections 12 and 69).
     fn write_metadata(&self, document: &mut Document) -> Result<()> {
         if let Ok(info) = document.trailer.get(b"Info").and_then(Object::as_reference) {
             let dictionary = document
@@ -751,7 +751,7 @@ impl PdfAdapter {
         }
         // The bookmark titles as they now stand, written back into the outline
         // items they came from. Without this the redaction is cosmetic for a
-        // bookmark exactly as it would be for `/Info` (TRD section 27).
+        // bookmark exactly as it would be for `/Info` (TRD section 29).
         for (id, title) in &self.outlines {
             if let Ok(dictionary) = document.get_dictionary_mut(*id) {
                 dictionary.set("Title", encode_metadata_string(title));
@@ -778,15 +778,15 @@ impl PdfAdapter {
     /// Record the geometry and font warnings a page's writes produced.
     ///
     /// A tag is a different width to the value it replaced, so the text that
-    /// followed it on the line moved; TRD section 27.1 makes that a warning
+    /// followed it on the line moved; TRD section 29.1 makes that a warning
     /// rather than a silent change. A tag written in a standard font because
     /// the page's own font could not draw it is a substitution, per
-    /// TRD section 58.
+    /// TRD section 70.
     fn record_warnings(&mut self, page_number: u32, writes: &[TagWrite]) {
         for write in writes {
             if write.refitted {
                 // Keyed on the page and the line's baseline, so one line is
-                // counted once however many tags it carries (TRD section 58).
+                // counted once however many tags it carries (TRD section 70).
                 self.adjusted_lines
                     .insert((page_number, (write.line_y * 100.0) as i32));
             }
@@ -1161,7 +1161,7 @@ impl PdfAdapter {
 
 impl PdfAdapter {
     /// Decode and read every placed image of a page that requires the OCR
-    /// path (TRD section 32).
+    /// path (TRD section 34).
     ///
     /// Words stay in the image's pixel space; the segment exposes the box
     /// mapped into the page's user space. An image that cannot be decoded
@@ -1377,8 +1377,8 @@ impl PdfAdapter {
     ///
     /// The fill happens on the decoded pixels the save writes back, so the
     /// value's original bytes are destroyed rather than covered (TRD
-    /// section 27). A low-confidence match is flagged for review (TRD
-    /// section 33).
+    /// section 29). A low-confidence match is flagged for review (TRD
+    /// section 35).
     fn paint_ocr_segment(&mut self, segment_id: &str) -> Result<()> {
         let Some((page_number, index)) = parse_ocr_segment(segment_id) else {
             return Err(RedactifyError::InvalidDocument);
@@ -1629,7 +1629,7 @@ fn encode_metadata_string(text: &str) -> Object {
 
 /// The order the document information dictionary is searched in.
 ///
-/// TRD section 35.2.1 fixes this order: metadata is numbered after all body
+/// TRD section 38.1.1.1 fixes this order: metadata is numbered after all body
 /// content, and within metadata in the order title, subject, author, keywords.
 /// Iterating the dictionary would instead follow whatever order the writer
 /// happened to emit, which would make a number depend on the file rather than
@@ -1638,9 +1638,9 @@ const INFO_FIELD_ORDER: [&str; 4] = ["Title", "Subject", "Author", "Keywords"];
 
 /// The annotation entries that can carry text.
 ///
-/// TRD section 27 names annotation `/Contents` among the metadata strings that
+/// TRD section 29 names annotation `/Contents` among the metadata strings that
 /// "pass through the same rules and the same numbering as body content", and
-/// section 57 makes them one of the inputs verification re-runs the rules over.
+/// section 69 makes them one of the inputs verification re-runs the rules over.
 /// `/Contents` is the comment body; `/T` is the author, `/Subj` the subject and
 /// `/RC` the rich-text form of the same comment. Any of them can hold the value
 /// the job meant to remove.
@@ -1674,7 +1674,7 @@ fn read_info_entries(document: &Document) -> Vec<(String, String)> {
         (!text.trim().is_empty()).then(|| (key.to_string(), text))
     };
 
-    // The four fields TRD section 35.2.1 names, in the order it names them.
+    // The four fields TRD section 38.1.1.1 names, in the order it names them.
     for key in INFO_FIELD_ORDER {
         if let Some(entry) = read(key) {
             entries.push(entry);
@@ -1698,8 +1698,8 @@ fn read_info_entries(document: &Document) -> Vec<(String, String)> {
 /// The `/Title` of every bookmark in the document's outline tree, in reading
 /// order, with the object that holds it.
 ///
-/// TRD section 27 lists bookmarks among the metadata strings that "pass through
-/// the same rules and the same numbering as body content", and section 57 makes
+/// TRD section 29 lists bookmarks among the metadata strings that "pass through
+/// the same rules and the same numbering as body content", and section 69 makes
 /// them an input verification re-runs the rules over. Text extraction never
 /// reads an outline, so without this a value in a bookmark was neither redacted
 /// nor reported: the job left it in the file and verification called the output
@@ -3155,7 +3155,7 @@ fn write_tag_at_in(
     // nothing moves -- the previous, safe behaviour.
     //
     // The limit is the page's JUSTIFIED TEXT EDGE, not the page border and not
-    // the widest a margin would allow (TRD section 27.1 (iv): "Keep a
+    // the widest a margin would allow (TRD section 29.1 item 4: "Keep a
     // justified line at its original width by redistributing word gaps").
     // Growing a tag past the text block's right edge -- the previous rule,
     // which allowed a line as far as 5% short of the page border -- widened a
@@ -3179,7 +3179,7 @@ fn write_tag_at_in(
     };
 
     // A display-size line is exempt from the justified-edge rule (TRD section
-    // 27.1 (iv) is about justified PARAGRAPHS). A heading's or a title's line
+    // 29.1 item 4 is about justified PARAGRAPHS). A heading's or a title's line
     // is not part of a justified block: growing its tag does not disturb any
     // alignment the reader perceives, while shrinking the tag to the value's
     // width on a 36 pt line produced a 5 pt unreadable label on a real title
@@ -3224,13 +3224,13 @@ fn write_tag_at_in(
         1.0
     };
 
-    // D-24 legibility floor. A tag fitted to the justified edge can land far
+    // Legibility floor (TRD section 29.1). A tag fitted to the justified edge can land far
     // below legibility: a 12 pt line whose value is a seventh of its tag's
     // width fits at 0.15, which is 1.85 pt. Measured on the reference
     // document, 53 of the 60 tags rendered below 6 pt for exactly this reason.
     //
     // When -- and only when -- the line is not display-size and the tag would
-    // be drawn below TAG_MIN_LEGIBLE_PT, TRD section 27.1 (iv)'s second clause
+    // be drawn below TAG_MIN_LEGIBLE_PT, TRD section 29.1 item 4's second clause
     // is used instead of its first: the tag may grow into the right margin, up
     // to the page-box margin limit, so it reaches the floor. The limit is
     // still capped by the line's clip, and the absolute page borders applied
@@ -3291,7 +3291,7 @@ fn write_tag_at_in(
     // when one is used), so a tag taller than the gap between its line and the
     // next spills onto the neighbouring line. This is the fallback for a page
     // whose font metrics could not be read, where the exact test above cannot
-    // run (TRD section 27.1).
+    // run (TRD section 29.1).
     if let (Some(gap), Some(size)) = (line_gap, first_run.font_size) {
         let box_factor = match &fallback {
             Some(resolution) => {
@@ -3314,11 +3314,11 @@ fn write_tag_at_in(
     // rendered below 6 pt for exactly this reason (see the session report).
     // Raising it to an absolute minimum was tried and reverted: it widens the
     // tag past the room the line has, which re-flows justified lines and
-    // breaks the width guarantee in TRD section 27.1 (iv). Resolving the two
+    // breaks the width guarantee in TRD section 29.1 item 4. Resolving the two
     // requirements against each other is a decision, not a patch.
     scale = scale.clamp(0.05, 1.0);
 
-    // The label must not cross any of the page's borders (TRD section 27.1).
+    // The label must not cross any of the page's borders (TRD section 29.1).
     // These limits are ABSOLUTE, so they are applied after the readability
     // floor above: a border always wins over a legibility preference. Applying
     // the floor last (as an earlier version did) could re-widen a tag past the
@@ -3350,7 +3350,7 @@ fn write_tag_at_in(
     let scaled = scale < 1.0;
     // Every tag changes the line's spacing or font size relative to the value
     // it replaced, so every line that receives a tag is reported as adjusted,
-    // once, however many tags it carries (TRD section 58).
+    // once, however many tags it carries (TRD section 70).
     let refitted = true;
 
     // The operators that draw the tag, ending with the page's own font and
@@ -3610,7 +3610,7 @@ const TAG_BOX_MARGIN: f32 = 0.9;
 const TAG_RIGHT_MARGIN: f32 = 0.5;
 /// The fraction of the page width a replacement must leave as a right margin.
 ///
-/// TRD section 27.1 names a "margin limit": a replacement may not push text
+/// TRD section 29.1 names a "margin limit": a replacement may not push text
 /// into the page's margin. Five per cent of an A4 page is about 30 pt, which is
 /// the margin the expected output keeps, and it is proportional so the rule
 /// holds on any page size.
@@ -3629,7 +3629,7 @@ const TAG_DISPLAY_SIZE_FACTOR: f32 = 3.0;
 /// size unless the page border or clip prevents it.
 const TAG_MIN_LEGIBLE_PT: f32 = 6.0;
 
-/// Whether a run's line is display-size text (TRD section 27.1 (iv) applies
+/// Whether a run's line is display-size text (TRD section 29.1 item 4 applies
 /// to justified paragraphs, not to titles).
 ///
 /// The page's modal (most common) font size is the body size: every rule is
@@ -3657,7 +3657,7 @@ fn display_size_line(runs: &[TextRun], run_size: Option<f32>) -> bool {
 /// The x of the page's justified right edge: the rightmost point any text on
 /// the page reaches.
 ///
-/// TRD section 27.1 (iv): a justified line keeps its original width. A tag on
+/// TRD section 29.1 item 4: a justified line keeps its original width. A tag on
 /// a line that already reaches this edge therefore gets no room to grow --
 /// growing it pushes the line past the justified margin and shifts the text
 /// that follows it, which is what an even paragraph stops being. A shorter
@@ -4115,7 +4115,7 @@ fn reflow_line_starts(stream: &mut Vec<u8>, runs: &[TextRun], writes: &[TagWrite
     moved
 }
 
-/// Delete the data the rules cannot reach (TRD 1.4 section 29; D-135).
+/// Delete the data the rules cannot reach (TRD 1.4 section 29).
 ///
 /// Unlinking is not removal: the writer saves every object in the document,
 /// referenced or not, so an unlinked attachment stayed in the file. This drops
@@ -4151,7 +4151,7 @@ fn remove_unreachable_content(document: &mut Document) {
     document.prune_objects();
 }
 
-// ---- Manual region removal (D-143) -------------------------------------
+// ---- Manual region removal (TRD 80) -------------------------------------
 
 /// Whether two `[left, bottom, right, top]` rectangles overlap.
 fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
@@ -4438,7 +4438,7 @@ impl PdfAdapter {
     }
 
     /// Remove what is under `rects` on one page, then draw an opaque black
-    /// rectangle over each (D-143).
+    /// rectangle over each (TRD 80).
     fn remove_in_rects(
         &mut self,
         page_number: u32,
@@ -4566,7 +4566,7 @@ impl DocumentAdapter for PdfAdapter {
             {
                 // The OCR decision needs the placed images as well as the
                 // text, so the stream is collected with the page's XObject
-                // map (TRD section 32).
+                // map (TRD section 34).
                 let image_names = self.page_image_names(*page_id);
                 let (runs, images) = collect_content(&content, &image_names);
                 let assessment = assess_page(page_number, &runs, &images, self.page_box(*page_id));
@@ -4611,7 +4611,7 @@ impl DocumentAdapter for PdfAdapter {
 
         // Metadata is searched by the same rules as page text, so a value in
         // the document information dictionary is redacted rather than only
-        // deleted (TRD sections 11 and 57). Page 0 is not a real page: it is
+        // deleted (TRD sections 12 and 69). Page 0 is not a real page: it is
         // what marks this segment as document-level.
         let metadata = self.metadata_text();
         if !metadata.trim().is_empty() {
@@ -4632,7 +4632,7 @@ impl DocumentAdapter for PdfAdapter {
         }
 
         // The words read out of scanned pages' images reach the rules exactly
-        // as page text does (TRD section 32): a value that lives only in the
+        // as page text does (TRD section 34): a value that lives only in the
         // scan is matched and redacted like any other.
         for (page_number, words) in &self.ocr_words {
             for (index, scanned) in words.iter().enumerate() {
@@ -4879,7 +4879,7 @@ impl DocumentAdapter for PdfAdapter {
 
         // What the replacement changed about the page's geometry and fonts, so
         // the report can say so rather than presenting a silent change as a
-        // clean one (TRD sections 27.1 and 58).
+        // clean one (TRD sections 29.1 and 70).
         self.record_warnings(page_number, &writes);
         self.rebuild_warnings();
 
@@ -4887,7 +4887,7 @@ impl DocumentAdapter for PdfAdapter {
     }
 
     /// Put the original values back in place of the tags a reversible job
-    /// wrote (TRD sections 36 and 38).
+    /// wrote (TRD sections 39 and 43).
     ///
     /// The tag was written as its own operand, `(TAG) Tj`, with the page's font
     /// switched to a standard font around it. Restoring is the reverse: the
@@ -5150,8 +5150,8 @@ impl DocumentAdapter for PdfAdapter {
     fn sanitize_metadata(&mut self) -> Result<()> {
         // The information dictionary is NOT deleted.
         //
-        // TRD section 57 requires the metadata strings to pass through the same
-        // rules and the same numbering as body content, and section 58 requires
+        // TRD section 29 requires the metadata strings to pass through the same
+        // rules and the same numbering as body content, and section 69 requires
         // verification to look for a value in metadata. Deleting the dictionary
         // would satisfy neither: it would skip the rules, and it would leave
         // verification nothing to inspect, so the report would claim a check it
@@ -5268,7 +5268,7 @@ impl DocumentAdapter for PdfAdapter {
                 continue;
             }
             // The bundled engine read this page's images, so its content was
-            // inspected and the OCR path needs no warning (TRD section 32).
+            // inspected and the OCR path needs no warning (TRD section 34).
             if self.ocr_read_pages.contains(&assessment.page) {
                 continue;
             }
@@ -5321,7 +5321,7 @@ impl DocumentAdapter for PdfAdapter {
     }
 
     /// Whether every scanned page's images were read by the bundled OCR
-    /// engine (TRD section 58). A document with no scanned page has nothing
+    /// engine (TRD section 70). A document with no scanned page has nothing
     /// for the OCR path to read, so it does not claim the scan ran.
     fn ocr_checked(&self) -> bool {
         !self.needs_ocr.is_empty()
@@ -5334,14 +5334,14 @@ impl DocumentAdapter for PdfAdapter {
     /// The information dictionary's values, as they now stand.
     ///
     /// Read after the rules have run, so a value this job redacted is not
-    /// reported as a residual match (TRD section 57).
+    /// reported as a residual match (TRD section 69).
     fn metadata_fields(&self) -> Vec<String> {
         let mut values: Vec<String> = self
             .metadata
             .iter()
             .map(|(_, value)| value.clone())
             .collect();
-        // TRD section 27 groups bookmarks with the other metadata strings, so
+        // TRD section 29 groups bookmarks with the other metadata strings, so
         // verification re-runs the rules over them here. Text extraction never
         // reads an outline, so this is the only input that reaches a bookmark.
         values.extend(self.outlines.iter().map(|(_, title)| title.clone()));
@@ -5352,7 +5352,7 @@ impl DocumentAdapter for PdfAdapter {
         true
     }
 
-    /// Whether the annotations and comments were inspected (TRD section 27).
+    /// Whether the annotations and comments were inspected (TRD section 29).
     ///
     /// The adapter enumerates every page's `/Annots` array, so the scan always
     /// runs. Before this existed the interface hardcoded NOT INSPECTED for the
@@ -5406,7 +5406,7 @@ impl DocumentAdapter for PdfAdapter {
     /// Read from the document as it now stands rather than from the cached
     /// streams, which hold the bytes as they were read: a cached copy would
     /// make the scan report the very values this job removed. This is the third
-    /// input of TRD section 57 -- a value can survive in a part of the file
+    /// input of TRD section 69 -- a value can survive in a part of the file
     /// that no segment extraction reaches.
     fn raw_container_bytes(&self) -> Result<Vec<Vec<u8>>> {
         Ok(self.raw_container_scan()?.0)
@@ -5421,7 +5421,7 @@ impl DocumentAdapter for PdfAdapter {
                     continue;
                 }
                 // A stream beyond the shared resource limit is refused rather
-                // than handed to verification truncated (D-134 also applies
+                // than handed to verification truncated (TRD 70.1 also applies
                 // the limit while decoding).
                 let decoded = super::pdf_filters::decode(stream, super::MAX_MEMBER_BYTES)?;
                 if !decoded.complete {
@@ -6686,14 +6686,14 @@ mod tests {
     }
 
     /// A replacement may grow a line into the page's margin only up to the
-    /// margin limit (TRD section 27.1), never to the page edge.
+    /// margin limit (TRD section 29.1), never to the page edge.
     ///
     /// The reported defect: a full-width running header whose two tags consumed
     /// the whole margin ended 1 pt from the edge of the page, which reads as
     /// text running off the page.
     ///
-    /// D-24 changed what this page's single line does. Under the justified-edge
-    /// rule (TRD section 27.1 (iv)) the limit was the page's widest text, so the
+    /// The legibility floor changed what this page's single line does. Under the justified-edge
+    /// rule (TRD section 29.1 item 4) the limit was the page's widest text, so the
     /// line WAS the justified edge and the tag got no room: it fitted the value's
     /// width and the line did not move. This tag is 4.8 pt, so the OLD
     /// assertions were:
@@ -6704,8 +6704,8 @@ mod tests {
     ///     assert!(size < 12.0, "the tag must be scaled rather than push the
     ///         line");
     ///
-    /// D-24 keeps that fit for a tag already at or above 6 pt, but a tag below
-    /// it may use TRD section 27.1 (iv)'s second clause and grow into the right
+    /// The floor keeps that fit for a tag already at or above 6 pt, but a tag below
+    /// it may use TRD section 29.1 item 4's second clause and grow into the right
     /// margin, up to the margin limit, so it reaches the floor. 4.8 pt is below
     /// the floor, so the tag is raised to 6 pt and the line moves by the width
     /// the raised tag added.
@@ -7013,7 +7013,7 @@ mod tests {
         );
         // The value is 18 characters at 0.5 em, so it already ends at
         // 460 + 108 = 568, past the 565.554 margin limit. A legible tag is
-        // byte-identical to the pre-D-24 output, so it keeps that right edge
+        // byte-identical to the output before the floor, so it keeps that right edge
         // rather than being shrunk to the margin.
         let right = 460.0 + 20.0 * 0.5 * size;
         assert!(
@@ -7152,7 +7152,7 @@ mod tests {
     }
 
     /// A line inside a clip narrower than the page must not push its tail past
-    /// the clip: the reflow would make it INVISIBLE (TRD section 27.1).
+    /// the clip: the reflow would make it INVISIBLE (TRD section 29.1).
     ///
     /// The reported defect: a title-page subtitle drew inside
     /// `139.58 480.91 359.62 16.32 re W n` (right edge 499.2) while the page's
@@ -7449,7 +7449,7 @@ mod tests {
     }
 
     // -----------------------------------------------------------------------
-    // OCR assessment (TRD section 32)
+    // OCR assessment (TRD section 34)
     // -----------------------------------------------------------------------
 
     /// Assess a hand-made stream with the given XObject map.
@@ -7924,7 +7924,7 @@ mod tests {
         outlines_id
     }
 
-    /// A bookmark's `/Title` is a metadata string (TRD section 27 lists
+    /// A bookmark's `/Title` is a metadata string (TRD section 29 lists
     /// bookmarks with the Info dictionary, XMP and annotation `/Contents`), so
     /// verification has to scan it. Text extraction never reads an outline, so
     /// without this a value in a bookmark was neither redacted nor reported.
@@ -7960,7 +7960,7 @@ mod tests {
         let report = crate::verification::verify_output(&path, &[literal_rule("proposal")], &[])
             .expect("verification runs");
 
-        // Counted once for the metadata SEGMENT (TRD section 57 input 1) and
+        // Counted once for the metadata SEGMENT (TRD section 69 input 1) and
         // once for the metadata FIELD list (input 2), which is what a surviving
         // `/Info` value does too -- see the companion test below. The point
         // here is that it is reported at all.
@@ -7974,7 +7974,7 @@ mod tests {
 
     /// The companion case, for comparison: a value surviving in `/Info` is
     /// counted the same way, so a bookmark behaves like the metadata strings it
-    /// is grouped with (TRD section 27) rather than like a new kind of input.
+    /// is grouped with (TRD section 29) rather than like a new kind of input.
     #[test]
     fn a_value_that_survives_only_in_the_info_dictionary_is_counted_the_same_way() {
         let dir = tempfile::tempdir().unwrap();
@@ -8071,7 +8071,7 @@ mod tests {
     }
 
     /// A bookmark title is redacted by the same rules and the same numbering as
-    /// body content (TRD section 27), so the write-back has to reach the
+    /// body content (TRD section 29), so the write-back has to reach the
     /// outline dictionary and not only the information dictionary.
     #[test]
     fn a_bookmark_title_is_written_back_redacted() {
@@ -8116,7 +8116,7 @@ mod tests {
         );
     }
 
-    /// The real-document regression (TRD sections 27, 27.1, 35, 57, 58).
+    /// The real-document regression (TRD sections 29, 29.1, 38, 69, 70).
     ///
     /// Runs `test.pdf` through the pipeline exactly as the GUI does and
     /// asserts the acceptance criteria on the result: the extracted word
@@ -8256,7 +8256,7 @@ mod tests {
             }
         }
 
-        // The label must not cross any page border (TRD section 27.1): the
+        // The label must not cross any page border (TRD section 29.1): the
         // tag's box, at the position and size it was drawn, must lie inside
         // the page's media box.
         let mut violations: Vec<String> = Vec::new();
@@ -8313,7 +8313,7 @@ mod tests {
             violations.join("\n")
         );
 
-        // The page must keep its right margin (TRD section 27.1's "margin
+        // The page must keep its right margin (TRD section 29.1's "margin
         // limit"). A replacement may grow a line into the margin, but not to
         // the border: a full-width running header whose tag consumed the whole
         // margin ended 1 pt from the page edge and read as text running off the
@@ -8517,7 +8517,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------
-    // Scanned-page OCR (TRD section 32, decision D-b)
+    // Scanned-page OCR (TRD section 34, decision D-b)
     // ------------------------------------------------------------------
 
     /// A one-page PDF whose page is a single full-bleed JPEG scan.

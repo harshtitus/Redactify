@@ -1,4 +1,4 @@
-//! Cryptography for the recovery container (TRD sections 39-42).
+//! Cryptography for the recovery container (TRD sections 47, 49-51).
 //!
 //! Every primitive comes from a maintained crate. The container is a versioned
 //! binary envelope followed by an AES-256-GCM ciphertext whose key is derived
@@ -25,11 +25,11 @@ use zeroize::Zeroizing;
 
 use crate::error::{RedactifyError, Result};
 
-/// Recovery container format 4, suite RCS-1 (TRD 1.4 section 48.5; D-69,
-/// D-70, D-73). Always readable; written only with the `recovery-v4` feature.
+/// Recovery container format 4, suite RCS-1 (TRD 1.4 section 48.5).
+/// Always readable; written only with the `recovery-v4` feature.
 pub mod v4;
 
-/// Container magic bytes (TRD section 39).
+/// Container magic bytes (TRD section 47).
 pub const MAGIC: &[u8; 9] = b"REDACTIFY";
 /// Container format version.
 pub const FORMAT_VERSION: u8 = 1;
@@ -43,7 +43,7 @@ pub const KEY_LEN: usize = 32;
 pub const TAG_LEN: usize = 16;
 
 /// Argon2id parameters, stored in the header so a future release can raise
-/// them without breaking files written by an older one (TRD section 41).
+/// them without breaking files written by an older one (TRD section 50).
 #[derive(Debug, Clone, Copy)]
 pub struct KdfParams {
     pub time_cost: u32,
@@ -61,7 +61,7 @@ impl Default for KdfParams {
     }
 }
 
-/// A password held in memory (TRD 1.4 section 53, D-72).
+/// A password held in memory (TRD 1.4 section 53).
 ///
 /// Its buffer is overwritten when the value is dropped, so every copy -- the
 /// IPC request, a cloned job option -- is wiped when it goes out of scope.
@@ -132,9 +132,9 @@ impl<'de> serde::Deserialize<'de> for Secret {
 /// authenticated -- the key they derive is what authenticates it -- so they
 /// are attacker-controlled input. Without a ceiling, a crafted file declaring
 /// `memory_cost = u32::MAX` makes Argon2 try to allocate 4 TiB and takes the
-/// app down before the password is even checked (owner decision D-72). The
+/// app down before the password is even checked (TRD section 50). The
 /// ceiling is far above anything this app writes, including a calibrated
-/// format 4 profile (minimum 46 MiB, D-70).
+/// format 4 profile (minimum 46 MiB).
 pub const MAX_MEMORY_COST_KIB: u32 = 1_048_576;
 /// The largest Argon2id time cost a container may declare.
 pub const MAX_TIME_COST: u32 = 16;
@@ -184,7 +184,7 @@ pub fn derive_key(
     Ok(key)
 }
 
-/// SHA-256 of a byte slice, as lowercase hex (TRD section 42).
+/// SHA-256 of a byte slice, as lowercase hex (TRD section 51).
 #[cfg(test)] // housekeeping 2026-11-29: only tests call this
 pub fn sha256_hex(data: &[u8]) -> String {
     use sha2::{Digest, Sha256};
@@ -447,7 +447,7 @@ mod tests {
         );
     }
 
-    /// D-72: a password travels as a plain JSON string, so the IPC contract
+    /// TRD 53: a password travels as a plain JSON string, so the IPC contract
     /// with the frontend is unchanged, and `Debug` (which ends up in panics
     /// and error reports) never prints any of it.
     #[test]
@@ -465,7 +465,7 @@ mod tests {
         );
     }
 
-    /// D-72: the KDF parameters are read before the header is authenticated,
+    /// TRD 53: the KDF parameters are read before the header is authenticated,
     /// so a crafted container must not be able to make key derivation allocate
     /// unbounded memory. Every out-of-range field is refused as a malformed
     /// container, and the refusal happens before any derivation (it returns

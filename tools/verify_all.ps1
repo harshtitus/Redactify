@@ -9,11 +9,15 @@
 .PARAMETER SkipQualityGates
     Skip the TRD §20 quality gates verification.
 
+.PARAMETER Verbose
+    Show each command, its full output and the time it took, and save it all to
+    out_review\verify_all_<time>.log.
+
 .NOTES
     Read-only: runs checks, edits nothing. Safe to run from any directory; it
     changes to the repo root first.
 #>
-param([switch]$Quick, [switch]$SkipQualityGates)
+param([switch]$Quick, [switch]$SkipQualityGates, [switch]$Verbose)
 
 $ErrorActionPreference = 'Continue'
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -23,6 +27,20 @@ $py = Join-Path $repoRoot '.venv\Scripts\python.exe'
 $manifest = 'src-tauri/Cargo.toml'
 $script:failed = $false
 $script:warned = $false
+$script:log = $null
+if ($Verbose) {
+    $logPath = Join-Path $repoRoot ('out_review\verify_all_{0:yyyyMMdd_HHmmss}.log' -f (Get-Date))
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logPath) | Out-Null
+    $script:log = New-Object IO.StreamWriter($logPath, $false, (New-Object Text.UTF8Encoding($false)))
+    $script:log.AutoFlush = $true
+}
+
+# Print a line, and log it in a -Verbose run.
+function Write-Line {
+    param([string]$Line)
+    Write-Host $Line
+    if ($script:log) { $script:log.WriteLine($Line) }
+}
 
 function Invoke-Check {
     param(
@@ -31,10 +49,21 @@ function Invoke-Check {
         [string[]]$CmdArgs,
         [switch]$ShowTail   # test runners print their summary last
     )
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    if ($script:log) {
+        # One line per test instead of the quiet summary.
+        $CmdArgs = @($CmdArgs | Where-Object { $_ -ne '-q' } | ForEach-Object { $_ -replace '^--reporter=basic$', '--reporter=verbose' })
+        if ($CmdArgs -contains 'pytest') { $CmdArgs += '-v' }
+        Write-Line ''
+        Write-Line "${Name}: $Exe $($CmdArgs -join ' ')"
+    }
     try {
         # "$_" turns stderr ErrorRecords into plain text; piping them straight to
         # Out-String adds "NativeCommandError / At line:" noise on PowerShell 5.1.
-        $lines = @(& $Exe @CmdArgs 2>&1 | ForEach-Object { "$_" })
+        $lines = @(& $Exe @CmdArgs 2>&1 | ForEach-Object {
+            if ($script:log) { Write-Line "    $_" }
+            "$_"
+        })
         $code = $LASTEXITCODE
         if ($null -eq $code) { $code = 1 }
     } catch {
@@ -43,12 +72,14 @@ function Invoke-Check {
     }
 
     $status = if ($code -eq 0) { 'PASS' } else { 'FAIL' }
-    '{0,-18} {1} (exit {2})' -f $Name, $status, $code
-    if ($code -ne 0) {
-        $script:failed = $true
+    if ($script:log) { Write-Line ('    took {0:F1}s' -f $timer.Elapsed.TotalSeconds) }
+    Write-Line ('{0,-18} {1} (exit {2})' -f $Name, $status, $code)
+    if ($code -ne 0) { $script:failed = $true }
+    # A -Verbose run has already shown every line.
+    if ($code -ne 0 -and (-not $script:log -or $code -eq 127)) {
         $useful = @($lines | Where-Object { $_.Trim() -and $_ -ne 'System.Management.Automation.RemoteException' })
         $shown = if ($ShowTail) { $useful | Select-Object -Last 15 } else { $useful | Select-Object -First 15 }
-        $shown | ForEach-Object { '    ' + $_ }
+        $shown | ForEach-Object { Write-Line ('    ' + $_) }
     }
 }
 
@@ -60,7 +91,7 @@ Invoke-Check 'tsc'         'npx' @('tsc', '--noEmit', '--pretty', 'false')
 # src/ but runs no tests, so 35 failing vitest cases still printed RESULT: PASS.
 Invoke-Check 'vitest'      'npx' @('vitest', 'run', '--reporter=basic') -ShowTail
 
-# OCR is required (owner decision 2026-11-15): a missing Tesseract FAILS the gate
+# OCR is required: a missing Tesseract FAILS the gate
 # instead of letting pytest skip the OCR tests. REDACTIFY_OCR_BIN wins; else the
 # default Windows install path is used. Set for this process only, so the pytest
 # run below uses the same binary. Probed through the engine's own configuration.
@@ -95,7 +126,7 @@ if (-not $Quick) {
     if (Get-ChildItem -Path $pwBrowsers -Filter 'chromium*' -Directory -ErrorAction SilentlyContinue) {
         Invoke-Check 'ui-e2e'     'npx'   @('playwright', 'test') -ShowTail
     } else {
-        '{0,-18} SKIP (Playwright Chromium not installed; run: npx playwright install chromium)' -f 'ui-e2e'
+        Write-Line ('{0,-18} SKIP (Playwright Chromium not installed; run: npx playwright install chromium)' -f 'ui-e2e')
     }
 }
 
@@ -107,8 +138,8 @@ if (-not $Quick) {
 # the gate: git would otherwise compare against nothing and report it clean.
 $protected = @(& $py -B -c "import sys; sys.path.insert(0, 'tools'); import verify_all; print('\n'.join(verify_all.protected_paths()))")
 if ($LASTEXITCODE -ne 0 -or $protected.Count -eq 0) {
-    'protected-diff FAIL (cannot read the protected list from tools/verify_all.py)'
-    'RESULT: FAIL'
+    Write-Line 'protected-diff FAIL (cannot read the protected list from tools/verify_all.py)'
+    Write-Line 'RESULT: FAIL'
     exit 1
 }
 & git rev-parse --is-inside-work-tree *> $null
@@ -119,28 +150,33 @@ if ($inRepo) {
     $hasCommit = ($LASTEXITCODE -eq 0)
 }
 if (-not $inRepo) {
-    'protected-diff SKIP (not a git repository: protected files are NOT being checked)'
+    Write-Line 'protected-diff SKIP (not a git repository: protected files are NOT being checked)'
     $script:warned = $true
 } elseif (-not $hasCommit) {
-    'protected-diff SKIP (no commits yet: nothing to compare against)'
+    Write-Line 'protected-diff SKIP (no commits yet: nothing to compare against)'
     $script:warned = $true
 } else {
     $gitLines = @(& git diff HEAD --stat -- @protected 2>&1 | ForEach-Object { "$_" } |
         Where-Object { $_ -ne 'System.Management.Automation.RemoteException' })
     $gitCode = $LASTEXITCODE
     if ($gitCode -ne 0) {
-        'protected-diff FAIL (git exit {0})' -f $gitCode
-        $gitLines | Select-Object -First 5 | ForEach-Object { '    ' + $_ }
+        Write-Line ('protected-diff FAIL (git exit {0})' -f $gitCode)
+        $gitLines | Select-Object -First 5 | ForEach-Object { Write-Line ('    ' + $_) }
         $script:failed = $true
     } elseif (@($gitLines | Where-Object { $_.Trim() }).Count -gt 0) {
-        'protected-diff CHANGED'
-        $gitLines | ForEach-Object { '    ' + $_ }
+        Write-Line 'protected-diff CHANGED'
+        $gitLines | ForEach-Object { Write-Line ('    ' + $_) }
         $script:failed = $true
     } else {
-        'protected-diff clean'
+        Write-Line 'protected-diff clean'
     }
 }
 
-if ($script:failed) { 'RESULT: FAIL'; exit 1 }
-if ($script:warned) { 'RESULT: PASS (with warnings)' } else { 'RESULT: PASS' }
+$result = if ($script:failed) { 'RESULT: FAIL' } elseif ($script:warned) { 'RESULT: PASS (with warnings)' } else { 'RESULT: PASS' }
+Write-Line $result
+if ($script:log) {
+    Write-Line "Full output: $logPath"
+    $script:log.Dispose()
+}
+if ($script:failed) { exit 1 }
 exit 0

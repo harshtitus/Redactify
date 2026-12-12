@@ -1,14 +1,14 @@
-//! The reconciliation engine (TRD 1.3 section 45).
+//! The reconciliation engine (TRD 1.4 section 45).
 //!
 //! Analyses a document returned by an external AI tool and determines whether
 //! its placeholders can safely be associated with the encrypted recovery
 //! mapping. The analysis never restores anything: reconciliation and
-//! restoration are separate operations (TRD 1.3 section 45.1), and this
+//! restoration are separate operations (TRD 1.4 section 45.1), and this
 //! module touches no document at all — it only reads the segments handed to
 //! it.
 //!
 //! Every model here is frontend-safe: none of them carries an original
-//! sensitive value (TRD 1.3 section 45.9).
+//! sensitive value (TRD 1.4 section 45.9).
 
 use std::collections::{HashMap, HashSet};
 
@@ -21,7 +21,7 @@ use crate::placeholder::collision;
 use crate::recovery::RecoveryPayload;
 
 /// The classification of one placeholder after analysis
-/// (TRD 1.3 section 45.8).
+/// (TRD 1.4 section 45.8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlaceholderStatus {
@@ -34,7 +34,7 @@ pub enum PlaceholderStatus {
     UnsupportedLocation,
 }
 
-/// The overall reconciliation outcome (TRD 1.3 section 45.10).
+/// The overall reconciliation outcome (TRD 1.4 section 45.10).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReconciliationStatus {
@@ -44,7 +44,7 @@ pub enum ReconciliationStatus {
     Blocked,
 }
 
-/// The analysis of one placeholder (TRD 1.3 section 45.9).
+/// The analysis of one placeholder (TRD 1.4 section 45.9).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlaceholderReconciliationResult {
     pub placeholder: String,
@@ -52,19 +52,19 @@ pub struct PlaceholderReconciliationResult {
     pub expected_occurrences: usize,
     pub actual_occurrences: usize,
     /// Where the placeholder was found, as far as the format supports
-    /// locations (TRD 1.3 section 45.7). Empty when it was not found.
+    /// locations (TRD 1.4 section 45.7). Empty when it was not found.
     pub locations: Vec<DocumentLocation>,
     /// Advisory candidates for an altered or ambiguous identifier. Never a
-    /// basis for automatic restoration (TRD 1.3 section 45.6).
+    /// basis for automatic restoration (TRD 1.4 section 45.6).
     pub candidate_matches: Vec<String>,
     pub requires_user_review: bool,
-    /// The TRD 1.4 section 68 identifier for this status (D-124).
+    /// The TRD 1.4 section 68 identifier for this status.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagnostic: Option<String>,
 }
 
 impl PlaceholderStatus {
-    /// The section 68 identifier for a status that needs attention (D-124).
+    /// The section 68 identifier for a status that needs attention.
     pub fn diagnostic(self) -> Option<&'static str> {
         match self {
             Self::Missing => Some("RCN-001"),
@@ -77,7 +77,7 @@ impl PlaceholderStatus {
     }
 }
 
-/// The complete reconciliation report (TRD 1.3 section 45.10).
+/// The complete reconciliation report (TRD 1.4 section 45.10).
 ///
 /// Safe to send to the frontend: identifiers name kinds of values, never the
 /// values themselves.
@@ -97,12 +97,12 @@ pub struct ReconciliationReport {
     pub status: ReconciliationStatus,
     /// Sentences describing content the returned document holds that could
     /// not be inspected, and association evidence that is weaker than
-    /// certain (TRD 1.3 section 44.3).
+    /// certain (TRD 1.4 section 44.3).
     pub warnings: Vec<String>,
-    /// REC-004 when the report is `Blocked` (TRD 1.4 section 68; D-124).
+    /// REC-004 when the report is `Blocked` (TRD 1.4 section 68).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagnostic: Option<String>,
-    /// WP2 / D-F P1: the container's job nonce, surfaced for the hand-off
+    /// WP2 / TRD 44.3: the container's job nonce, surfaced for the hand-off
     /// comparison. Non-sensitive by construction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_nonce: Option<String>,
@@ -113,13 +113,13 @@ pub struct ReconciliationReport {
 }
 
 /// Analyse a returned document against a validated AI-assisted payload
-/// (TRD 1.3 section 45.2).
+/// (TRD 1.4 section 45.2).
 ///
 /// `returned_segments` is the content extracted from the returned document;
 /// `unsupported` is the content its adapter could not inspect. The payload
 /// must already have been authenticated and schema-validated.
 /// Compare a returned document's provenance marker with the container's job
-/// nonce (DEF-14, D-115). A marker that names another job blocks the report;
+/// nonce (DEF-14). A marker that names another job blocks the report;
 /// no marker, or no nonce in the container, changes nothing. Returns whether
 /// the marker named a different job.
 pub fn apply_marker(
@@ -145,9 +145,11 @@ pub fn apply_marker(
     Ok(true)
 }
 
-/// Tag-shaped tokens read from a returned document (DEV-25, D-106).
+/// Tag-shaped tokens read from a returned document (DEV-25, TRD 54.8).
 pub const MAX_RETURNED_TOKENS: usize = 1_000_000;
 
+/// Classify every placeholder in a returned document against the recovery
+/// mapping (TRD 45).
 pub fn analyse(
     returned_segments: &[ContentSegment],
     unsupported: &[UnsupportedContent],
@@ -165,11 +167,11 @@ pub fn analyse(
 
     // Every identifier-shaped token the returned document contains, so the
     // same shape recognition governs unknown detection here and collision
-    // detection at generation time (TRD 1.3 section 40.5).
+    // detection at generation time (TRD 1.4 section 40.5).
     // The token scan returns each identifier shape once per segment, so the
     // occurrence count comes from a boundary-aware scan per token: a
     // placeholder that appears three times must count three times
-    // (TRD 1.3 section 45.7).
+    // (TRD 1.4 section 45.7).
     let mut unique_tokens: Vec<String> = returned_segments
         .iter()
         .flat_map(|segment| {
@@ -181,7 +183,7 @@ pub fn analyse(
             )
         })
         .collect();
-    // TRD 1.4 section 54.8 (DEV-25, D-106): a returned document full of
+    // TRD 1.4 section 54.8 (DEV-25): a returned document full of
     // tag-shaped tokens cannot drive unbounded work.
     if unique_tokens.len() > MAX_RETURNED_TOKENS {
         return Err(RedactifyError::ResourceLimitExceeded);
@@ -222,7 +224,7 @@ pub fn analyse(
         .map(|segment| segment.segment_id.as_str())
         .collect();
 
-    // DEV-17 (D-109): bracketed text that no longer parses as an identifier
+    // DEV-17 (TRD 46.4): bracketed text that no longer parses as an identifier
     // (`[RDT-NAME 0001]`, `[RDT_NAME_0001]`) is still offered as a candidate
     // for an expected tag that is otherwise missing. Compared on letters and
     // digits only, within the same edit distance of 2.
@@ -250,7 +252,7 @@ pub fn analyse(
 
         let (status, candidates, requires_review) = if actual == 0 {
             // Advisory candidate matching for an altered identifier
-            // (TRD 1.3 section 45.6): close in edit distance, and shaped like
+            // (TRD 1.4 section 45.6): close in edit distance, and shaped like
             // this configuration's identifiers. Never proof of identity.
             let mut candidates: Vec<(usize, String)> = unknown_tokens
                 .iter()
@@ -289,7 +291,7 @@ pub fn analyse(
                 // The segment the entity was redacted in may have been
                 // replaced by content the adapter cannot inspect; that is a
                 // location problem, not a text problem
-                // (TRD 1.3 section 45.8).
+                // (TRD 1.4 section 45.8).
                 let recorded_segments_absent = entity.occurrences.iter().all(|occurrence| {
                     !returned_segment_ids.contains(occurrence.segment_id.as_str())
                 });
@@ -298,13 +300,13 @@ pub fn analyse(
                 } else {
                     // Missing placeholders are reported and never reinserted;
                     // there is no inferred location to resolve
-                    // (TRD 1.3 section 45.4).
+                    // (TRD 1.4 section 45.4).
                     (PlaceholderStatus::Missing, Vec::new(), false)
                 }
             }
         } else if actual > expected_occurrences {
             // A new occurrence of a valid placeholder is not necessarily
-            // invalid (TRD 1.3 section 45.7); it is reported as additional.
+            // invalid (TRD 1.4 section 45.7); it is reported as additional.
             (PlaceholderStatus::DuplicateOccurrence, Vec::new(), false)
         } else {
             (PlaceholderStatus::ExactMatch, Vec::new(), false)
@@ -329,7 +331,7 @@ pub fn analyse(
     }
 
     // Unknown identifiers are reported and never restored, and must not be
-    // mapped to another entity on similarity alone (TRD 1.3 section 45.5).
+    // mapped to another entity on similarity alone (TRD 1.4 section 45.5).
     // A token already claimed as an altered candidate keeps that role.
     for token in &unknown_tokens {
         if claimed_candidates.contains(token) {
@@ -355,13 +357,13 @@ pub fn analyse(
     };
 
     // Content the returned document's adapter could not inspect is disclosed
-    // rather than silently ignored (TRD 1.3 section 76 constraint 14).
+    // rather than silently ignored (TRD 1.4 section 76 constraint 14).
     let mut warnings: Vec<String> = unsupported
         .iter()
         .map(|item| item.message.clone())
         .collect();
 
-    // Association confidence (TRD 1.3 section 44.3): the placeholder
+    // Association confidence (TRD 1.4 section 44.3): the placeholder
     // inventory is the strongest evidence the reconciliation engine has that
     // this recovery package belongs to this returned document. A returned
     // document containing NONE of the expected identifiers cannot be
@@ -369,7 +371,7 @@ pub fn analyse(
     // or the external tool removed every placeholder - and proceeding would
     // present a wall of Missing rows as a normal outcome. The report is
     // Blocked, and the evidence is stated.
-    // Association evidence (TRD 1.3 section 44.3), three kinds in increasing
+    // Association evidence (TRD 1.4 section 44.3), three kinds in increasing
     // order of weakness:
     //   1. an EXPECTED placeholder present in the returned document;
     //   2. a reported altered/ambiguous CANDIDATE present in the returned
@@ -402,7 +404,7 @@ pub fn analyse(
         ));
     }
 
-    // TRD 1.3 section 45.10: Blocked is the state in which the package and
+    // TRD 1.4 section 45.10: Blocked is the state in which the package and
     // the document cannot be associated; it outranks every other verdict
     // because proceeding would act on the wrong mapping. Uninspectable
     // content keeps the report reviewable instead: the absence of every
@@ -446,7 +448,7 @@ pub fn analyse(
 /// [`crate::placeholder::collision::identifier_tokens`] uses: a separator
 /// run is part of the identifier, so `RDT-PERSON-0001-9` is ONE altered
 /// identifier rather than an occurrence of `RDT-PERSON-0001` followed by
-/// residue (TRD 1.3 section 45.6: altered identifiers must never be
+/// residue (TRD 1.4 section 45.6: altered identifiers must never be
 /// restored automatically). The two implementations must agree, or an
 /// altered identifier would be counted and restored as an exact match.
 fn count_token(content: &str, token: &str, separator: &str) -> usize {
@@ -491,9 +493,9 @@ fn count_token(content: &str, token: &str, separator: &str) -> usize {
 /// Bounded because an identifier is at most
 /// [`crate::placeholder::identifier::MAX_IDENTIFIER_LEN`] characters, so an
 /// unbounded matrix is never needed and a malicious token cannot make the
-/// analysis allocate without limit (TRD 1.3 section 76 constraint 15).
+/// analysis allocate without limit (TRD 1.4 section 76 constraint 15).
 /// Every `[...]` span of at most 64 characters with no nested bracket or line
-/// break (DEV-17, D-109).
+/// break (DEV-17).
 fn bracketed_spans(content: &str) -> Vec<String> {
     let mut spans = Vec::new();
     let mut start: Option<usize> = None;
@@ -624,7 +626,7 @@ mod tests {
         )
     }
 
-    /// TRD 1.3 section 45.3: an exact match is identified as such.
+    /// TRD 1.4 section 45.3: an exact match is identified as such.
     #[test]
     fn an_exact_match_is_identified() {
         let payload = one_entity_payload("RDT-PERSON-0001", "Jane", 2);
@@ -638,7 +640,7 @@ mod tests {
         assert!(!result.requires_user_review);
     }
 
-    /// TRD 1.3 section 45.4: a missing placeholder is reported and marked for
+    /// TRD 1.4 section 45.4: a missing placeholder is reported and marked for
     /// no automatic reinsertion.
     #[test]
     fn a_missing_placeholder_is_reported() {
@@ -649,7 +651,7 @@ mod tests {
         assert_eq!(report.results[0].status, PlaceholderStatus::Missing);
     }
 
-    /// TRD 1.3 section 45.5: an identifier the mapping does not know is
+    /// TRD 1.4 section 45.5: an identifier the mapping does not know is
     /// reported as unknown and requires review.
     #[test]
     fn an_unknown_identifier_is_reported() {
@@ -667,7 +669,7 @@ mod tests {
         assert_eq!(report.status, ReconciliationStatus::RequiresUserReview);
     }
 
-    /// TRD 1.3 section 45.6: a one-character alteration is an advisory
+    /// TRD 1.4 section 45.6: a one-character alteration is an advisory
     /// candidate requiring user review, never an automatic match.
     #[test]
     fn an_altered_identifier_is_reported_with_a_candidate() {
@@ -683,7 +685,7 @@ mod tests {
     }
 
     /// Two candidates for one expected identifier are ambiguous and must
-    /// remain unresolved (TRD 1.3 section 45.6).
+    /// remain unresolved (TRD 1.4 section 45.6).
     #[test]
     fn two_candidates_are_ambiguous() {
         let payload = one_entity_payload("RDT-ORG-0001", "Acme", 1);
@@ -701,7 +703,7 @@ mod tests {
         assert_eq!(ambiguous.candidate_matches.len(), 2);
     }
 
-    /// TRD 1.3 section 45.7: additional occurrences are reported as
+    /// TRD 1.4 section 45.7: additional occurrences are reported as
     /// duplicated, not rejected.
     #[test]
     fn additional_occurrences_are_reported_as_duplicated() {
@@ -722,7 +724,7 @@ mod tests {
 
     /// A missing placeholder whose recorded segment is gone AND whose
     /// document reports uninspectable content is a location problem
-    /// (TRD 1.3 section 45.8).
+    /// (TRD 1.4 section 45.8).
     #[test]
     fn a_segment_replaced_by_uninspectable_content_is_an_unsupported_location() {
         let payload = one_entity_payload("RDT-PERSON-0001", "Jane", 1);
@@ -739,7 +741,7 @@ mod tests {
 
     /// The report never contains the original value: it has no field for
     /// one, and serialising it must not leak one either
-    /// (TRD 1.3 section 45.9).
+    /// (TRD 1.4 section 45.9).
     #[test]
     fn the_report_carries_no_original_value() {
         let payload = one_entity_payload("RDT-PERSON-0001", "Jane Smith", 1);
@@ -749,7 +751,7 @@ mod tests {
         assert!(!json.contains("Jane Smith"));
     }
 
-    /// A payload without a mapping is refused (TRD 1.3 section 45.2).
+    /// A payload without a mapping is refused (TRD 1.4 section 45.2).
     #[test]
     fn a_payload_without_a_mapping_is_refused() {
         let mut payload = one_entity_payload("RDT-PERSON-0001", "Jane", 1);
@@ -761,12 +763,12 @@ mod tests {
         ));
     }
 
-    /// TRD 1.3 section 45.6: a longer identifier that merely starts with an
+    /// TRD 1.4 section 45.6: a longer identifier that merely starts with an
     /// expected one (an altered identifier with extra digits, say) is not an
     /// occurrence of the expected identifier. The boundary rule must agree
     /// with `placeholder::collision::identifier_tokens`, which treats a
     /// separator-continued run as one token.
-    /// TRD 1.3 section 44.3: the application must warn or reject when the
+    /// TRD 1.4 section 44.3: the application must warn or reject when the
     /// recovery package and the returned document cannot be associated with
     /// reasonable confidence. The strongest signal available to the
     /// reconciliation engine is the placeholder inventory: a returned
@@ -774,7 +776,7 @@ mod tests {
     /// document this package belongs to (or has had every placeholder
     /// removed by the external tool) - either way it is Blocked, not
     /// ReadyWithWarnings with a wall of Missing rows.
-    /// WP2 / D-F: the reconciliation report surfaces the job nonce so the
+    /// the reconciliation report surfaces the job nonce so the
     /// user can compare it with the hand-off sheet. It is non-sensitive.
     #[test]
     fn wp2_reconciliation_report_carries_the_nonce() {
@@ -854,9 +856,9 @@ mod tests {
 #[cfg(test)]
 mod dev27_named_cases {
     //! TRD 1.4 section 63.3, cases 12, 13, 18 and 19 at the text level
-    //! (DEV-27, D-108). Cases 11 and 14 run through the DOCX adapter in
-    //! tests/dev27_reconciliation_cases.rs; 15 and 16 are refused by the
-    //! format gate (D-E, D-103). Where the TRD names no outcome, the test
+    //! (DEV-27). Cases 11 and 14 run through the DOCX adapter in
+    //! tests/reconciliation_cases.rs; 15 and 16 are refused by the
+    //! format gate. Where the TRD names no outcome, the test
     //! pins the rule that a changed tag is never treated as an exact match.
     use super::tests::{one_entity_payload, segment};
     use super::*;

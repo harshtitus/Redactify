@@ -1,4 +1,4 @@
-//! Structured error types (TRD section 56).
+//! Structured error types (TRD section 67).
 //!
 //! Every variant carries a stable machine-readable code so the frontend can
 //! branch on it, and a message that is safe to display. No variant ever
@@ -30,7 +30,7 @@ pub enum RedactifyError {
     /// Distinct from [`RedactifyError::InvalidRule`] because the two are
     /// rejected in different places: a rule is refused by the rule editor,
     /// while a settings value (a tag prefix, a replacement tag) is refused
-    /// when the setting or the job request is validated. TRD section 12.1
+    /// when the setting or the job request is validated. TRD section 13.0.1
     /// names this variant for a bad tag prefix.
     #[error("The setting is not valid: {0}")]
     InvalidSettings(String),
@@ -48,10 +48,10 @@ pub enum RedactifyError {
 
     /// The requested replacement mode cannot be used for this job.
     ///
-    /// A standalone image refuses reversible redaction (D-141): it could not be
+    /// A standalone image refuses reversible redaction: it could not be
     /// restored, so no output and no recovery file are written. Every other
     /// supported format accepts `Blank`, `Fixed` or `Labelled` in a reversible
-    /// job (TRD sections 35.3 and 36).
+    /// job (TRD sections 38.1.2 and 39).
     #[error("{0} cannot be used for this document.")]
     UnsupportedReplacementMode(String),
 
@@ -83,25 +83,25 @@ pub enum RedactifyError {
     RecoveryHashMismatch,
 
     /// The operation needs an AI-assisted recovery container, but the
-    /// container supplied is a standard one (TRD 1.3 section 48.3: a
+    /// container supplied is a standard one (TRD 1.4 section 48.3: a
     /// standard container is never silently interpreted as an AI-assisted
     /// one).
     #[error("The recovery file is not an AI-assisted recovery container.")]
     RecoveryModeMismatch,
 
     /// The document supplied for reconciliation or restoration is not in the
-    /// format the recovery package was written for (TRD 1.3 section 44.2).
+    /// format the recovery package was written for (TRD 1.4 section 44.2).
     #[error("The document's format does not match this recovery file.")]
     RecoveryFormatMismatch,
 
-    /// A restoration request is not valid (TRD 1.3 section 46.4): a decision
+    /// A restoration request is not valid (TRD 1.4 section 46.4): a decision
     /// names an unknown placeholder, repeats one, invents a candidate, or
     /// confirms an ambiguous association.
     #[error("The restoration request is not valid: {0}")]
     InvalidRestorationRequest(String),
 
-    /// WP2 / D-E A: rehydration is limited to the first-release formats
-    /// (DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX, XLSX; D-116, D-128); every other format fails closed.
+    /// WP2 / TRD 37.5: rehydration is limited to the first-release formats
+    /// (DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX, XLSX); every other format fails closed.
     #[error("Rehydration is not supported for this format yet. Supported formats: DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX, XLSX.")]
     RehydrationFormatNotSupported,
 
@@ -159,13 +159,13 @@ impl RedactifyError {
     }
 }
 
-/// The payload the frontend receives (TRD section 56).
+/// The payload the frontend receives (TRD section 67).
 #[derive(Debug, Serialize)]
 pub struct ErrorPayload {
     pub code: String,
     pub message: String,
     /// The TRD 1.4 section 68 diagnostic identifier, where one applies
-    /// (DEF-10 option A, D-124).
+    /// (DEF-10 option A).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagnostic: Option<&'static str>,
 }
@@ -181,7 +181,7 @@ impl From<RedactifyError> for ErrorPayload {
 }
 
 impl RedactifyError {
-    /// The section 68 identifier for this error (D-124). REC-002 (an
+    /// The section 68 identifier for this error. REC-002 (an
     /// unsupported version) and PH-002 to PH-004 are reported as
     /// `INVALID_RECOVERY_FILE`, so they share REC-001.
     pub fn diagnostic(&self) -> Option<&'static str> {

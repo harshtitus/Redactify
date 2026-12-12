@@ -1,6 +1,6 @@
 //! Export the built-in preset definitions to `presets/*.json`.
 //!
-//! Decision D-08 in `docs/IMPLEMENTATION_DECISIONS.md`: the compiled tables in
+//! TRD 57: the compiled tables in
 //! `presets.rs` are the one source of truth, and the JSON files under
 //! `presets/` are generated from them so the definitions can be imported by
 //! other tooling without a second hand-maintained copy. Run with:

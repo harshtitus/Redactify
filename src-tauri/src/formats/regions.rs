@@ -1,4 +1,4 @@
-//! Manual region redaction (D-143): validation, geometry, the page preview and
+//! Manual region redaction (TRD 80): validation, geometry, the page preview and
 //! the check of a written output.
 //!
 //! A region is the rectangle the user drew on a page, as fractions of the page
@@ -20,6 +20,7 @@ use std::path::Path;
 pub const MAX_REGIONS: usize = 500;
 /// The preview width bounds, in pixels.
 pub const MIN_PREVIEW_WIDTH: u32 = 200;
+/// The widest page preview that may be asked for, in pixels.
 pub const MAX_PREVIEW_WIDTH: u32 = 2000;
 /// Tolerance for a region that touches the page edge.
 const TOLERANCE: f64 = 1e-6;

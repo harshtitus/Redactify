@@ -42,7 +42,7 @@ pub fn validate_rule_in_session(rule: RedactionRule, session: &Session) -> Resul
     Ok(validate_rule_impl(&rule))
 }
 
-/// Fill in the pattern of a rule built from a candidate (TRD 17, DEV-1, D-86).
+/// Fill in the pattern of a rule built from a candidate (TRD 17, DEV-1).
 ///
 /// The frontend never holds a candidate's value: it sends the sealed id
 /// `scan_candidates` issued and an empty pattern. A rule with a typed pattern
@@ -196,7 +196,7 @@ pub fn add_rule_impl(rule: RedactionRule, session: &Session) -> Result<Vec<Strin
 }
 
 /// Check the optional rule fields of TRD 1.4 section 13.0.2 (DEF-5 option
-/// A, D-120). A field a rule cannot honour is refused rather than ignored, so
+/// A). A field a rule cannot honour is refused rather than ignored, so
 /// a rule never looks more capable than it is.
 pub fn validate_rule_fields(rule: &RedactionRule) -> Result<()> {
     if rule.rule_version == Some(0) {
@@ -433,7 +433,7 @@ mod tests {
 
     #[test]
     fn a_preset_pattern_is_compiled_as_a_regular_expression() {
-        // D-144: a preset rule's pattern is a regex, so a good one is accepted
+        // TRD 59.8: a preset rule's pattern is a regex, so a good one is accepted
         // and a malformed one is refused. (Before, preset patterns were escaped
         // as literal text, so `([unclosed` was accepted and no preset matched.)
         assert!(validate_rule_set(&[rule("preset:pii:ok", r"\b\d{3}-\d{2}\b")]).is_ok());
@@ -885,7 +885,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("bad.json");
-        // An empty label is rejected at validation time (D-11), so the import
+        // An empty label is rejected at validation time (TRD 57), so the import
         // must refuse the file rather than store the rule.
         std::fs::write(
             &file,
@@ -1026,12 +1026,12 @@ pub fn save_custom_preset_impl(
         ));
     }
     // A saved preset is written to disk, so a sealed candidate rule is stored
-    // with its value: the user chose to keep it (D-86).
+    // with its value: the user chose to keep it (TRD 54.6).
     let rules = unseal_all(rules, session)?;
     for rule in &rules {
         compile_rule(rule)?;
         // An empty or whitespace-only label is rejected at validation time
-        // (D-11), so a saved or imported preset cannot smuggle one into the
+        // (TRD 57), so a saved or imported preset cannot smuggle one into the
         // session through the preset path instead of the rule path.
         validate_rule_label(rule)?;
         validate_rule_fields(rule)?;
@@ -1169,7 +1169,7 @@ pub fn import_custom_preset(
 
 /// Import a custom preset from a JSON file (PRD FR-015).
 /// A preset file's SHA-256 and whether the user pinned it (TRD 1.4 section
-/// 59.6; DEF-17 option A, D-129). A pin says only "this exact file is one I
+/// 59.6; DEF-17 option A). A pin says only "this exact file is one I
 /// chose to trust"; it says nothing about who made the file.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PresetFileInfo {
@@ -1231,6 +1231,7 @@ pub fn untrust_preset_hash_impl(sha256: &str) -> Result<()> {
     Ok(())
 }
 
+/// Tauri command: a preset file's hash and whether it is trusted (TRD 59.6).
 #[tauri::command]
 pub fn inspect_preset_file(
     path: String,
@@ -1238,6 +1239,7 @@ pub fn inspect_preset_file(
     inspect_preset_file_impl(&path).map_err(Into::into)
 }
 
+/// Tauri command: pin a preset file's SHA-256 as trusted (TRD 59.6).
 #[tauri::command]
 pub fn trust_preset_file(
     path: String,
@@ -1245,14 +1247,17 @@ pub fn trust_preset_file(
     trust_preset_file_impl(&path).map_err(Into::into)
 }
 
+/// Tauri command: remove a trusted preset pin (TRD 59.6).
 #[tauri::command]
 pub fn untrust_preset_hash(sha256: String) -> std::result::Result<(), crate::error::ErrorPayload> {
     untrust_preset_hash_impl(&sha256).map_err(Into::into)
 }
 
+/// Import a custom preset file after checking its size and rules (TRD 57).
+/// Returns the preset's id.
 pub fn import_custom_preset_impl(path: &str, session: &Session) -> Result<String> {
     let file = preset_import_path(path)?;
-    // DEV-8 (D-98): bounded before it is read, so an oversized file is never
+    // DEV-8 (TRD 57): bounded before it is read, so an oversized file is never
     // loaded into memory.
     let size = std::fs::metadata(&file)
         .map_err(|_| RedactifyError::IoError)?
@@ -1296,8 +1301,9 @@ pub fn import_custom_preset_impl(path: &str, session: &Session) -> Result<String
     Ok(name)
 }
 
-/// Import limits (TRD 1.4 sections 13.0.2, 54.6 and 57; DEV-8, D-98).
+/// Import limits (TRD 1.4 sections 13.0.2, 54.6 and 57; DEV-8).
 pub const MAX_PRESET_IMPORT_BYTES: u64 = 1 << 20;
+/// The most rules an imported preset file may hold.
 pub const MAX_PRESET_IMPORT_RULES: usize = 1_000;
 /// The preset file schema exports write and import accepts.
 pub const PRESET_SCHEMA_VERSION: u64 = 1;
@@ -1381,7 +1387,7 @@ pub fn export_custom_preset_impl(name: &str, path: &str, session: &Session) -> R
 
 #[cfg(test)]
 mod dev1_sealed_rules {
-    //! TRD 17 / 54.6 (DEV-1, D-86): a candidate rule reaches the backend with
+    //! TRD 17 / 54.6 (DEV-1): a candidate rule reaches the backend with
     //! an empty pattern and leaves it the same way.
     use super::*;
     use crate::models::{MatchType, RuleCategory};
@@ -1458,7 +1464,7 @@ mod dev1_sealed_rules {
 
 #[cfg(test)]
 mod dev8_import_limits {
-    //! TRD 1.4 sections 13.0.2, 54.6, 57 (DEV-8, D-98).
+    //! TRD 1.4 sections 13.0.2, 54.6, 57 (DEV-8).
     use super::*;
 
     fn import(body: &str) -> Result<String> {

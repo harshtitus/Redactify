@@ -1,12 +1,12 @@
-//! Rule matching (TRD section 15).
+//! Rule matching (TRD section 16).
 //!
 //! Literal, phrase and regex matching, with Unicode-aware case folding and an
 //! optional word boundary. A syntactically valid but backtracking-prone regex
 //! is bounded rather than refused, because the requirement is that the
-//! application must not hang (TRD section 18).
+//! application must not hang (TRD section 19).
 
 // `fancy_regex` wraps the `regex` crate and adds the look-arounds the
-// authoritative Python preset patterns use (D-I A). Plain patterns compile
+// authoritative Python preset patterns use (TRD 73). Plain patterns compile
 // through the same `regex` internals, so behaviour for every existing rule
 // is unchanged; `regex::escape` is still used for literal rules.
 use fancy_regex::{Regex, RegexBuilder};
@@ -16,10 +16,10 @@ use crate::engine::pipeline::CancelToken;
 use crate::error::{RedactifyError, Result};
 use crate::models::{DocumentLocation, MatchType, RedactionRule};
 
-/// Practical pattern size limit (TRD section 18).
+/// Practical pattern size limit (TRD section 19).
 pub const MAX_PATTERN_LEN: usize = 4_096;
 
-/// Backtracking steps one match call may take (TRD 19, DEV-5, D-93). A
+/// Backtracking steps one match call may take (TRD 19, DEV-5). A
 /// pattern that needs more is stopped with `REGEX_ERROR` instead of running
 /// on. Set explicitly rather than inherited, so a library upgrade cannot
 /// silently raise or remove it.
@@ -74,7 +74,7 @@ pub struct MatchSpan {
 pub fn compile_rule(rule: &RedactionRule) -> Result<Option<Regex>> {
     // A preset rule's pattern is a regular expression, like `presets::rules_for`
     // builds it. Treating it as literal text made every built-in preset rule the
-    // frontend sent match nothing (D-144 investigation).
+    // frontend sent match nothing (TRD 59.8 investigation).
     if matches!(rule.match_type, MatchType::Regex | MatchType::Preset) {
         if rule.pattern.is_empty() {
             return Err(RedactifyError::RegexError(
@@ -104,7 +104,7 @@ pub fn compile_rule(rule: &RedactionRule) -> Result<Option<Regex>> {
     }
 
     // The pattern is normalised the same way the content is, so a rule written
-    // as `e` + U+0301 (NFD) matches `é` in the document (TRD section 15). A
+    // as `e` + U+0301 (NFD) matches `é` in the document (TRD section 16). A
     // regex pattern is left alone: rewriting it could change its syntax.
     let normalized_pattern = normalize(&rule.pattern).text;
 
@@ -186,7 +186,7 @@ pub fn find_matches(
     cancel: &CancelToken,
 ) -> Result<Vec<MatchSpan>> {
     // Matching runs on the NFC form so a rule written `é` matches a document
-    // that stores `e` + U+0301 (TRD section 15, UI spec section 23). Every span
+    // that stores `e` + U+0301 (TRD section 16, UI spec section 23). Every span
     // is mapped back to the original bytes before it leaves this function, so a
     // caller writing a replacement edits the document it was given and not the
     // normalized copy.
@@ -353,7 +353,7 @@ mod tests {
     }
 
     /// A rule written in NFC matches content stored in NFD, and the span still
-    /// names the ORIGINAL bytes (TRD section 15, UI spec section 23).
+    /// names the ORIGINAL bytes (TRD section 16, UI spec section 23).
     #[test]
     fn an_nfc_rule_matches_nfd_content_and_reports_the_original_bytes() {
         // The document stores `e` + U+0301 (NFD); the rule is written `é`.
@@ -381,7 +381,7 @@ mod tests {
     }
 
     /// Text that is already NFC behaves exactly as before normalisation was
-    /// added, so no existing job changes meaning (TRD section 53).
+    /// added, so no existing job changes meaning (TRD section 64).
     #[test]
     fn ascii_matching_is_unchanged_by_normalisation() {
         let cancel = CancelToken::new();
@@ -552,7 +552,7 @@ divided by total population)\na total of ~250";
 
 #[cfg(test)]
 mod dev5_bounded_execution {
-    //! TRD 19 (DEV-5, D-93): a backtracking-prone pattern is stopped, never
+    //! TRD 19 (DEV-5): a backtracking-prone pattern is stopped, never
     //! left running, and the job reports REGEX_ERROR without crashing.
     use super::*;
     use crate::models::RuleCategory;

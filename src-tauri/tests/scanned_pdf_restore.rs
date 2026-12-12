@@ -1,4 +1,4 @@
-//! D-142: a reversible job on a scanned (image-only) PDF restores the original
+//! TRD 43.4: a reversible job on a scanned (image-only) PDF restores the original
 //! byte for byte.
 
 use lopdf::{dictionary, Document, Object, Stream};

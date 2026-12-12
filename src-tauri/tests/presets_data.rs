@@ -1,4 +1,4 @@
-//! Drift guard for the exported preset JSON files (decision D-08).
+//! Drift guard for the exported preset JSON files (TRD 57).
 //!
 //! `presets/*.json` is generated from the compiled tables in `presets.rs`
 //! (see `examples/export_presets.rs`). This test fails if a file is missing,

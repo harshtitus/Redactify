@@ -31,7 +31,7 @@ const DEFAULT_ADVANCE: u32 = 500;
 /// The lowest fraction of its run's size a tag may be written at.
 ///
 /// Expressed as a fraction of the run's own size, like the PDF engine's
-/// `scale.clamp(0.05, 1.0)` (TRD section 27.1): a 36 pt title writes a tag no
+/// `scale.clamp(0.05, 1.0)` (TRD section 29.1): a 36 pt title writes a tag no
 /// smaller than 9 pt, so the tag stays legible instead of vanishing.
 const MIN_SCALE: f32 = 0.25;
 

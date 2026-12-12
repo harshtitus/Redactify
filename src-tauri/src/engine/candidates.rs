@@ -27,7 +27,7 @@
 //!
 //! There is no word-frequency list, so no rarity or "keyness" signal: a
 //! detector that called an uncommon word rare needs a bundled list whose
-//! licence the owner has confirmed, and inventing one would be fabricated data.
+//! licence has been confirmed, and inventing one would be fabricated data.
 //! There is also no NER model and no fuzzy matching beyond case, plural and
 //! hyphen variants.
 //!
@@ -47,7 +47,7 @@ use serde::{Deserialize, Serialize};
 use crate::presets::{self, Validator};
 
 /// The signal a keyword in the window before a candidate adds (TRD 1.4
-/// sections 3.3.1 and 59.5; DEF-2 option A, D-119). On its own it is below
+/// sections 3.3.1 and 59.5; DEF-2 option A). On its own it is below
 /// the default threshold; with a shape signal (0.4) the noisy-OR gives 0.58.
 pub const KEYWORD_WINDOW_SCORE: f32 = 0.3;
 
@@ -58,6 +58,7 @@ pub const DEFAULT_KEYWORD_WINDOW: usize = 4;
 /// The most words a keyword window may span, and the most extra keywords a
 /// caller may add (each at most 64 characters).
 pub const MAX_KEYWORD_WINDOW: usize = 12;
+/// The most extra keywords a caller may add to a candidate scan.
 pub const MAX_EXTRA_KEYWORDS: usize = 100;
 
 /// Built-in keywords that make a nearby value more likely to be sensitive.
@@ -134,10 +135,10 @@ pub const ACRONYM_LONG_FORM_SCORE: f32 = 0.6;
 pub const EMAIL_NAME_BOOST: f32 = 0.25;
 
 /// What a street-pattern address is worth (TRD 1.4 section 59.3; DEF-6
-/// option A, D-121). Shown at the default threshold, never pre-ticked.
+/// option A). Shown at the default threshold, never pre-ticked.
 pub const ADDRESS_SCORE: f32 = 0.6;
 
-/// What a capitalised word sequence is worth as a name (D-121). The rule is
+/// What a capitalised word sequence is worth as a name (TRD 59.3). The rule is
 /// optional and off by default: it also proposes places and headings.
 pub const NAME_SEQUENCE_SCORE: f32 = 0.5;
 
@@ -157,7 +158,7 @@ pub enum CandidateKind {
     CodeName,
     Identifier,
     Term,
-    /// A street address (D-121).
+    /// A street address (TRD 59.3).
     Address,
 }
 
@@ -242,13 +243,13 @@ pub struct CandidateOptions {
     pub kinds: Vec<CandidateKind>,
     /// At most this many candidates, best first. `0` means no limit.
     pub max_results: usize,
-    /// Words before a candidate searched for a keyword (D-119). Clamped to
+    /// Words before a candidate searched for a keyword (TRD 59.5). Clamped to
     /// [`MAX_KEYWORD_WINDOW`]; `0` turns the keyword window off.
     pub keyword_window: usize,
     /// Keywords added to [`WINDOW_KEYWORDS`]. At most [`MAX_EXTRA_KEYWORDS`]
     /// are used, each at most 64 characters; the rest are ignored.
     pub extra_keywords: Vec<String>,
-    /// Propose two or three capitalised words in a row as a name (D-121).
+    /// Propose two or three capitalised words in a row as a name (TRD 59.3).
     /// Off by default: the rule also finds places, organisations and headings.
     pub name_sequences: bool,
 }
@@ -494,7 +495,7 @@ impl Patterns {
             capitalised_word: compile(r"\b[A-Z][a-z]{2,}\b", "capitalised-word"),
             word: compile(r"[A-Za-z][A-Za-z0-9]*", "word"),
             // A number, one to three capitalised words and a street type
-            // (D-121). `[ \t]` keeps an address on one line.
+            // (TRD 59.3). `[ \t]` keeps an address on one line.
             street_address: compile(
                 r"\b\d{1,5}[A-Za-z]?(?:/\d{1,5})?[ \t]+(?:[A-Z][a-z]+[ \t]+){1,3}(?:Street|St|Road|Rd|Avenue|Ave|Drive|Dr|Lane|Ln|Court|Ct|Place|Pl|Crescent|Cres|Boulevard|Blvd|Way|Parade|Pde|Terrace|Tce|Highway|Hwy|Close|Grove|Square)\b\.?",
                 "street-address",
@@ -564,7 +565,7 @@ pub fn find_candidates(segments: &[&str], opts: &CandidateOptions) -> Vec<Candid
         // an existing candidate rather than creating a duplicate one.
         hits.extend(email_name_boosts(patterns, text, &hits));
 
-        // A keyword shortly before a candidate raises it (D-119). It boosts
+        // A keyword shortly before a candidate raises it (TRD 59.5). It boosts
         // candidates the detectors found and never creates one.
         hits.extend(keyword_window_boosts(text, &hits, &keywords, window));
 
@@ -1070,7 +1071,7 @@ fn window_words(text: &str) -> Vec<String> {
 }
 
 /// One boost for each shape-only candidate hit with a keyword in the `window` words
-/// before it, in the same sentence (D-119). A sentence ends at a line break,
+/// before it, in the same sentence (TRD 59.5). A sentence ends at a line break,
 /// `!`, `?`, `;` or a full stop followed by a space.
 fn keyword_window_boosts(text: &str, hits: &[Hit], keywords: &[String], window: usize) -> Vec<Hit> {
     if window == 0 {
@@ -1127,7 +1128,7 @@ const SEQUENCE_LEADERS: &[&str] = &[
 ];
 
 /// Street addresses, and (when asked) capitalised word sequences as names
-/// (TRD 1.4 section 59.3; DEF-6 option A, D-121). Rule-based only.
+/// (TRD 1.4 section 59.3; DEF-6 option A). Rule-based only.
 fn name_and_address_hits(
     patterns: &Patterns,
     text: &str,
@@ -1891,7 +1892,7 @@ mod tests {
 
 #[cfg(test)]
 mod def2_keyword_window {
-    //! TRD 1.4 sections 3.3.1 and 59.5 (DEF-2 option A, D-119).
+    //! TRD 1.4 sections 3.3.1 and 59.5 (DEF-2 option A).
     use super::*;
 
     fn score_of(
@@ -1974,7 +1975,7 @@ mod def2_keyword_window {
 
 #[cfg(test)]
 mod def6_names_and_addresses {
-    //! TRD 1.4 section 59.3 (DEF-6 option A, D-121).
+    //! TRD 1.4 section 59.3 (DEF-6 option A).
     use super::*;
 
     fn found(text: &str, opts: &CandidateOptions) -> Vec<(String, CandidateKind, f32)> {

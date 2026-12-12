@@ -1,4 +1,4 @@
-//! PDF support for rehydration (owner decision D-138, closing DEF-15).
+//! PDF support for rehydration (TRD section 37.5).
 //!
 //! The lopdf adapter in `pdf.rs` edits a content stream in place, which works
 //! for a PDF Redactify wrote itself but not for one an external tool has
@@ -78,6 +78,7 @@ struct PageEdit {
     index: usize,
 }
 
+/// Reads and writes a returned PDF through PDFium, for rehydration (TRD 37.5).
 pub struct PdfRehydrationAdapter {
     path: PathBuf,
     /// Text of each page, 1-based page number first. Empty pages are kept so
@@ -90,6 +91,7 @@ pub struct PdfRehydrationAdapter {
 }
 
 impl PdfRehydrationAdapter {
+    /// An adapter for the PDF at `path`. Nothing is read until `open`.
     pub fn new(path: &Path) -> Result<Self> {
         Ok(Self {
             path: path.to_path_buf(),

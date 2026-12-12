@@ -1,4 +1,4 @@
-//! D-141: a standalone image cannot be restored, so a reversible job on one is
+//! TRD 43.4: a standalone image cannot be restored, so a reversible job on one is
 //! refused and writes neither an output nor a recovery file.
 
 use redactify_lib::models::{MatchType, RedactionMode, RedactionRule, RuleCategory};

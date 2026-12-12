@@ -1,4 +1,4 @@
-//! D-146: the app keeps a last good copy of the user's preset words in
+//! TRD 59.8: the app keeps a last good copy of the user's preset words in
 //! `preset-words.json`. A broken `.txt` leaves that copy in use and says exactly
 //! why; a missing `.txt` is recreated from it; an emptied one removes the words.
 //! One test binary, one test: it points the process at a temporary

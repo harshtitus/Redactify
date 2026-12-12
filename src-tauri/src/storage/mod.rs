@@ -1,4 +1,4 @@
-//! Configuration and temporary-file management (TRD section 45).
+//! Configuration and temporary-file management (TRD section 55).
 //!
 //! Settings live in the OS application configuration directory and never
 //! contain a password, a key or a document value (PRD section 10.5).
@@ -101,13 +101,14 @@ pub fn save_custom_presets(
 }
 
 /// An application-controlled temporary directory with an unpredictable name
-/// (TRD 65, DEV-6, D-96), removed with everything in it on drop. Used for a
+/// (TRD 65, DEV-6), removed with everything in it on drop. Used for a
 /// job's staged output, whose final name the adapter must choose.
 pub struct SecureTempDir {
     inner: tempfile::TempDir,
 }
 
 impl SecureTempDir {
+    /// A new, uniquely named temporary directory, removed when dropped (TRD 65).
     pub fn new() -> Result<Self> {
         let inner = tempfile::Builder::new()
             .prefix("redactify-")
@@ -116,6 +117,7 @@ impl SecureTempDir {
         Ok(Self { inner })
     }
 
+    /// The directory's path.
     pub fn path(&self) -> &std::path::Path {
         self.inner.path()
     }

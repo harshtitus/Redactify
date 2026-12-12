@@ -8,13 +8,13 @@ use crate::error::{RedactifyError, Result};
 use crate::formats::FormatOptions;
 use crate::models::VerificationReport;
 
-/// Re-open an exported document and re-run the active rules (TRD section 57).
+/// Re-open an exported document and re-run the active rules (TRD section 69).
 ///
 /// A document is only reported as verified when nothing remains. The report is
 /// never manufactured from the redaction step's own success flag.
 ///
 /// `async` so the work runs off the main thread, or `cancel_job` could never be
-/// delivered while the verification it cancels is still running (TRD §21).
+/// delivered while the verification it cancels is still running (TRD §22).
 #[tauri::command(async)]
 pub fn verify_redaction(
     path: String,
@@ -24,6 +24,7 @@ pub fn verify_redaction(
     verify_redaction_impl(&path, &job_id, &session).map_err(Into::into)
 }
 
+/// Re-open a saved document and re-run the active rules over it (TRD 69).
 pub fn verify_redaction_impl(
     path: &str,
     job_id: &str,
@@ -45,11 +46,11 @@ pub fn verify_redaction_impl(
 
     let resolved = validate_path(path, allowed_root.as_deref())?;
 
-    // Session rules plus job-scoped reference-list rules (DEF-3, D-115).
+    // Session rules plus job-scoped reference-list rules (DEF-3, TRD 10.1).
     let rules = crate::commands::reference::active_rules(session)?;
 
     // The tags this job wrote, so verification recognises them by what was
-    // recorded rather than by a textual prefix (TRD section 35.2.2). A
+    // recorded rather than by a textual prefix (TRD section 38.1.1.2). A
     // document verified without a prior redaction in this session has none,
     // which is correct: nothing is then excluded from the scan.
     let written = session

@@ -1,8 +1,8 @@
-//! Output verification (TRD sections 57-58).
+//! Output verification (TRD sections 69-70).
 //!
 //! Verification is a separate stage that runs *after* the output has been
 //! saved. It re-opens the file and re-runs the original rules over **three**
-//! inputs (TRD section 57):
+//! inputs (TRD section 69):
 //!
 //! 1. the extracted content of every segment,
 //! 2. every metadata field, and
@@ -31,13 +31,13 @@ use sha2::Digest;
 
 /// How many container objects are scanned in total. Each is scanned in full;
 /// its size is bounded where the adapter reads it
-/// (`formats::MAX_MEMBER_BYTES`; TRD 70.1, D-133).
+/// (`formats::MAX_MEMBER_BYTES`; TRD 70.1).
 pub const MAX_RAW_OBJECTS: usize = 512;
 
 /// What a job wrote, so verification can exempt exactly that and nothing
-/// else (TRD 1.4 sections 38.1.1.2 and 69; owner decision on batch item B25).
+/// else (TRD 1.4 sections 38.1.1.2 and 69).
 ///
-/// Recognition is never by a textual prefix (TRD section 35.2.2): a prefix
+/// Recognition is never by a textual prefix (TRD section 38.1.1.2): a prefix
 /// test fails for any custom or empty prefix and exempts original text that
 /// merely begins with the default one. It is also no longer "every occurrence
 /// of a recorded tag string": that exempted original text which happened to
@@ -183,7 +183,7 @@ fn residual_matches_in(
 /// Re-open, re-extract and re-scan a saved output document.
 ///
 /// Verification re-opens the file and re-runs the original rules over **three**
-/// inputs (TRD section 57):
+/// inputs (TRD section 69):
 ///
 /// 1. the extracted content of every segment,
 /// 2. every metadata field, and
@@ -325,7 +325,7 @@ pub fn verify_output_with(
 
     // (2) Every metadata field. An adapter that cannot expose its metadata
     // reports `false` here, and the report says NOT INSPECTED rather than
-    // claiming a pass (TRD section 57).
+    // claiming a pass (TRD section 69).
     cancel.check()?;
     let metadata_checked = adapter.metadata_inspectable();
     // Metadata and annotations share one counted budget.
@@ -349,7 +349,7 @@ pub fn verify_output_with(
         }
     }
 
-    // (2b) Annotation and comment values (TRD section 27). Annotations are
+    // (2b) Annotation and comment values (TRD section 29). Annotations are
     // content no segment extraction reaches -- a PDF job removes every
     // non-`/Link` annotation, but a link's own tooltip text survives -- so a
     // value that reached the output through one has to be scanned here.
@@ -421,7 +421,7 @@ pub fn verify_output_with(
     }
 
     // Warnings: whatever the adapter could not inspect, plus the layout and
-    // font substitutions a PDF job records (TRD section 58).
+    // font substitutions a PDF job records (TRD section 70).
     let mut warnings: Vec<VerificationWarning> = adapter
         .unsupported_content()
         .into_iter()
@@ -677,7 +677,7 @@ mod tests {
     ///
     /// A job with a custom prefix writes `[X-CARD-0001]`, which contains no
     /// `[REDACTED`. Recognising tags by prefix would report this correct
-    /// output as still containing matches (TRD section 35.2.2).
+    /// output as still containing matches (TRD section 38.1.1.2).
     #[test]
     fn a_custom_prefix_is_recognised() {
         let dir = tempfile::tempdir().unwrap();
@@ -734,7 +734,7 @@ mod tests {
 
     /// A format that carries no metadata and is not a container has nothing
     /// beyond its content to inspect: enumerating zero metadata fields and
-    /// zero container objects IS the complete inspection (TRD section 57 --
+    /// zero container objects IS the complete inspection (TRD section 69 --
     /// input (3) applies "for container formats"). Failing such a document
     /// anyway would mark every plain-text output as unverifiable and, through
     /// the UI's Export gate, unexportable.
@@ -797,7 +797,7 @@ mod tests {
     /// This is the defect the whole change exists for. Every document holding
     /// an image used to end `VERIFIED_WITH_WARNINGS`, because no OCR engine
     /// was bundled and the picture could never be inspected (TRD sections 2.1
-    /// and 32).
+    /// and 34).
     #[test]
     fn a_document_whose_images_were_read_is_verified() {
         let dir = tempfile::tempdir().unwrap();
@@ -925,7 +925,7 @@ mod tests {
     }
 
     /// A format that cannot enumerate its annotations reports NOT INSPECTED
-    /// rather than a pass it did not earn (TRD section 57). Plain text is the
+    /// rather than a pass it did not earn (TRD section 69). Plain text is the
     /// standing example.
     #[test]
     fn a_format_without_annotations_reports_them_as_uninspected() {
@@ -943,7 +943,7 @@ mod tests {
     /// The `count` on an `UNSUPPORTED_OBJECT` warning is the number of parts
     /// that were not inspected, not the number of warning entries.
     ///
-    /// TRD section 58 defines the count as how many times the condition
+    /// TRD section 70 defines the count as how many times the condition
     /// occurred, and the interface shows that number to the user ("N part(s)
     /// of the file could not be inspected"). Hardcoding 1 told a document with
     /// four images that one part was uninspected, understating the exposure on

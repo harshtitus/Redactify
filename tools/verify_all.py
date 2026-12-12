@@ -7,6 +7,8 @@ Options mirror the .ps1 switches:
 
 --quick               Skip the test suites (syntax, cargo check and tsc only).
 --skip-quality-gates  Skip the TRD §20 quality gates verification.
+--verbose             Show each command, its full output and the time it took,
+                      and save it all to out_review/verify_all_<time>.log.
 
 Read-only: runs checks, edits nothing. Safe to run from any directory; it
 changes to the repo root first.
@@ -17,10 +19,13 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, TextIO, Tuple
 
 DETAIL_INDENT = "    "
+# The open log of a --verbose run; None in a normal one.
+verbose_log: Optional[TextIO] = None
 DETAIL_LIMIT = 15
 PROTECTED_DIFF_FAIL_DETAIL_LIMIT = 5
 
@@ -123,6 +128,21 @@ def format_check_line(name: str, status: str, code: int) -> str:
     return "{:<18} {} (exit {})".format(name, status, code)
 
 
+def say(line: str) -> None:
+    """Print a line, and log it in a --verbose run."""
+    # Flushed: a check can take minutes, and a piped gate would look hung.
+    print(line, flush=True)
+    if verbose_log:
+        verbose_log.write(line + "\n")
+        verbose_log.flush()
+
+
+def verbose_cmd(cmd: Sequence[str]) -> List[str]:
+    """The command with its quiet options replaced, so each test gets a line."""
+    loud = [arg.replace("--reporter=basic", "--reporter=verbose") for arg in cmd if arg != "-q"]
+    return loud + ["-v"] if "pytest" in cmd else loud
+
+
 def _useful_lines(raw: Sequence[str]) -> List[str]:
     return [line for line in raw if line.strip()]
 
@@ -132,24 +152,38 @@ def run_check(name: str, cmd: Sequence[str], show_tail: bool = False) -> Tuple[s
 
     Detail lines are the filtered, non-blank output, truncated to the first
     15 lines (or the last 15 for test runners whose summary comes last). The
-    caller applies the 4-space indent when printing.
+    caller applies the 4-space indent when printing. A --verbose run shows every
+    line as it arrives instead, so it has no detail left to return.
     """
+    started = time.monotonic()
+    if verbose_log:
+        cmd = verbose_cmd(cmd)
+        say("")
+        say("{}: {}".format(name, subprocess.list2cmdline(cmd)))
+    lines: List[str] = []
     try:
-        proc = subprocess.run(
+        with subprocess.Popen(
             list(cmd),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             encoding="utf-8",
             errors="replace",
-        )
+        ) as proc:
+            for line in proc.stdout:
+                lines.append(line.rstrip("\n"))
+                if verbose_log:
+                    say(DETAIL_INDENT + lines[-1])
         code = proc.returncode
-        lines = _useful_lines(proc.stdout.splitlines())
+        lines = _useful_lines(lines)
     except OSError as exc:
         code = 127
         lines = [str(exc)]
 
     status = "PASS" if code == 0 else "FAIL"
+    if verbose_log and code != 127:
+        say("{}took {:.1f}s".format(DETAIL_INDENT, time.monotonic() - started))
+        return status, code, []
     if code != 0:
         shown = lines[-DETAIL_LIMIT:] if show_tail else lines[:DETAIL_LIMIT]
         return status, code, shown
@@ -223,10 +257,9 @@ def run_checks(checks: Sequence[Check]) -> bool:
             status, code, detail = "FAIL", 127, ["'{}' not found on PATH".format(cmd[0])]
         else:
             status, code, detail = run_check(name, resolved, show_tail=show_tail)
-        # Flushed: a check can take minutes, and a piped gate would look hung.
-        print(format_check_line(name, status, code), flush=True)
+        say(format_check_line(name, status, code))
         for line in detail:
-            print(DETAIL_INDENT + line)
+            say(DETAIL_INDENT + line)
         passed = passed and code == 0
     return passed
 
@@ -250,10 +283,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--skip-quality-gates", action="store_true", help="skip the TRD §20 quality gates verification"
     )
+    parser.add_argument("--verbose", action="store_true", help="show and log the full output of every check")
     args = parser.parse_args(argv)
 
     repo_root = Path(__file__).resolve().parent.parent
     os.chdir(repo_root)
+    if not args.verbose:
+        return run_gate(args, repo_root)
+
+    global verbose_log
+    log_path = repo_root / "out_review" / time.strftime("verify_all_%Y%m%d_%H%M%S.log")
+    log_path.parent.mkdir(exist_ok=True)
+    with log_path.open("w", encoding="utf-8") as verbose_log:
+        try:
+            code = run_gate(args, repo_root)
+            say("Full output: {}".format(log_path))
+        finally:
+            verbose_log = None
+    return code
+
+
+def run_gate(args: argparse.Namespace, repo_root: Path) -> int:
+    """Run every check the options ask for. Returns the exit code."""
 
     py = str(find_interpreter(repo_root))
     manifest = "src-tauri/Cargo.toml"
@@ -272,7 +323,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         ("vitest", ["npx", "vitest", "run", "--reporter=basic"], True),
     ])
 
-    # OCR is required (owner decision 2026-11-15): a missing Tesseract FAILS
+    # OCR is required: a missing Tesseract FAILS
     # the gate instead of letting pytest skip the OCR tests. Probed through
     # the engine's own configuration.
     ensure_ocr_env()
@@ -309,7 +360,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if playwright_chromium_installed():
             passed &= run_checks([("ui-e2e", ["npx", "playwright", "test"], True)])
         else:
-            print(
+            say(
                 "{:<18} SKIP (Playwright Chromium not installed; run: npx playwright install chromium)".format("ui-e2e")
             )
 
@@ -319,19 +370,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     git_exe = find_tool("git")
     status, code, lines = evaluate_protected_diff(repo_root, git_exe)
     for line in lines:
-        print(line)
+        say(line)
     if status == "FAIL":
         passed = False
     elif status == "SKIP":
         warned = True
 
     if not passed:
-        print("RESULT: FAIL")
+        say("RESULT: FAIL")
         return 1
     if warned:
-        print("RESULT: PASS (with warnings)")
+        say("RESULT: PASS (with warnings)")
         return 0
-    print("RESULT: PASS")
+    say("RESULT: PASS")
     return 0
 
 

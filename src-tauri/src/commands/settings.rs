@@ -49,14 +49,14 @@ pub fn update_application_settings(
 
 /// Persist settings (PRD section 10.2).
 pub fn update_application_settings_impl(mut settings: Settings, _session: &Session) -> Result<()> {
-    // D-129: the trust pins change only through the trust commands, so a
+    // TRD 59.6: the trust pins change only through the trust commands, so a
     // settings write that does not carry them cannot drop them.
     settings.trusted_preset_hashes = crate::storage::load_settings().trusted_preset_hashes;
     validate_settings(&settings)?;
     crate::storage::save_settings(&settings)
 }
 
-/// The most trust pins kept (D-129).
+/// The most trust pins kept (TRD 59.6).
 pub const MAX_TRUSTED_PRESETS: usize = 200;
 
 /// Reject a settings value that would weaken a security control.
@@ -64,7 +64,7 @@ pub const MAX_TRUSTED_PRESETS: usize = 200;
 /// Called before persisting, so a crafted IPC payload cannot disable metadata
 /// sanitisation or enable a network feature that does not exist.
 pub fn validate_settings(settings: &Settings) -> Result<()> {
-    // TRD 13.0.1 and 56 (DEV-22, D-111): a bad setting is INVALID_SETTINGS.
+    // TRD 13.0.1 and 56 (DEV-22): a bad setting is INVALID_SETTINGS.
     if settings.default_redaction_tag.trim().is_empty() {
         return Err(RedactifyError::InvalidSettings(
             "The default redaction tag must not be empty.".to_string(),
@@ -149,7 +149,7 @@ mod tests {
 
 #[cfg(test)]
 mod dev22_settings_errors {
-    //! TRD 1.4 sections 13.0.1 and 56 (DEV-22, D-111).
+    //! TRD 1.4 sections 13.0.1 and 56 (DEV-22).
     use super::*;
 
     fn code(settings: Settings) -> &'static str {

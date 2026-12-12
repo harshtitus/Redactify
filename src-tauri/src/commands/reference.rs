@@ -1,5 +1,4 @@
-//! Job-scoped reference lists (TRD 1.4 sections 10.1 and 59.6; DEF-3, D-B A,
-//! D-115).
+//! Job-scoped reference lists (TRD 1.4 sections 10.1 and 59.6; DEF-3).
 //!
 //! A reference list is a file of known values (employees, customers, project
 //! names) to redact as literal rules. It is held in the session for the open
@@ -19,6 +18,7 @@ use crate::models::{MatchType, RedactionRule, RuleCategory};
 
 /// Limits, as in the Python reference engine (`redactify/reference_lists.py`).
 pub const MAX_REFERENCE_VALUES: usize = 100_000;
+/// The longest value a reference list may hold, in characters.
 pub const MAX_REFERENCE_VALUE_CHARS: usize = 512;
 /// A reference file larger than this is refused before it is read.
 pub const MAX_REFERENCE_FILE_BYTES: u64 = 64 * 1024 * 1024;
@@ -48,6 +48,7 @@ pub struct ReferenceListSummary {
     pub count: usize,
 }
 
+/// A request to load a reference list for the open document (TRD 59.6).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImportReferenceListRequest {
     /// A `.txt` (one value per line) or `.csv` (first column) file.
@@ -82,6 +83,8 @@ pub fn list_reference_lists(
     list_reference_lists_impl(&session).map_err(Into::into)
 }
 
+/// Load a reference list for the open document. It is held in memory only
+/// (TRD 59.6).
 pub fn import_reference_list_impl(
     request: &ImportReferenceListRequest,
     session: &Session,
@@ -92,7 +95,7 @@ pub fn import_reference_list_impl(
         .map_err(|_| RedactifyError::CommandNotPermitted)?
         .is_none()
     {
-        // Job-scoped (D-B): a list belongs to the open document.
+        // Job-scoped (TRD 59.6): a list belongs to the open document.
         return Err(RedactifyError::InvalidDocument);
     }
     let file = reference_file(&request.path)?;
@@ -179,6 +182,7 @@ pub fn import_reference_list_impl(
     Ok(ReferenceListSummary { name, label, count })
 }
 
+/// Drop one reference list and return those that remain.
 pub fn clear_reference_list_impl(
     name: &str,
     session: &Session,
@@ -191,6 +195,7 @@ pub fn clear_reference_list_impl(
     list_reference_lists_impl(session)
 }
 
+/// The loaded reference lists: name, label and count, never the values.
 pub fn list_reference_lists_impl(session: &Session) -> Result<Vec<ReferenceListSummary>> {
     let lists = session
         .reference_lists
@@ -206,7 +211,7 @@ pub fn list_reference_lists_impl(session: &Session) -> Result<Vec<ReferenceListS
         .collect())
 }
 
-/// Drop every list: called when a document is opened or closed (D-B).
+/// Drop every list: called when a document is opened or closed (TRD 59.6).
 pub fn clear_all(session: &Session) -> Result<()> {
     session
         .reference_lists
@@ -218,7 +223,7 @@ pub fn clear_all(session: &Session) -> Result<()> {
 
 /// The session's rules plus one literal rule per reference value. The rule id
 /// is the value's position in its list, never computed from the value
-/// (as in Python, D-107).
+/// (as in Python, TRD 73).
 pub fn active_rules(session: &Session) -> Result<Vec<RedactionRule>> {
     let mut rules = session
         .rules
@@ -250,7 +255,7 @@ pub fn active_rules(session: &Session) -> Result<Vec<RedactionRule>> {
 }
 
 /// Every reference value, for the residual-risk warnings (W1) and the
-/// source-preview mask (D-87).
+/// source-preview mask (TRD 54.6).
 pub fn reference_values(session: &Session) -> Result<Vec<String>> {
     Ok(session
         .reference_lists

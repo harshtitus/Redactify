@@ -1,4 +1,4 @@
-//! DOCX adapter (TRD section 28).
+//! DOCX adapter (TRD section 30).
 //!
 //! A DOCX is a ZIP of XML parts. Text is fragmented across runs, so matching
 //! operates on reconstructed logical text while retaining a mapping back to
@@ -6,7 +6,7 @@
 //! cannot survive in any part.
 //!
 //! A package can also carry text that is not in a part at all: a picture with
-//! a word in it. With the bundled OCR engine (TRD sections 2.1 and 32) that
+//! a word in it. With the bundled OCR engine (TRD sections 2.1 and 34) that
 //! text is read, exposed as one segment per word, and redacted by filling the
 //! word's pixels -- so the member is inspected and no longer reported as
 //! uninspected, and a value in it is destroyed rather than carried over.
@@ -503,7 +503,7 @@ fn element_span(text: &str, name: &str) -> Option<(usize, usize)> {
 }
 
 /// The byte spans of the OUTERMOST `<w:p>` elements of a part, in document
-/// order (TRD sections 11 and 28: Word document order is paragraph, then run).
+/// order (TRD sections 12 and 30: Word document order is paragraph, then run).
 ///
 /// `w:p` can nest -- a text box carried by a paragraph holds paragraphs of its
 /// own -- so a depth counter finds each element's real close and nested
@@ -687,8 +687,8 @@ pub struct DocxAdapter {
     /// run that declares none of its own and inherits none is drawn at.
     default_half_points: Option<u32>,
     /// Whether the bundled OCR engine reads this document's pictures
-    /// (TRD sections 7 and 32). It is the job's `PipelineOptions.ocr_enabled`,
-    /// which comes from the single switch in the settings (TRD section 46).
+    /// (TRD sections 7 and 34). It is the job's `PipelineOptions.ocr_enabled`,
+    /// which comes from the single switch in the settings (TRD section 56).
     ocr_enabled: bool,
     /// The image members the engine read, keyed by member name. A member here
     /// was inspected, so it is no longer reported as uninspected.
@@ -697,7 +697,7 @@ pub struct DocxAdapter {
     /// writes these in place of the archive's original member.
     image_replacements: HashMap<String, Vec<u8>>,
     /// Whether every image member of this package was read by the engine
-    /// (TRD section 58). False when OCR was not asked for, when the engine is
+    /// (TRD section 70). False when OCR was not asked for, when the engine is
     /// unavailable, or when a member could not be read.
     ocr_checked: bool,
     /// Cancellation token for OCR operations.
@@ -795,7 +795,7 @@ impl DocxAdapter {
     /// Fill the pixels of one recognised word with an opaque colour.
     ///
     /// A match inside a picture must be DESTROYED, not covered (TRD section
-    /// 34): the fill writes into the decoded pixels and the member is
+    /// 36): the fill writes into the decoded pixels and the member is
     /// re-encoded, so the values `save` writes no longer contain the word.
     /// The region is clipped to the image, because the engine's character
     /// boxes may overhang the edge by a few pixels.
@@ -964,9 +964,9 @@ impl DocumentAdapter for DocxAdapter {
             if part_layout.text.is_empty() {
                 continue;
             }
-            // One segment per paragraph (TRD sections 11 and 28), ordered
+            // One segment per paragraph (TRD sections 12 and 30), ordered
             // (part rank, paragraph index), which is Word document order under
-            // section 35.2.1. Every run must lie inside exactly one paragraph
+            // section 38.1.1.1. Every run must lie inside exactly one paragraph
             // span; a part whose runs escape every paragraph (malformed XML)
             // keeps the old whole-part segment so no text escapes the matcher.
             let spans = paragraph_spans(&buffer);
@@ -1014,7 +1014,7 @@ impl DocumentAdapter for DocxAdapter {
             self.default_half_points = doc_default_half_points(&styles);
         }
 
-        // The text inside the package's pictures (TRD sections 32 and 33).
+        // The text inside the package's pictures (TRD sections 34 and 35).
         // Read last, so the text parts keep their segment ids and their tag
         // numbering whatever the images yield.
         if self.ocr_enabled {
@@ -1032,7 +1032,7 @@ impl DocumentAdapter for DocxAdapter {
     }
 
     /// Name the paragraph AND run a match at byte `offset` came from (TRD
-    /// section 11). Paragraph segments resolve directly against their own
+    /// section 12). Paragraph segments resolve directly against their own
     /// span; a bare member id (the whole-part fallback) is resolved against
     /// the part's layout and the paragraph that holds the run. Image words
     /// keep the `Image` location their segment already carries, so they
@@ -1081,7 +1081,7 @@ impl DocumentAdapter for DocxAdapter {
     /// its formatting.
     fn replace_segment(&mut self, segment_id: &str, new_content: &str) -> Result<()> {
         // A word inside a picture is not part text: there is no run to splice,
-        // so its pixels are filled instead (TRD section 34).
+        // so its pixels are filled instead (TRD section 36).
         if self.locate_image_word(segment_id).is_some() {
             return self.redact_image_word(segment_id);
         }
@@ -1380,12 +1380,12 @@ impl DocumentAdapter for DocxAdapter {
     }
 
     /// Whether every image member of this package was read by the bundled OCR
-    /// engine (TRD section 58).
+    /// engine (TRD section 70).
     fn ocr_checked(&self) -> bool {
         self.ocr_checked
     }
 
-    /// The core properties as they now stand (TRD section 57, input (2)). A
+    /// The core properties as they now stand (TRD section 69, input (2)). A
     /// job that sanitised metadata blanked them, so the scan finds nothing; a
     /// job that did not leaves the original values for the rules to find.
     fn metadata_fields(&self) -> Vec<String> {
@@ -1423,7 +1423,7 @@ impl DocumentAdapter for DocxAdapter {
         true
     }
 
-    /// Whether the comments were inspected (TRD section 27).
+    /// Whether the comments were inspected (TRD section 29).
     ///
     /// Every `word/comments*.xml` member is read as a content segment, so the
     /// comment text passes through the same rules as body content. The row in
@@ -1445,7 +1445,7 @@ impl DocumentAdapter for DocxAdapter {
         Vec::new()
     }
 
-    /// Every member's decompressed bytes (TRD section 57, input (3)): a value
+    /// Every member's decompressed bytes (TRD section 69, input (3)): a value
     /// in a property part, a settings part or any other XML member is caught
     /// here even though it is no run body.
     fn raw_container_bytes(&self) -> Result<Vec<Vec<u8>>> {
@@ -2599,7 +2599,7 @@ mod tests {
     /// reads it), but the record comment is gone, so the restore is not the
     /// byte-exact round trip the marker provides. This is the accepted
     /// limitation recorded in the assessment; the alternative (storing fit
-    /// records in the recovery container) needs owner approval.
+    /// records in the recovery container) would change the recovery format.
     #[test]
     fn a_marker_scheme_fit_loses_its_record_to_a_word_resave() {
         use crate::formats::RunFit as _;
@@ -2895,7 +2895,7 @@ mod tests {
         );
     }
 
-    /// TRD sections 11/28 (schedule:
+    /// TRD sections 12/28 (schedule:
     /// `docs/Reports/02112026_Schedule_11_28_DOCX_Locations.md`), on the real
     /// `test.docx`: segments are one per paragraph and each names its paragraph.
     #[test]
@@ -2931,7 +2931,7 @@ mod tests {
         }
     }
 
-    /// Stage B (TRD section 11): a match's location names the paragraph AND
+    /// Stage B (TRD section 12): a match's location names the paragraph AND
     /// the run it came from, not the segment-level {0, 0} the part used to
     /// report.
     #[test]
@@ -3298,8 +3298,8 @@ mod tests {
 
     /// A DOCX carries properties beyond `docProps/core.xml`: `docProps/app.xml`
     /// (`Company`, `Manager`, and one part title per `TitlesOfParts` entry) and
-    /// `docProps/custom.xml` (arbitrary named string properties). TRD sections
-    /// 26 and 27 put metadata under the same rules as body content, so the
+    /// `docProps/custom.xml` (arbitrary named string properties). TRD section
+    /// 30 puts metadata under the same rules as body content, so the
     /// sanitiser must blank their string values too -- while keeping every tag,
     /// so the parts stay schema-valid, and leaving non-string values (counts,
     /// booleans, dates) alone.
@@ -3463,7 +3463,7 @@ mod tests {
     /// fully inspected for EVERY document with an image, because no OCR engine
     /// was bundled. The text inside the picture is read, exposed as a segment
     /// and redacted in the pixels, so the member is inspected and a value in
-    /// it is destroyed rather than carried over (TRD sections 2.1, 32 and 34).
+    /// it is destroyed rather than carried over (TRD sections 2.1, 34 and 36).
     #[test]
     fn a_word_inside_a_picture_is_read_redacted_and_not_reported_uninspected() {
         let dir = tempfile::tempdir().unwrap();
@@ -3508,7 +3508,7 @@ mod tests {
         adapter.save(&output).unwrap();
 
         // (a) The pixels no longer read as the word. A match inside a picture
-        // must be destroyed, not covered (TRD section 34).
+        // must be destroyed, not covered (TRD section 36).
         let survivors: Vec<String> = words_in_member(&output, "word/media/image1.png")
             .into_iter()
             .filter(|text| text.to_lowercase().contains("proposal"))
@@ -3639,8 +3639,8 @@ mod tests {
 }
 
 #[cfg(test)]
-mod d127_entities {
-    //! D-127: run text is decoded for matching and encoded once on write.
+mod ooxml_entities {
+    //! TRD 30: run text is decoded for matching and encoded once on write.
     use super::*;
     use std::io::Read;
 

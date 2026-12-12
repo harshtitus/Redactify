@@ -1,4 +1,4 @@
-//! The user's own words for the built-in presets (D-144).
+//! The user's own words for the built-in presets (TRD 59.8).
 //!
 //! `<config>/presets/<preset id>.txt` holds one word or phrase per line. The
 //! words are merged into that preset as whole-word, case-insensitive, literal
@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-/// A words file larger than this is skipped (as D-98 for a preset file).
+/// A words file larger than this is skipped (as TRD 57 for a preset file).
 pub const MAX_FILE_BYTES: u64 = 1 << 20;
 /// More distinct words than this skips the file.
 pub const MAX_WORDS: usize = 1000;
@@ -83,7 +83,7 @@ fn decode(bytes: &[u8]) -> Result<Vec<String>, String> {
     parse_words(text)
 }
 
-/// The last good copy of every preset's words (D-146).
+/// The last good copy of every preset's words (TRD 59.8).
 #[derive(Default, Serialize, Deserialize)]
 struct Store {
     schema: u32,

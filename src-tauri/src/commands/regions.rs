@@ -1,4 +1,4 @@
-//! Manual region commands (D-143): hold the boxes a user drew on a PDF or an
+//! Manual region commands (TRD 80): hold the boxes a user drew on a PDF or an
 //! image, and render a page for them to draw on.
 //!
 //! The boxes live in session memory only, keyed by the document's validated
@@ -35,6 +35,8 @@ pub fn set_manual_regions(
     set_manual_regions_impl(&document_id, regions, &session).map_err(Into::into)
 }
 
+/// Hold the boxes drawn on a document, replacing any held before (TRD 80).
+/// Returns how many are held.
 pub fn set_manual_regions_impl(
     document_id: &str,
     boxes: Vec<Region>,
@@ -61,6 +63,7 @@ pub fn clear_manual_regions(
     clear_manual_regions_impl(&document_id, &session).map_err(Into::into)
 }
 
+/// Forget the boxes held for a document.
 pub fn clear_manual_regions_impl(document_id: &str, session: &Session) -> Result<()> {
     let path = resolve(document_id, session)?;
     session
@@ -83,6 +86,7 @@ pub fn render_page_preview(
     render_page_preview_impl(&document_id, page, max_width_px, &session).map_err(Into::into)
 }
 
+/// Render one page as a PNG for the user to draw on (TRD 80.3).
 pub fn render_page_preview_impl(
     document_id: &str,
     page: u32,

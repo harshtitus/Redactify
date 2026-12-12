@@ -1,4 +1,4 @@
-//! Placeholder generation (TRD 1.3 sections 40.3-40.5).
+//! Placeholder generation (TRD 1.4 sections 40.3-40.5).
 //!
 //! Generation is deterministic within one redaction operation: entities are
 //! numbered in document order of first appearance, so the same input with the
@@ -19,7 +19,7 @@ pub struct PlaceholderGenerator {
     /// The next sequence number. ONE counter for every category: TRD 1.4
     /// section 38.1.1.1 numbers distinct values in document order regardless
     /// of their label, so `[RDT-PERSON-0001]` is followed by
-    /// `[RDT-ORG-0002]`, not `[RDT-ORG-0001]` (owner decision D-71).
+    /// `[RDT-ORG-0002]`, not `[RDT-ORG-0001]` (TRD section 40.4).
     next_sequence: u64,
     /// Identifiers already issued or found in the document.
     used: HashSet<String>,
@@ -42,7 +42,7 @@ impl PlaceholderGenerator {
     }
 
     /// Reserve every identifier-shaped token the document already contains
-    /// (TRD 1.3 section 40.5), so the generator never reuses one.
+    /// (TRD 1.4 section 40.5), so the generator never reuses one.
     ///
     /// Call once with all segment content before generating.
     pub fn reserve_document_tokens<'a, I>(&mut self, contents: I)
@@ -68,7 +68,7 @@ impl PlaceholderGenerator {
     ///
     /// A proposed identifier that collides with document content or an
     /// already-issued identifier is skipped in favour of the next sequence
-    /// number (TRD 1.3 section 40.5), and the collision is reported through
+    /// number (TRD 1.4 section 40.5), and the collision is reported through
     /// the returned flag so the job can record it.
     pub fn generate(&mut self, category: &str) -> Result<(String, bool)> {
         if !identifier::is_valid_category(category) {
@@ -100,7 +100,7 @@ mod tests {
         PlaceholderGenerator::new(PlaceholderConfig::default()).unwrap()
     }
 
-    /// TRD 1.3 section 40.3 requirement 1: identifiers are unique within a
+    /// TRD 1.4 section 40.3 requirement 1: identifiers are unique within a
     /// document recovery package.
     #[test]
     fn identifiers_are_unique() {
@@ -123,7 +123,7 @@ mod tests {
         assert!(collided);
     }
 
-    /// TRD 1.4 section 38.1.1.1 rule 3 (D-71): one counter for every
+    /// TRD 1.4 section 38.1.1.1 rule 3: one counter for every
     /// category, in order of first appearance. A person then an organisation
     /// are 0001 and 0002, not both 0001.
     #[test]
@@ -135,7 +135,7 @@ mod tests {
         assert_eq!(org, "[RDT-ORG-0002]");
     }
 
-    /// TRD 1.3 section 40.5: a document that already contains
+    /// TRD 1.4 section 40.5: a document that already contains
     /// `RDT-PERSON-0001` must not get that identifier again.
     #[test]
     fn a_document_occurrence_is_not_reused() {
@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(second, "[RDT-ORG-0003]");
     }
 
-    /// TRD 1.3 section 40.3 requirement 7: separate entities with identical
+    /// TRD 1.4 section 40.3 requirement 7: separate entities with identical
     /// original values still get distinct identifiers, which follows from the
     /// caller generating one per entity.
     #[test]

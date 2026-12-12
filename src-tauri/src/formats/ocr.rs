@@ -1,8 +1,8 @@
-//! The bundled OCR engine (TRD sections 2.1, 32-34).
+//! The bundled OCR engine (TRD sections 2.1, 34-34).
 //!
 //! `ocrs` runs two ONNX models through `rten`, in process: no system library,
 //! no separate install and no network at build or run time. TRD section 2.1
-//! makes a locally bundled OCR engine a core capability, and TRD section 32
+//! makes a locally bundled OCR engine a core capability, and TRD section 34
 //! requires the text inside an image to be read, so a value in one is redacted
 //! rather than merely reported as uninspected.
 //!
@@ -25,8 +25,7 @@ const DETECTION_MODEL: &str = "text-detection.onnx";
 const RECOGNITION_MODEL: &str = "text-recognition.onnx";
 
 /// The confidence recorded for a word this engine recognises is the mean
-/// probability the recognition model gave its characters (TRD section 33,
-/// decision D-41).
+/// probability the recognition model gave its characters (TRD section 35).
 ///
 /// Upstream `ocrs` discards that probability, so Redactify builds against the
 /// patched copy in `vendor/ocrs` (see `vendor/ocrs/PATCHES.md`), which keeps
@@ -270,7 +269,7 @@ mod tests {
         assert_eq!(word_confidence(f32::INFINITY), 1.0);
     }
 
-    /// TRD section 33, decision D-41: a clearly drawn word is scored by the
+    /// TRD section 35: a clearly drawn word is scored by the
     /// recognition model itself and lands in the high band. The old engine
     /// recorded one fixed value for every word, so this also fails if the
     /// score is a constant.

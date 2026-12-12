@@ -1,4 +1,4 @@
-//! TRD 1.4 sections 10.1 and 59.6 (DEF-3, D-B A, D-115): a reference list is
+//! TRD 1.4 sections 10.1 and 59.6 (DEF-3): a reference list is
 //! redacted by a job as literal rules carrying the list's label. Command path,
 //! synthetic data only.
 

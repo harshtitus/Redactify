@@ -1,4 +1,4 @@
-//! TRD 1.4 section 59.6 (DEF-17 option A, D-129): SHA-256 pins for preset
+//! TRD 1.4 section 59.6 (DEF-17 option A): SHA-256 pins for preset
 //! files. One test in its own binary, because it points the process at a
 //! temporary configuration directory. Synthetic files only.
 

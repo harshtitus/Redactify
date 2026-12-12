@@ -71,7 +71,7 @@ fn category_for(kind: CandidateKind) -> RuleCategory {
 }
 
 /// The rule the review panel creates for a ticked candidate: the sealed id
-/// and an empty pattern, which the backend fills in (DEV-1, D-86).
+/// and an empty pattern, which the backend fills in (DEV-1, TRD 54.6).
 fn rule_for(candidate: &CandidateDto) -> RedactionRule {
     RedactionRule {
         id: candidate.rule_id.clone(),

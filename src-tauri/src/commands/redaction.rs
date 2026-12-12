@@ -27,7 +27,7 @@ pub struct RedactionRequest {
     /// failing the job.
     #[serde(default)]
     pub format_options: crate::formats::FormatOptions,
-    /// How each match is replaced (TRD section 35.1).
+    /// How each match is replaced (TRD section 38.1).
     ///
     /// Optional, and deliberately so: when it is absent the caller is an older
     /// build that only knows about `replacement_tag`, so the tag is used as a
@@ -35,17 +35,17 @@ pub struct RedactionRequest {
     /// `replacement_tag` is ignored when this is present, because two sources
     /// of truth for the same decision would let them disagree.
     ///
-    /// The labelled prefix travels inside the mode (TRD section 35.1) rather
+    /// The labelled prefix travels inside the mode (TRD section 38.1) rather
     /// than in a field of its own, so there is exactly one place the tag's
     /// shape is decided.
     #[serde(default)]
     pub replacement_mode: Option<ReplacementMode>,
-    /// The single OCR switch (TRD §46). Comes from the settings; a missing
+    /// The single OCR switch (TRD §56). Comes from the settings; a missing
     /// value must mean on, matching `Settings::default()`.
     #[serde(default = "default_ocr_enabled")]
     pub ocr_enabled: bool,
     /// The placeholder identifier configuration for an AI-assisted job
-    /// (TRD 1.3 section 40.2). Optional; a missing value falls back to the
+    /// (TRD 1.4 section 40.2). Optional; a missing value falls back to the
     /// default format. Ignored outside the AI-assisted mode.
     #[serde(default)]
     pub placeholder_config: Option<crate::placeholder::PlaceholderConfig>,
@@ -70,7 +70,7 @@ fn default_person_threshold() -> usize {
 impl RedactionRequest {
     /// The replacement mode to run with, resolving the legacy tag field.
     ///
-    /// The resolution is format-aware, because TRD sections 35.1 and 51c say a
+    /// The resolution is format-aware, because TRD sections 38.1 and 64 say a
     /// PDF job "continues to use `blank` unless the user overrides it". A PDF
     /// rewrites matched bytes in place, so a fixed tag of a different length
     /// would disturb the layout; blanking preserves it. An explicit choice
@@ -108,7 +108,7 @@ pub struct RedactionResponse {
     pub status: String,
     pub verification: Option<VerificationReport>,
     /// The placeholders this job generated, as frontend-safe summaries
-    /// (TRD 1.3 section 41.4). Empty outside the AI-assisted mode.
+    /// (TRD 1.4 section 41.4). Empty outside the AI-assisted mode.
     #[serde(default)]
     pub placeholders: Vec<crate::placeholder::PlaceholderSummary>,
 }
@@ -125,7 +125,7 @@ pub struct ScanResult {
 ///
 /// `async` so the work runs off the main thread: a synchronous command blocks
 /// the event loop, and `cancel_job` could then never be delivered while the
-/// scan it is meant to cancel is still running (TRD section 21).
+/// scan it is meant to cancel is still running (TRD section 22).
 #[tauri::command(async)]
 pub fn scan_document(
     path: String,
@@ -135,6 +135,7 @@ pub fn scan_document(
     scan_document_impl(&path, &job_id, &session).map_err(Into::into)
 }
 
+/// Find matches in the open document without writing anything (PRD FR-009).
 pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result<ScanResult> {
     let allowed_root = session
         .allowed_root
@@ -161,7 +162,7 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
 
     cancel.check()?;
 
-    // Session rules plus job-scoped reference-list rules (DEF-3, D-115).
+    // Session rules plus job-scoped reference-list rules (DEF-3, TRD 10.1).
     let rules = crate::commands::reference::active_rules(session)?;
 
     let mut adapter = crate::formats::select_adapter(&resolved)?;
@@ -181,9 +182,9 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
         for (index, span) in resolved_spans.iter().enumerate() {
             let match_id = format!("{}-{index}", segment.segment_id);
             let rule = rules.iter().find(|rule| rule.id == span.rule_id);
-            // TRD 17.1 (DEF-4, D-115): a preset rule with a validator takes
+            // TRD 17.1 (DEF-4): a preset rule with a validator takes
             // its confidence from the validator, as in the Python reference.
-            // A custom rule's own `validator` field works the same way (D-120).
+            // A custom rule's own `validator` field works the same way.
             let validator = crate::presets::validator_for_rule_id(&span.rule_id).or_else(|| {
                 rule.and_then(|rule| rule.validator.as_deref())
                     .and_then(crate::presets::validator_from_name)
@@ -226,7 +227,7 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
             matches.push(MatchResult {
                 match_id,
                 rule_id: span.rule_id.clone(),
-                // TRD section 11: the adapter names the exact run a match came
+                // TRD section 12: the adapter names the exact run a match came
                 // from when it can; otherwise the segment's own location.
                 location: adapter
                     .location_for_offset(&segment.segment_id, span.start)
@@ -304,7 +305,7 @@ fn excerpt_around(content: &str, masked: &str, start: usize, end: usize) -> Stri
         .join(" ")
 }
 
-/// Evidence for one match of the last scan (TRD 17.1, DEF-4, D-115).
+/// Evidence for one match of the last scan (TRD 17.1, DEF-4).
 #[tauri::command]
 pub fn get_match_evidence(
     match_id: String,
@@ -313,6 +314,7 @@ pub fn get_match_evidence(
     get_match_evidence_impl(&match_id, &session).map_err(Into::into)
 }
 
+/// Evidence for one match of the last scan (TRD 17.1).
 pub fn get_match_evidence_impl(
     match_id: &str,
     session: &Session,
@@ -333,7 +335,7 @@ pub fn get_match_evidence_impl(
 /// Apply the active rules and write the redacted document (PRD section 8.1).
 ///
 /// `async` so the work runs off the main thread, or `cancel_job` could never be
-/// delivered while the job it cancels is still running (TRD section 21).
+/// delivered while the job it cancels is still running (TRD section 22).
 #[tauri::command(async)]
 pub fn apply_redactions(
     request: RedactionRequest,
@@ -343,6 +345,8 @@ pub fn apply_redactions(
     apply_redactions_impl(request, &job_id, &session).map_err(Into::into)
 }
 
+/// Apply the active rules and any drawn boxes, write the redacted document and
+/// verify it (PRD section 8.1).
 pub fn apply_redactions_impl(
     request: RedactionRequest,
     job_id: &str,
@@ -364,10 +368,10 @@ pub fn apply_redactions_impl(
         return Err(RedactifyError::PathNotPermitted);
     }
 
-    // Session rules plus job-scoped reference-list rules (DEF-3, D-115).
+    // Session rules plus job-scoped reference-list rules (DEF-3, TRD 10.1).
     let rules = crate::commands::reference::active_rules(session)?;
 
-    // Boxes the user drew for this document (D-143). A box is something to
+    // Boxes the user drew for this document (TRD 80). A box is something to
     // do, so a job with boxes and no rules is not an empty job.
     let regions = crate::commands::regions::regions_for(&input, session)?;
 
@@ -389,12 +393,12 @@ pub fn apply_redactions_impl(
             request.replacement_mode,
             Some(ReplacementMode::Labelled { .. })
         );
-    // D-66 (DEV-15, D-103): only a rated format is rehydration-capable. A
+    // TRD 37.5 (DEV-15): only a rated format is rehydration-capable. A
     // labelled reversible job in another format writes a standard container
     // (strict restore only) and says so in its warnings.
     let rehydration_capable =
         labelled_reversible && crate::restoration::is_rehydration_rated(&input);
-    // DEV-11 / DEV-12 (D-100): one syntax, one identity policy and one label
+    // DEV-11 / DEV-12: one syntax, one identity policy and one label
     // chain. The configuration is locked to the built-in one; only the prefix
     // varies, and it must be the labelled job's own prefix. Validated in Rust;
     // the frontend is never trusted (TRD 1.4 section 38.2, 76 constraint 16).
@@ -420,14 +424,14 @@ pub fn apply_redactions_impl(
 
     let mode = request.resolved_replacement_mode();
 
-    // A tag prefix is a setting, not a rule, and TRD section 12.1 names
-    // `InvalidSettings` for a bad one (TRD section 12.1).
+    // A tag prefix is a setting, not a rule, and TRD section 13.0.1 names
+    // `InvalidSettings` for a bad one (TRD section 13.0.1).
     crate::engine::replacement::validate_label_prefix(crate::engine::replacement::prefix_of(
         &mode,
     ))?;
 
-    // A reversible PDF job supports any mode (TRD section 35.3 and 51c).
-    // A variable-length tag changes the line geometry (TRD section 27.1), and
+    // A reversible PDF job supports any mode (TRD section 38.1.2 and 64).
+    // A variable-length tag changes the line geometry (TRD section 29.1), and
     // restoration searches for the tag to put the value back -- which cannot
     // put the geometry back. However, the user's explicit choice always wins,
     // and the mode is persisted per-job.
@@ -462,7 +466,7 @@ pub fn apply_redactions_impl(
 
     let mut outcome = run_pipeline(&input, &output, &rules, &options, &cancel)?;
     if labelled_reversible && !rehydration_capable {
-        // D-66 (DEV-15, D-103): said where the user reads the job's outcome.
+        // TRD 37.5 (DEV-15): said where the user reads the job's outcome.
         let notice = "This format is not rated for rehydration, so this job is not \
                       rehydration-capable: the recovery file restores the exact redacted \
                       document only."
@@ -477,7 +481,7 @@ pub fn apply_redactions_impl(
 
     // Remember the exact tags this run wrote. Verification uses them to tell a
     // tag this tool wrote from residual content, without guessing from a
-    // prefix (TRD section 35.2.2). Recorded for irreversible jobs too, which
+    // prefix (TRD section 38.1.1.2). Recorded for irreversible jobs too, which
     // have no recovery mapping but still need their tags recognised.
     session
         .written_tags
@@ -489,7 +493,7 @@ pub fn apply_redactions_impl(
         );
 
     // Write the job's own container next to the output. The mapping is not
-    // kept in the session (TRD 53, DEV-3, D-91): it is dropped, and its values
+    // kept in the session (TRD 53, DEV-3): it is dropped, and its values
     // wiped, when `outcome` goes out of scope. "Save Recovery File" copies this
     // container instead of rebuilding one.
     if let Some(mapping) = &outcome.recovery_mapping {
@@ -499,7 +503,7 @@ pub fn apply_redactions_impl(
             mapping,
             request.password.as_deref().unwrap_or_default(),
         ) {
-            // TRD 22 (DEV-4, D-92): a reversible job whose container could not
+            // TRD 22 (DEV-4): a reversible job whose container could not
             // be written has no way back, so its output is not left behind as
             // if the job had succeeded.
             let _ = std::fs::remove_file(&output);
@@ -518,7 +522,7 @@ pub fn apply_redactions_impl(
     })
 }
 
-/// Cancel an in-flight job (TRD section 21).
+/// Cancel an in-flight job (TRD section 22).
 #[tauri::command]
 pub fn cancel_job(
     job_id: String,
@@ -527,7 +531,7 @@ pub fn cancel_job(
     cancel_job_impl(&job_id, &session).map_err(Into::into)
 }
 
-/// Cancel an in-flight job (TRD section 21).
+/// Cancel an in-flight job (TRD section 22).
 pub fn cancel_job_impl(job_id: &str, session: &Session) -> Result<bool> {
     let guard = session
         .jobs
@@ -555,6 +559,7 @@ pub fn save_redacted_document(
     save_redacted_document_impl(&source, &destination, &session).map_err(Into::into)
 }
 
+/// Copy a redacted document to another path. The two paths must differ.
 pub fn save_redacted_document_impl(
     source: &str,
     destination: &str,
@@ -668,7 +673,7 @@ mod tests {
     fn a_scan_cancelled_from_another_thread_mid_flight_returns_cancelled() {
         // The pre-cancelled test above proves the check and the cleanup. This
         // one proves the timing: the cancel is delivered while the scan is
-        // still walking segments, not before it starts (TRD section 21). A
+        // still walking segments, not before it starts (TRD section 22). A
         // wide CSV gives one segment per non-empty cell, so the loop has
         // enough checkpoints that the cancel lands mid-flight.
         let session = Session::default();
@@ -718,7 +723,7 @@ mod tests {
 
     #[test]
     fn a_docx_scan_reports_word_paragraph_run_locations() {
-        // TRD section 11: a DOCX match's location names the paragraph and run
+        // TRD section 12: a DOCX match's location names the paragraph and run
         // it came from, not Word { 0, 0 }.
         let session = Session::default();
         let dir = tempfile::tempdir().unwrap();
@@ -771,7 +776,7 @@ mod tests {
     fn request_json(extra: &str) -> String {
         // A non-PDF document, so these exercise the general default. The PDF
         // default is asserted separately, because a PDF deliberately resolves
-        // differently (TRD section 51c).
+        // differently (TRD section 64).
         format!(
             r#"{{"document_id":"in.txt","mode":"irreversible","replacement_tag":"[REDACTED]",
                 "output_path":"out.txt","password":null{extra}}}"#
@@ -853,8 +858,8 @@ mod tests {
 
     #[test]
     fn a_pdf_job_defaults_to_blanking() {
-        // TRD sections 35.1 and 51c: "A PDF job continues to use `blank`
-        // unless the user overrides it." A fixed tag of a different length
+        // TRD section 64: a PDF job continues to use `blank`
+        // unless the user overrides it. A fixed tag of a different length
         // would disturb the layout, which blanking preserves.
         let request: RedactionRequest =
             serde_json::from_str(&pdf_request_json("")).expect("a pdf request");
@@ -977,7 +982,7 @@ mod tests {
     }
 
     /// The single OCR switch is on when the caller sends none, matching the
-    /// settings default (TRD section 46). A build that knows no OCR field must
+    /// settings default (TRD section 56). A build that knows no OCR field must
     /// not silently leave every picture uninspected.
     #[test]
     fn a_request_without_the_ocr_switch_runs_with_ocr_on() {
@@ -1100,8 +1105,8 @@ mod tests {
         );
     }
 
-    /// A reversible PDF job accepts every replacement mode (TRD sections 35.3
-    /// and 53).
+    /// A reversible PDF job accepts every replacement mode (TRD sections 38.1.2
+    /// and 64).
     ///
     /// The mode is a per-job choice and restoration is format-aware, so no mode
     /// is refused for a PDF. The document here is not a valid PDF, so the run
@@ -1168,7 +1173,7 @@ mod tests {
     ///
     /// A half-written file at the destination could be mistaken for a
     /// sanitised document, which is worse than no file at all (TRD section
-    /// 21: a cancelled job never reports success and never leaves a partial
+    /// 22: a cancelled job never reports success and never leaves a partial
     /// output behind).
     #[test]
     fn a_failed_job_leaves_no_partial_output() {
@@ -1251,7 +1256,7 @@ mod tests {
     }
 
     /// A reversible PDF round-trips through the encrypted container in both tag
-    /// modes: the original words come back (TRD sections 36 and 53).
+    /// modes: the original words come back (TRD sections 39 and 64).
     ///
     /// A tag is a different length to the value it replaced, so the PDF adapter
     /// has to be told which tag becomes which value. Before that was wired
@@ -1771,7 +1776,7 @@ mod tests {
 
 #[cfg(test)]
 mod def4_evidence {
-    //! TRD 1.4 sections 17 and 17.1 (DEF-4, D-115).
+    //! TRD 1.4 sections 17 and 17.1 (DEF-4).
     use super::*;
     use crate::commands::document::open_document_impl;
 

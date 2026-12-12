@@ -1,4 +1,4 @@
-//! XLSX adapter (TRD section 29).
+//! XLSX adapter (TRD section 31).
 //!
 //! Supports worksheets, shared strings, inline strings, comments, hidden
 //! sheets and workbook metadata. Hidden sheets are processed like visible
@@ -61,7 +61,7 @@ impl XlsxAdapter {
                 };
                 let body_end = body_start + end;
                 // The segment is the decoded text; it is encoded once on
-                // write (D-127).
+                // write (TRD 31).
                 nodes.push((
                     body_start,
                     body_end,
@@ -315,7 +315,7 @@ impl DocumentAdapter for XlsxAdapter {
         warnings
     }
 
-    /// The core properties as they now stand (TRD section 57, input (2)). A
+    /// The core properties as they now stand (TRD section 69, input (2)). A
     /// job that sanitised metadata blanked them, so the scan finds nothing; a
     /// job that did not leaves the original values for the rules to find.
     fn metadata_fields(&self) -> Vec<String> {
@@ -352,7 +352,7 @@ impl DocumentAdapter for XlsxAdapter {
         true
     }
 
-    /// Whether the comments were inspected (TRD section 27).
+    /// Whether the comments were inspected (TRD section 29).
     ///
     /// Every `xl/comments*` member is read as a content segment, so its text
     /// passes through the same rules as cell text.
@@ -369,7 +369,7 @@ impl DocumentAdapter for XlsxAdapter {
         Vec::new()
     }
 
-    /// Every member's decompressed bytes (TRD section 57, input (3)): a value
+    /// Every member's decompressed bytes (TRD section 69, input (3)): a value
     /// in a property part, a settings part or any other XML member is caught
     /// here even though it is no cell text.
     fn raw_container_bytes(&self) -> Result<Vec<Vec<u8>>> {
@@ -405,8 +405,8 @@ pub(crate) mod test_support {
 }
 
 #[cfg(test)]
-mod d127_entities {
-    //! D-127: a cell's text is decoded for matching and encoded once on write.
+mod ooxml_entities {
+    //! TRD 31: a cell's text is decoded for matching and encoded once on write.
     use super::*;
     use std::io::Read;
 

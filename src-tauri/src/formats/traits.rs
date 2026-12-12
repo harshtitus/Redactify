@@ -1,4 +1,4 @@
-//! The document adapter interface (TRD section 10).
+//! The document adapter interface (TRD section 11).
 //!
 //! Each format implements the same five operations so the engine, the recovery
 //! layer and the verifier never need format-specific knowledge.
@@ -41,7 +41,7 @@ impl UnsupportedContent {
     }
 }
 
-/// One searchable unit of a document (TRD section 11).
+/// One searchable unit of a document (TRD section 12).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ContentSegment {
     pub segment_id: String,
@@ -75,7 +75,7 @@ pub struct TaggedReplacement {
 /// A tag is a different length to the value it replaced, so a format that edits
 /// a binary container in place cannot recover the value from the finished text
 /// alone. The pair is what lets it write the value back at the tag's position
-/// (TRD sections 36 and 38).
+/// (TRD sections 39 and 43).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RestorePair {
     /// The tag currently in the document, e.g. `[REDACTED-SSN-0001]`.
@@ -110,7 +110,7 @@ pub trait DocumentAdapter {
     fn segments(&self) -> Vec<ContentSegment>;
 
     /// Resolve the location of a match at byte `offset` within the named
-    /// segment's content (TRD section 11: for Word, the run a match came
+    /// segment's content (TRD section 12: for Word, the run a match came
     /// from). The default returns `None`, meaning the segment's own
     /// `location` is the whole story -- correct for every format whose
     /// segments are atomic. An adapter that can say more overrides this.
@@ -154,7 +154,7 @@ pub trait DocumentAdapter {
         self.replace_segment(segment_id, restored_text)
     }
 
-    /// Remove everything inside each region the user drew (D-143).
+    /// Remove everything inside each region the user drew (TRD 80).
     ///
     /// Only a format that can say where content is on a page does this: PDF and
     /// the standalone images. The default refuses, so a format that cannot
@@ -217,7 +217,7 @@ pub trait DocumentAdapter {
     /// Verification re-runs the rules over three inputs, and this is the
     /// second: metadata is a place a value survives when the body text is
     /// clean, which is why extracting the text alone does not satisfy
-    /// TRD section 57.
+    /// TRD section 69.
     ///
     /// The default is empty. An adapter that cannot enumerate its metadata
     /// must also report [`DocumentAdapter::metadata_inspectable`] as `false`,
@@ -231,7 +231,7 @@ pub trait DocumentAdapter {
         false
     }
 
-    /// Whether annotations and comments were inspected (TRD section 27).
+    /// Whether annotations and comments were inspected (TRD section 29).
     ///
     /// The default is `false`: an adapter that does not inspect annotations
     /// cannot claim the scan ran.
@@ -251,7 +251,7 @@ pub trait DocumentAdapter {
     /// The decoded bytes of every object, stream or archive member, for
     /// verification.
     ///
-    /// This is the third input of TRD section 57: a value can survive in a
+    /// This is the third input of TRD section 69: a value can survive in a
     /// part of a container file that no segment extraction reaches, so the
     /// decoded bytes are scanned as text.
     ///
@@ -270,7 +270,7 @@ pub trait DocumentAdapter {
 
     /// [`DocumentAdapter::raw_container_bytes`], with the number of objects
     /// that could not be read completely and so were not fully searched
-    /// (D-134). Verification reports any such object as not inspected.
+    /// (TRD 70.1). Verification reports any such object as not inspected.
     fn raw_container_scan(&self) -> Result<(Vec<Vec<u8>>, usize)> {
         Ok((self.raw_container_bytes()?, 0))
     }
@@ -281,7 +281,7 @@ pub trait DocumentAdapter {
     }
 
     /// Whether every image in this document was read by the bundled OCR
-    /// engine (TRD section 58).
+    /// engine (TRD section 70).
     ///
     /// The verification report carries this so the interface can stop
     /// hardcoding "NOT INSPECTED" against the OCR row: a document whose
@@ -297,7 +297,7 @@ pub trait DocumentAdapter {
     ///
     /// A PDF job records one `LAYOUT_ADJUSTED` warning per line whose geometry
     /// changed and one `FONT_SUBSTITUTED` warning per substituted font
-    /// (TRD sections 27.1 and 58). A format that changes nothing structural
+    /// (TRD sections 29.1 and 70). A format that changes nothing structural
     /// records nothing.
     fn verification_warnings(&self) -> Vec<crate::models::VerificationWarning> {
         Vec::new()

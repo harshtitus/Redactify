@@ -1,4 +1,4 @@
-//! TRD 1.4 sections 37.5, 38.3 and 46 (DEF-15 option 1, D-116): CSV, JSON
+//! TRD 1.4 sections 37.5, 38.3 and 46 (DEF-15 option 1): CSV, JSON
 //! and HTML are rehydration-capable. A labelled reversible job runs through
 //! the command path, an "external tool" edits the output around its tags, and
 //! the approved values come back, written in the format's own escaping, so a
@@ -214,7 +214,7 @@ fn member(bytes: &[u8], name: &str) -> String {
     text
 }
 
-/// D-128: a binary round trip; returns the restored file's bytes.
+/// TRD 37.5: a binary round trip; returns the restored file's bytes.
 fn package_round_trip(name: &str, body: Vec<u8>, value: &str) -> Vec<u8> {
     let directory = tempfile::tempdir().expect("temp");
     let root = directory.path();

@@ -1,5 +1,5 @@
 //! Placeholder identifier construction and syntax validation
-//! (TRD 1.3 section 40.3).
+//! (TRD 1.4 section 40.3).
 
 use crate::error::{RedactifyError, Result};
 
@@ -7,7 +7,7 @@ use super::mapping::PlaceholderConfig;
 
 /// The longest identifier the engine accepts, so a user-supplied format
 /// cannot produce a tag that dominates the text it replaces
-/// (TRD 1.3 section 40.3 requirement 10).
+/// (TRD 1.4 section 40.3 requirement 10).
 pub const MAX_IDENTIFIER_LEN: usize = 64;
 
 /// The longest category label a segment accepts.
@@ -68,7 +68,7 @@ pub fn is_valid_category(text: &str) -> bool {
 }
 
 /// Validate an identifier against the configured format and the length limit
-/// (TRD 1.3 section 40.3 requirements 4, 9 and 10).
+/// (TRD 1.4 section 40.3 requirements 4, 9 and 10).
 ///
 /// A syntactically invalid identifier is never written into a document, so a
 /// malformed identifier can never be restored by accident.
@@ -206,7 +206,7 @@ mod tests {
         assert!(validate_identifier("RDT-ENTITY-0001]", &config).is_err());
     }
 
-    /// TRD 1.3 section 40.3 requirement 10: an identifier beyond the length
+    /// TRD 1.4 section 40.3 requirement 10: an identifier beyond the length
     /// limit is refused rather than written into a document.
     #[test]
     fn an_over_long_identifier_is_rejected() {

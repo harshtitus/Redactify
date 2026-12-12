@@ -1,4 +1,4 @@
-//! The end-to-end pipeline (TRD section 19).
+//! The end-to-end pipeline (TRD section 20).
 //!
 //! ```text
 //!   load -> validate -> detect type -> adapter -> extract ->
@@ -7,7 +7,7 @@
 //! ```
 //!
 //! Cancellation is checked between stages, and a cancelled job never reports
-//! success and never leaves a partial output behind (TRD section 21).
+//! success and never leaves a partial output behind (TRD section 22).
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,7 +28,7 @@ use crate::verification::verify_output_with;
 pub type ProgressListener = Arc<dyn Fn(u64, u64) + Send + Sync>;
 
 /// Shared cancellation flag and progress counter (TRD 1.4 section 21; the
-/// progress counter is DEF-8, D-123). Clones share both.
+/// progress counter is DEF-8). Clones share both.
 #[derive(Clone, Default)]
 pub struct CancelToken {
     flag: Arc<AtomicBool>,
@@ -54,14 +54,17 @@ impl std::fmt::Debug for CancelToken {
 }
 
 impl CancelToken {
+    /// A token that has not been cancelled.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Ask the job to stop at its next check.
     pub fn cancel(&self) {
         self.flag.store(true, Ordering::SeqCst);
     }
 
+    /// Whether cancellation has been asked for.
     pub fn is_cancelled(&self) -> bool {
         self.flag.load(Ordering::SeqCst)
     }
@@ -111,6 +114,7 @@ impl CancelToken {
         }
     }
 
+    /// Fail with `Cancelled` once cancellation has been asked for (TRD 23).
     pub fn check(&self) -> Result<()> {
         if self.is_cancelled() {
             Err(RedactifyError::Cancelled)
@@ -133,10 +137,10 @@ pub struct PipelineOptions {
     /// What a search covers for each format.
     ///
     /// The requirements call for several of these to be configurable rather
-    /// than fixed in code (TRD sections 25 and 26), so they travel with the job
+    /// than fixed in code (TRD sections 27 and 28), so they travel with the job
     /// instead of being baked into an adapter's constructor.
     pub format_options: FormatOptions,
-    /// The single OCR switch (TRD §46). Comes from the settings; defaults to on
+    /// The single OCR switch (TRD §56). Comes from the settings; defaults to on
     /// because the bundled engine is a core capability and with it off no
     /// picture can be inspected at all.
     pub ocr_enabled: bool,
@@ -154,7 +158,7 @@ pub struct PipelineOptions {
     /// Reference-list values the user loaded for this job (W1). In memory
     /// only, like the Python engine's reference lists.
     pub reference_values: Vec<String>,
-    /// Rectangles the user drew (D-143). Applied to a PDF or an image in an
+    /// Rectangles the user drew (TRD 80). Applied to a PDF or an image in an
     /// irreversible job; any other combination is refused before anything is
     /// written.
     pub regions: Vec<crate::models::Region>,
@@ -188,14 +192,14 @@ pub struct PipelineOutcome {
     pub recovery_mapping: Option<RecoveryMapping>,
     /// The exact tags this job wrote, so a later verification run can
     /// recognise them by what was recorded rather than by a textual prefix
-    /// (TRD section 35.2.2). Empty when the job wrote no tag.
+    /// (TRD section 38.1.1.2). Empty when the job wrote no tag.
     pub written_tags: Vec<String>,
     /// What this job wrote, by exact position per segment and by count, so a
     /// later verification exempts exactly that (batch item B25).
     pub written_tag_record: crate::verification::WrittenTags,
     pub warnings: Vec<String>,
     /// The placeholders this job generated, as frontend-safe summaries
-    /// (TRD 1.3 section 41.4). Empty outside the AI-assisted workflow.
+    /// (TRD 1.4 section 41.4). Empty outside the AI-assisted workflow.
     pub placeholders: Vec<crate::placeholder::PlaceholderSummary>,
 }
 
@@ -296,7 +300,7 @@ pub fn run_pipeline(
 
     let mut adapter: Box<dyn DocumentAdapter> =
         select_adapter_with(input, options.format_options.clone(), options.ocr_enabled)?;
-    // D-141: a standalone image cannot be restored (its original pixels are not
+    // TRD 43.4: a standalone image cannot be restored (its original pixels are not
     // recorded, DEF-15), so a reversible job is refused before anything is
     // read or written. The adapter was chosen by content, not by name.
     if options.reversible && adapter.format_name() == "image" {
@@ -305,7 +309,7 @@ pub fn run_pipeline(
                 .to_string(),
         ));
     }
-    // D-143 (4b, 2a): drawn boxes are irreversible-only and PDF or image only.
+    // TRD 80 (4b, 2a): drawn boxes are irreversible-only and PDF or image only.
     // Refused before anything is read or written, like the image case above.
     if !options.regions.is_empty() {
         if options.reversible {
@@ -333,7 +337,7 @@ pub fn run_pipeline(
         .flat_map(|(_, spans)| spans.iter().cloned())
         .collect();
 
-    // DEV-11 (D-100): labels come from one chain, the rule's own label else
+    // DEV-11 (TRD 40.2): labels come from one chain, the rule's own label else
     // ENTITY, so no semantic scan of the document is made for labelling.
 
     // Assign a number to each distinct value, in document order of first
@@ -347,9 +351,9 @@ pub fn run_pipeline(
     // them collide and the later tag overwrote the earlier one.
     let mut numbers = crate::engine::labelling::LabelNumbers::default();
     // One key per value across the whole job, decided before any tag is
-    // written (TRD 1.4 section 38.1.1.1, D-J A; DEV-10, D-94).
+    // written (TRD 1.4 section 38.1.1.1; DEV-10).
     let value_keys = crate::engine::labelling::ValueKeys::resolve(&per_segment, rules);
-    // TRD 40.5 (DEV-9, D-99): an irreversible labelled job scans the source
+    // TRD 40.5 (DEV-9): an irreversible labelled job scans the source
     // for tag-shaped text too, and never writes a number it already uses.
     let mut existing_tags = 0usize;
     if !options.rehydration_capable {
@@ -400,7 +404,7 @@ pub fn run_pipeline(
                 continue;
             }
             let tag = if matches!(options.replacement_mode, ReplacementMode::Labelled { .. }) {
-                // DEV-11 (D-100): one label chain for both paths, the
+                // DEV-11 (TRD 40.2): one label chain for both paths, the
                 // reversible one: the rule's own label, else ENTITY.
                 let label_of = |rule: &RedactionRule| {
                     Some(placeholder_category(
@@ -412,7 +416,7 @@ pub fn run_pipeline(
                     .key_of(segment_id, span.start, span.end)
                     .unwrap_or_default()
                     .to_string();
-                // Label precedence (D-J A): every occurrence of one value
+                // Label precedence (TRD 38.1.1.1): every occurrence of one value
                 // carries the label of the highest-priority labelled rule
                 // that matched it, ties broken by the smallest rule id.
                 let label = value_keys
@@ -435,7 +439,7 @@ pub fn run_pipeline(
     let mut mapping = RecoveryMapping::from_segment_spans(&per_segment, &tags, input, output);
     // The label each entry was written under, recorded in the existing
     // `RecoveryEntry.label` field so the payload can tell a labelled job from
-    // a fixed or blank one (TRD 48.2, DEV-19, D-111).
+    // a fixed or blank one (TRD 48.2, DEV-19).
     if let ReplacementMode::Labelled { prefix } = &options.replacement_mode {
         for entry in &mut mapping.entries {
             let inner = entry
@@ -458,17 +462,17 @@ pub fn run_pipeline(
         }
     }
 
-    // WP2 / D-F P1: a random job nonce for the hand-off identity. Never
+    // WP2 / TRD 44.3: a random job nonce for the hand-off identity. Never
     // derived from any value, never reused, never written to the document.
     let job_nonce: String = {
-        // TRD 44.3 (D-F, DEV-13, D-101): 256 bits. Readers accept any length,
+        // TRD 44.3 (DEV-13): 256 bits. Readers accept any length,
         // so a container written with the earlier 128-bit nonce still opens.
         let bytes: [u8; 32] = rand::random();
         bytes.iter().map(|byte| format!("{byte:02x}")).collect()
     };
 
     // Frontend-safe summaries, and the v3 recovery payload fields for an
-    // AI-assisted job (TRD 1.3 sections 41.4 and 48.2).
+    // AI-assisted job (TRD 1.4 sections 41.4 and 48.2).
     let placeholder_summaries = match placeholder_mapping {
         Some(mapping_data) => {
             let summaries: Vec<crate::placeholder::PlaceholderSummary> = mapping_data
@@ -494,7 +498,7 @@ pub fn run_pipeline(
     };
 
     // The exact tags this job wrote, for verification to recognise by
-    // (TRD section 35.2.2).
+    // (TRD section 38.1.1.2).
     //
     // `Blank` writes a run of blanks rather than a tag. Those are deliberately
     // excluded: excluding matches inside a run of blanks would hide a genuine
@@ -513,7 +517,7 @@ pub fn run_pipeline(
     let mut warnings = adapter.unsupported_content_messages();
     // Notices the interface must show; they also join the verification report.
     let mut notices: Vec<String> = Vec::new();
-    // TRD 40.5 (DEV-9, D-99): the user is told when the source already holds
+    // TRD 40.5 (DEV-9): the user is told when the source already holds
     // tag-shaped text. A count only: the text itself is never repeated.
     if existing_tags > 0 || placeholder_collisions > 0 {
         notices.push(format!(
@@ -524,7 +528,7 @@ pub fn run_pipeline(
         ));
         warnings.push(notices.last().cloned().unwrap_or_default());
     }
-    // DEV-7 (D-97): told again in the job's warnings, which reach the report.
+    // DEV-7 (TRD 24): told again in the job's warnings, which reach the report.
     if let Some(mismatch) = crate::formats::extension_mismatch_warning(input)? {
         warnings.insert(0, mismatch.clone());
         notices.push(mismatch);
@@ -609,7 +613,7 @@ pub fn run_pipeline(
         replaced_texts.push((segment_id.clone(), replaced));
     }
 
-    // D-143: what is under each drawn box goes after the rules have run.
+    // TRD 80: what is under each drawn box goes after the rules have run.
     if !options.regions.is_empty() {
         adapter.apply_regions(&options.regions)?;
     }
@@ -622,7 +626,7 @@ pub fn run_pipeline(
     // A reversible job keeps the record its restore reads; an irreversible one
     // must not ship it. This is the last moment before the bytes are written.
     adapter.finalise_for_output(options.reversible);
-    // TRD 22 (DEV-4, D-92): the output is written to a staging file beside the
+    // TRD 22 (DEV-4): the output is written to a staging file beside the
     // destination and moved into place only once every later stage has run.
     // An error or a cancellation from here on drops `staged`, which deletes
     // the staging file, so nothing partial is left at the destination.
@@ -630,7 +634,7 @@ pub fn run_pipeline(
     let staged = StagedOutput::beside(final_output)?;
     let output: &Path = staged.path();
     adapter.save(output)?;
-    // DEF-14 (D-115): a rehydration-capable job marks its output with the job
+    // DEF-14 (TRD 44.3): a rehydration-capable job marks its output with the job
     // nonce, before the output is hashed, so the recorded hash covers it.
     if let Some(nonce) = mapping.job_nonce.as_deref() {
         crate::recovery::marker::write(output, nonce)?;
@@ -644,14 +648,14 @@ pub fn run_pipeline(
     mapping.record_redacted_hash(output);
     // A reversible job keeps the original bytes of every image and
     // document-properties part it changed, so restore can put them back
-    // (owner decisions D-74, D-75). They go only into the encrypted payload.
+    // (TRD section 43.4). They go only into the encrypted payload.
     // An irreversible job records nothing: it has no way back by design.
     if options.reversible {
         mapping.record_original_parts(input, output)?;
     }
 
     // The reported matches carry the location the adapter resolved for each
-    // match (TRD section 11), falling back to the segment's own location.
+    // match (TRD section 12), falling back to the segment's own location.
     // Ids and order match the recovery mapping's entries, which are built from
     // the same per-segment spans in the same order.
     let mut matches = Vec::new();
@@ -705,12 +709,12 @@ pub fn run_pipeline(
             cancel,
         )?;
         // Warnings the redaction itself produced: geometry that changed and
-        // fonts that had to be substituted (TRD sections 27.1 and 58). They
+        // fonts that had to be substituted (TRD sections 29.1 and 70). They
         // describe this job, not the file, so they are carried over from the
         // adapter that did the work -- the verifier opens the output afresh and
         // has no way to know them.
         report.warnings.extend(adapter.verification_warnings());
-        // D-143: read the written output again and confirm every drawn box is
+        // TRD 80: read the written output again and confirm every drawn box is
         // clear. A check that could not run is said so, never counted as a pass.
         if !options.regions.is_empty() {
             let check = crate::formats::regions::check_output(output, &options.regions)?;
@@ -838,10 +842,10 @@ pub fn run_pipeline(
     })
 }
 
-/// Assign placeholders to the matched spans (TRD 1.3 sections 40.4 and 40.5).
+/// Assign placeholders to the matched spans (TRD 1.4 sections 40.4 and 40.5).
 ///
 /// The default identity is the normalised value (TRD 1.4 sections 38.1.1.1
-/// and 40.4, owner decisions D-A B and D-71): every occurrence of one value
+/// and 40.4): every occurrence of one value
 /// shares one placeholder, whichever rule matched it, and a different value is
 /// a different entity. Numbers come from one counter in document order of
 /// first appearance, shared by every category. This is the same identity
@@ -849,7 +853,7 @@ pub fn run_pipeline(
 ///
 /// Every identifier-shaped token the document already contains is reserved
 /// before generation, so the generator cannot hand out a sequence number the
-/// document already uses (TRD 1.3 section 40.5).
+/// document already uses (TRD 1.4 section 40.5).
 #[allow(clippy::too_many_arguments)] // one call site; a struct would only rename the list
 fn assign_placeholders(
     input: &Path,
@@ -880,8 +884,7 @@ fn assign_placeholders(
         for span in spans {
             // The default identity is the normalised VALUE, whichever rule
             // matched it -- the same key irreversible labelled numbering uses
-            // (TRD 1.4 sections 38.1.1.1 and 40.4, owner decisions D-A B and
-            // D-71). The explicit per-occurrence and per-rule policies keep
+            // (TRD 1.4 sections 38.1.1.1 and 40.4). The explicit per-occurrence and per-rule policies keep
             // their meaning.
             let value_key = value_keys
                 .key_of(segment_id, span.start, span.end)
@@ -897,7 +900,7 @@ fn assign_placeholders(
             let index = match index_by_key.get(&key) {
                 Some(&index) => index,
                 None => {
-                    // Label precedence (D-J A): the category comes from the
+                    // Label precedence (TRD 38.1.1.1): the category comes from the
                     // highest-priority rule that matched this value, not from
                     // whichever matched first.
                     let rule =
@@ -929,7 +932,7 @@ fn assign_placeholders(
                 .push(crate::placeholder::PlaceholderOccurrence {
                     occurrence_id: format!("occurrence-{:03}", occurrence_number),
                     // Format-aware where the adapter can say more than an offset
-                    // (TRD 1.3 section 41.2), falling back to the segment's own
+                    // (TRD 1.4 section 41.2), falling back to the segment's own
                     // location.
                     location: adapter
                         .location_for_offset(segment_id, span.start)
@@ -953,7 +956,7 @@ fn assign_placeholders(
 
     // The mapping and document identifiers are derived from the original
     // document's hash, so they are stable across export and import without a
-    // separate store (TRD 1.3 section 48.2).
+    // separate store (TRD 1.4 section 48.2).
     let original_sha256 = crate::recovery::hash_file(input).unwrap_or_default();
 
     Ok(crate::placeholder::PlaceholderMapping {
@@ -1049,7 +1052,7 @@ fn written_tag_record(
     record
 }
 
-/// The category label an entity's placeholder uses (TRD 1.3 section 40.2).
+/// The category label an entity's placeholder uses (TRD 1.4 section 40.2).
 ///
 /// The rule's own label is the most specific and is upper-cased; a label that
 /// is not a valid identifier segment, or is absent, falls back to the
@@ -1080,7 +1083,7 @@ fn placeholder_category(
         .unwrap_or_else(|| "ENTITY".to_string())
 }
 
-/// A job's staging file (TRD 22, DEV-4, D-92; TRD 65, DEV-6, D-96).
+/// A job's staging file (TRD 22, DEV-4; TRD 65, DEV-6).
 ///
 /// It lives in an application-controlled temporary directory with an
 /// unpredictable name (`storage::SecureTempDir`), never beside the
@@ -1228,7 +1231,7 @@ mod tests {
             &[rule("SECRET")],
             &PipelineOptions {
                 // Named explicitly: the default is now the fixed tag (TRD
-                // section 35.1), and this test is about blanking.
+                // section 38.1), and this test is about blanking.
                 replacement_mode: ReplacementMode::Blank { fill: ' ' },
                 ..PipelineOptions::default()
             },
@@ -1521,7 +1524,7 @@ mod tests {
         )
         .unwrap();
 
-        // D-100 (owner-approved test change): one label chain, rule label else ENTITY.
+        // TRD 13.1: one label chain, rule label else ENTITY.
         assert!(std::fs::read_to_string(&output)
             .unwrap()
             .contains("[RDT-ENTITY-0001]"));
@@ -1554,7 +1557,7 @@ mod tests {
         )
         .unwrap();
 
-        // D-100 (owner-approved test change): one label chain, rule label else ENTITY.
+        // TRD 13.1: one label chain, rule label else ENTITY.
         assert_eq!(
             std::fs::read_to_string(&output).unwrap(),
             "The [RDT-ENTITY-0001] was approved."
@@ -1679,7 +1682,7 @@ mod tests {
             &CancelToken::new(),
         )
         .unwrap();
-        // D-100 (owner-approved test change): one label chain, rule label else ENTITY.
+        // TRD 13.1: one label chain, rule label else ENTITY.
         assert_eq!(
             std::fs::read_to_string(&output).unwrap(),
             "SSN [RDT-ENTITY-0001]"
@@ -1731,7 +1734,7 @@ mod tests {
 
 #[cfg(test)]
 mod dev4_staged_output {
-    //! TRD 22 (DEV-4, D-92): nothing partial is left at a job's destination.
+    //! TRD 22 (DEV-4): nothing partial is left at a job's destination.
     use super::*;
 
     fn rule(pattern: &str) -> RedactionRule {
@@ -1776,7 +1779,7 @@ mod dev4_staged_output {
             assert_ne!(
                 staged.path().parent(),
                 destination.parent(),
-                "never beside the destination (D-96)"
+                "never beside the destination (TRD 65)"
             );
             std::fs::write(staged.path(), b"partial").unwrap();
             staging = staged.path().to_path_buf();
@@ -1849,7 +1852,7 @@ mod dev4_staged_output {
 
 #[cfg(test)]
 mod dev10_numbering {
-    //! TRD 1.4 section 38.1.1.1 (DEV-10, D-J A, D-94), through the pipeline.
+    //! TRD 1.4 section 38.1.1.1 (DEV-10), through the pipeline.
     use super::*;
     use crate::engine::replacement::ReplacementMode;
     use crate::models::{MatchType, RuleCategory};
@@ -1976,7 +1979,7 @@ mod dev10_numbering {
                 rule("mail", "ana@example.org", true, 0, Some("EMAIL")),
             ],
         );
-        // D-100 (owner-approved test change): one label chain, rule label else ENTITY.
+        // TRD 13.1: one label chain, rule label else ENTITY.
         assert!(out.contains("[RDT-ENTITY-0001]"), "{out}");
         assert!(out.contains("[RDT-EMAIL-0002]"), "{out}");
     }
@@ -1984,7 +1987,7 @@ mod dev10_numbering {
 
 #[cfg(test)]
 mod dev7_extension_mismatch {
-    //! TRD 1.4 sections 24 and 61 (DEV-7, D-97).
+    //! TRD 1.4 sections 24 and 61 (DEV-7).
     use crate::formats::extension_mismatch_warning;
 
     #[test]
@@ -2028,7 +2031,7 @@ mod dev7_extension_mismatch {
 
 #[cfg(test)]
 mod dev9_collisions {
-    //! TRD 1.4 section 40.5 (DEV-9, D-99).
+    //! TRD 1.4 section 40.5 (DEV-9).
     use super::*;
     use crate::engine::replacement::ReplacementMode;
     use crate::models::{MatchType, RuleCategory};
@@ -2105,7 +2108,7 @@ mod dev9_collisions {
 
 #[cfg(test)]
 mod dev13_job_nonce {
-    //! TRD 1.4 section 44.3 (D-F, DEV-13, D-101).
+    //! TRD 1.4 section 44.3 (DEV-13).
     use super::*;
     use crate::engine::replacement::ReplacementMode;
     use crate::models::{MatchType, RuleCategory};
@@ -2161,12 +2164,12 @@ mod dev13_job_nonce {
 
 #[cfg(test)]
 mod dev19_reason {
-    //! TRD 1.4 section 48.2 (DEV-19, D-111).
+    //! TRD 1.4 section 48.2 (DEV-19).
     use super::*;
     use crate::engine::replacement::ReplacementMode;
     use crate::models::{MatchType, RuleCategory};
 
-    /// A one-page PDF drawing `text` (PDF stays unrated for rehydration, D-128).
+    /// A one-page PDF drawing `text` (PDF stays unrated for rehydration, TRD 37.5).
     fn pdf_bytes(text: &str) -> Vec<u8> {
         use lopdf::{Dictionary, Document, Object};
         let mut document = Document::with_version("1.7");
@@ -2248,7 +2251,7 @@ mod dev19_reason {
 
     #[test]
     fn a_labelled_job_in_an_unrated_format_says_format_not_rated() {
-        // CSV is rated since D-116, PPTX since D-128 and PDF since D-138; an
+        // CSV, PPTX and PDF are rated (TRD 37.5); an
         // image is not. An image job needs OCR to build, so the job is built from
         // a PDF and its container is then described as an image's.
         let dir = tempfile::tempdir().unwrap();

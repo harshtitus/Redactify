@@ -1,4 +1,4 @@
-//! The job registry (TRD 1.4 sections 21 and 23; DEF-8 option A, D-123).
+//! The job registry (TRD 1.4 sections 21 and 23; DEF-8 option A).
 //!
 //! Every long-running command registers its job through
 //! [`crate::commands::JobGuard`]. The registry keeps each job's operation,
@@ -191,7 +191,7 @@ pub fn list_jobs_impl(session: &Session) -> Result<Vec<JobStatus>> {
     Ok(records.iter().map(live).collect())
 }
 
-/// Query one job's status (D-123).
+/// Query one job's status (TRD 21).
 #[tauri::command]
 pub fn get_job_status(
     job_id: String,
@@ -200,7 +200,7 @@ pub fn get_job_status(
     get_job_status_impl(&job_id, &session).map_err(Into::into)
 }
 
-/// List the running and recently finished jobs (D-123).
+/// List the running and recently finished jobs (TRD 21).
 #[tauri::command]
 pub fn list_jobs(
     session: State<'_, Session>,

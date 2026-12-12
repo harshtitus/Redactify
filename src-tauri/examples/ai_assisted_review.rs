@@ -11,7 +11,7 @@
 //! 4. `restoration::ai_assisted_restore` — the placeholders are restored into
 //!    a separate output.
 //!
-//! Env-driven like the other review harnesses (decision D-39):
+//! Env-driven like the other review harnesses:
 //!
 //!   $env:REDACTIFY_IN = "..."; $env:REDACTIFY_OUT = "...";
 //!   cargo run --manifest-path src-tauri/Cargo.toml --example ai_assisted_review

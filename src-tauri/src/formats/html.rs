@@ -1,4 +1,4 @@
-//! HTML adapter (TRD section 31).
+//! HTML adapter (TRD section 33).
 //!
 //! HTML is parsed with `html5ever`, the parser the WHATWG specification is
 //! written against. The requirement is explicit that HTML must not be
@@ -126,7 +126,7 @@ struct SpanSink<'a> {
     /// the tokeniser splits one node at every character reference.
     text_open: RefCell<bool>,
     /// A span could not be located in the source. The document is then
-    /// refused, because a replacement could land on the wrong bytes (D-116).
+    /// refused, because a replacement could land on the wrong bytes (TRD 37.5).
     desync: RefCell<bool>,
 }
 
@@ -159,7 +159,7 @@ impl<'a> SpanSink<'a> {
     ///
     /// The decoded text is not the source: a character reference (`&amp;`) and
     /// a CRLF line ending are shorter once decoded, so the extent is found by
-    /// walking the source alongside the decoded text (D-116).
+    /// walking the source alongside the decoded text (TRD 37.5).
     fn take_text_node(&self, decoded: &str, entities: bool) -> (usize, usize) {
         let start = self.position();
         let end = match source_extent(self.source, start, decoded, entities) {
@@ -347,7 +347,7 @@ impl SpanSink<'_> {
 
             // Locate `name` then the `=` then the value inside the tag source.
             // A value that cannot be located is not skipped silently: it
-            // could hold a match, so the document is refused (D-116).
+            // could hold a match, so the document is refused (TRD 37.5).
             let Some(name_at) = find_attribute_name(tag_source, &name) else {
                 *self.desync.borrow_mut() = true;
                 continue;
@@ -425,7 +425,7 @@ fn encode_for(kind: &str, text: &str) -> String {
 }
 
 /// The source byte offset where `decoded` ends when it is read from `start`,
-/// or `None` when the source does not decode to it (D-116).
+/// or `None` when the source does not decode to it (TRD 37.5).
 ///
 /// Follows the tokeniser's own decoding: character references (named from
 /// `html5ever`'s table, decimal and hexadecimal) when `entities` is set, CRLF
@@ -571,7 +571,7 @@ impl DocumentAdapter for HtmlAdapter {
             return Err(RedactifyError::CorruptedDocument);
         }
         // A span that cannot be located would make a replacement land on the
-        // wrong bytes and leave part of a value behind (D-116): fail closed.
+        // wrong bytes and leave part of a value behind (TRD 37.5): fail closed.
         if !Self::collect_checked(&self.text).1 {
             return Err(RedactifyError::CorruptedDocument);
         }
@@ -613,7 +613,7 @@ impl DocumentAdapter for HtmlAdapter {
 
         // The run's content is decoded text; it is written back encoded, so a
         // `<` or `&` in it (an original value a restore puts back, or text
-        // that was a character reference) cannot become markup (D-116).
+        // that was a character reference) cannot become markup (TRD 37.5).
         let mut encoded = encode_for(run.kind, new_content);
         // The tokeniser read CRLF as LF; a run that used CRLF keeps it.
         if self.text[run.start..run.end].contains("\r\n") && !encoded.contains('\r') {
@@ -656,7 +656,7 @@ impl DocumentAdapter for HtmlAdapter {
 
     /// The document-level attributes no text node carries: `<meta>` values
     /// survive sanitisation and are a real place a value hides when the body
-    /// text is clean (TRD section 57, input (2)). `<title>` is a text node and
+    /// text is clean (TRD section 69, input (2)). `<title>` is a text node and
     /// is already covered by the segments.
     fn metadata_fields(&self) -> Vec<String> {
         let mut values = Vec::new();
@@ -773,7 +773,7 @@ mod tests {
         assert!(!written.contains("123-45-6789"));
     }
 
-    /// DEF-15 (D-116): an entity in a text run must neither shift the run's
+    /// DEF-15 (TRD 37.5): an entity in a text run must neither shift the run's
     /// span nor be written back decoded, or markup changes and text is lost.
     #[test]
     fn an_entity_in_a_text_run_survives_replacement_unchanged() {
@@ -823,7 +823,7 @@ mod tests {
         std::fs::read_to_string(&out).unwrap()
     }
 
-    /// D-116: CRLF is read as LF by the tokeniser; the span must still cover
+    /// TRD 37.5: CRLF is read as LF by the tokeniser; the span must still cover
     /// the whole value.
     #[test]
     fn crlf_line_endings_do_not_shift_a_span() {
@@ -838,7 +838,7 @@ mod tests {
         );
     }
 
-    /// D-116: an upper-case attribute name is found (the tokeniser lowercases
+    /// TRD 37.5: an upper-case attribute name is found (the tokeniser lowercases
     /// it), and an entity inside the value does not shift its span.
     #[test]
     fn an_upper_case_attribute_with_an_entity_is_replaced_exactly() {
@@ -853,7 +853,7 @@ mod tests {
         );
     }
 
-    /// D-116: a restored value is written encoded, so it cannot become markup.
+    /// TRD 37.5: a restored value is written encoded, so it cannot become markup.
     #[test]
     fn a_restored_value_with_markup_characters_is_encoded() {
         let out = replace_in(

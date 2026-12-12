@@ -40,8 +40,8 @@ mod test_inputs;
 
 pub mod models;
 pub mod placeholder;
-pub mod presets;
 pub mod preset_words;
+pub mod presets;
 pub mod reconciliation;
 pub mod recovery;
 pub mod restoration;
@@ -66,7 +66,7 @@ pub fn run() {
         // that takes `State<'_, Session>` fails at runtime with "state not
         // managed", so this is what makes the command layer reachable at all.
         .manage(commands::document::Session::default())
-        // Job progress goes to the frontend as `job-progress` events (D-123).
+        // Job progress goes to the frontend as `job-progress` events (TRD 21).
         .setup(|app| {
             use tauri::{Emitter, Manager};
             let handle = app.handle().clone();

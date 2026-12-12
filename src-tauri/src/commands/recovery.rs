@@ -21,7 +21,7 @@ pub struct RestoreRequest {
 pub struct RestoreResponse {
     pub restored_count: usize,
     pub output_path: String,
-    /// Images and document-properties parts put back (D-74, D-75), and any
+    /// Images and document-properties parts put back (TRD 43.4), and any
     /// that could not be (P6). All zero for a container without them.
     #[serde(default)]
     pub parts: crate::recovery::PartsOutcome,
@@ -42,6 +42,8 @@ pub fn create_recovery_file(
         .map_err(Into::into)
 }
 
+/// Copy the job's own recovery container to a chosen path (TRD 53). The
+/// password must open it, and an existing file is not overwritten.
 pub fn create_recovery_file_impl(
     redacted_path: &str,
     recovery_path: &str,
@@ -62,7 +64,7 @@ pub fn create_recovery_file_impl(
     let destination =
         crate::commands::validate_output_path(recovery_path, allowed_root.as_deref())?;
 
-    // TRD 53 (DEV-3, D-91): the session keeps no mapping. The job wrote its
+    // TRD 53 (DEV-3): the session keeps no mapping. The job wrote its
     // own container beside the output; this copies it, byte for byte, after
     // the password has opened it. The decrypted payload is dropped (its
     // values wiped) before the copy is made, so the copy needs the job's
@@ -98,7 +100,7 @@ pub fn create_recovery_file_impl(
     Ok(destination.to_string_lossy().to_string())
 }
 
-/// Whether this build writes recovery format 4 (RFV-07, owner decision D-69).
+/// Whether this build writes recovery format 4 (TRD 48.5.1 RFV-07).
 ///
 /// Read-only and holds no data: the interface uses it to offer the upgrade
 /// action only where it can succeed, instead of a button that always fails.
@@ -107,8 +109,8 @@ pub fn recovery_v4_writer_enabled() -> bool {
     crate::crypto::v4::writer_enabled()
 }
 
-/// Upgrade a recovery container to format 4 (TRD 1.4 section 48.5.5, owner
-/// decisions D-69 and D-70). An explicit user action: it writes a NEW
+/// Upgrade a recovery container to format 4 (TRD 1.4 section 48.5.5).
+/// An explicit user action: it writes a NEW
 /// container at `output_path`, never in place and never over an existing
 /// file, and keeps the original.
 ///
@@ -126,6 +128,7 @@ pub fn upgrade_recovery_file(
         .map_err(Into::into)
 }
 
+/// Write a format 4 copy of a recovery container to a new path (TRD 48.5.5).
 pub fn upgrade_recovery_file_impl(
     recovery_path: &str,
     output_path: &str,
@@ -156,7 +159,7 @@ pub struct RestoreMatch {
 }
 
 /// Tell the user, before they press Restore, that the document was edited
-/// after redaction (owner request 2026-11-29).
+/// after redaction (TRD section 44.2.1).
 ///
 /// The redacted document's SHA-256 is stored inside the encrypted payload
 /// (docs/RECOVERY_FORMAT.md: no plaintext anywhere in the container), so the
@@ -175,6 +178,8 @@ pub fn check_restore_match(
         .map_err(Into::into)
 }
 
+/// Whether the document is still the one its recovery file was made for, and
+/// whether the file allows rehydration (TRD 44.2.1). Writes nothing.
 pub fn check_restore_match_impl(
     redacted_path: &str,
     recovery_path: &str,
@@ -202,7 +207,7 @@ pub fn check_restore_match_impl(
     })
 }
 
-/// Restore the original document (PRD FR-008, TRD section 43).
+/// Restore the original document (PRD FR-008, TRD section 52).
 ///
 /// `async` so restoring a large document runs off the main thread (UI spec
 /// section 30: recovery is a job and must not block the UI).
@@ -214,6 +219,7 @@ pub fn restore_document(
     restore_document_impl(request, &session).map_err(Into::into)
 }
 
+/// Restore the original document from its recovery file (TRD 52).
 pub fn restore_document_impl(
     request: RestoreRequest,
     session: &Session,
@@ -253,7 +259,7 @@ pub fn restore_document_impl(
         return Err(RedactifyError::RecoveryFormatMismatch);
     }
 
-    // D-142: a job that painted a scanned PDF page recorded the whole original.
+    // TRD 43.4: a job that painted a scanned PDF page recorded the whole original.
     // The redacted document is already proven unchanged, so the original is
     // written back byte for byte; there is no text to reconstruct.
     if let Some(whole) = payload
@@ -290,7 +296,7 @@ pub fn restore_document_impl(
         // entry from a container written before that field existed names no
         // segment, so it is applied wherever its replacement text is actually
         // present -- which is also what keeps a legacy container restorable.
-        // Borrowed, not cloned: each entry holds an original value (D-72).
+        // Borrowed, not cloned: each entry holds an original value (TRD 53).
         let entries: Vec<&crate::recovery::RecoveryEntry> = payload
             .redactions
             .iter()
@@ -333,19 +339,19 @@ pub fn restore_document_impl(
         std::fs::create_dir_all(parent)?;
     }
     adapter.save(&destination)?;
-    // The original images and properties parts the job changed (D-74, D-75).
+    // The original images and properties parts the job changed (TRD 43.4).
     let parts = crate::recovery::parts::write_back(
         &destination,
         payload.original_parts.as_deref().unwrap_or(&[]),
     )?;
 
-    // TRD section 43 step 10: the reconstructed document is verified before
+    // TRD section 52 step 10: the reconstructed document is verified before
     // success is reported. Re-open what was written and confirm that no tag the
     // container recorded is still present. A surviving tag is a value the
     // adapter did not put back, and reporting success would tell the user their
     // document had been restored when part of it had not.
     //
-    // Known limitation (TRD section 38.3): a document that already contained the
+    // Known limitation (TRD section 43.3): a document that already contained the
     // literal text of a tag cannot be told from a written one, so such a
     // document is reported as failed rather than silently accepted.
     //
@@ -358,7 +364,7 @@ pub fn restore_document_impl(
         .filter(|entry| !entry.replacement.trim().is_empty())
         .map(|entry| entry.replacement.clone())
         .collect();
-    // Borrowed, not cloned: these are original values (D-72).
+    // Borrowed, not cloned: these are original values (TRD 53).
     let blank_originals: Vec<&str> = payload
         .redactions
         .iter()
@@ -403,7 +409,7 @@ pub fn restore_document_impl(
 ///
 /// `expected` holds the exact strings the container recorded as written, so a
 /// tag that is still there is a value that was not put back. An empty result is
-/// what TRD section 43 step 10 requires before success is reported.
+/// what TRD section 52 step 10 requires before success is reported.
 /// The recorded original values (of whitespace-only replacements) that are
 /// absent from the restored document. Whitespace is ignored on both sides,
 /// because a PDF re-extraction may segment the restored value differently.
@@ -462,7 +468,7 @@ mod tests {
         assert!(matches!(result, Err(RedactifyError::EncryptionError)));
     }
 
-    /// TRD section 43 step 10. A tag the container recorded that is still in
+    /// TRD section 52 step 10. A tag the container recorded that is still in
     /// the output is a value the adapter did not put back, and success must not
     /// be reported for it.
     #[test]
@@ -515,7 +521,7 @@ mod tests {
         // Written through the RCS-0 envelope below, so the payload is pinned to
         // format 3: with the `recovery-v4` feature `to_payload` marks it 4, and
         // a format 4 payload in an RCS-0 envelope is refused before the format
-        // check this test is about (D-112).
+        // check this test is about (TRD 48.5.3).
         payload.format_version = crate::recovery::REHYDRATION_PAYLOAD_VERSION;
         let json = serde_json::to_vec(&payload).unwrap();
         let container = dir.path().join("job.rcpt");
@@ -556,7 +562,7 @@ mod tests {
         assert!(!super::recovery_v4_writer_enabled());
     }
 
-    /// RFV-07 (D-69): the IPC command refuses the upgrade in the default
+    /// RFV-07 (TRD 48.5.1): the IPC command refuses the upgrade in the default
     /// build, where the format 4 writer is disabled, and writes nothing.
     #[test]
     fn the_upgrade_command_is_refused_while_the_v4_writer_is_disabled() {

@@ -1,4 +1,4 @@
-//! Plain text adapter (TRD section 23).
+//! Plain text adapter (TRD section 25).
 
 use std::path::{Path, PathBuf};
 
@@ -69,7 +69,7 @@ impl DocumentAdapter for TextAdapter {
     }
 
     /// A text file carries no metadata fields, so the enumeration of zero
-    /// fields is complete (TRD section 57, input (2)).
+    /// fields is complete (TRD section 69, input (2)).
     fn metadata_inspectable(&self) -> bool {
         true
     }
@@ -118,7 +118,7 @@ mod tests {
 
     /// A text segment is atomic, so the default `location_for_offset` is
     /// `None` and callers fall back to the segment's own location (TRD
-    /// section 11): only DOCX names a run.
+    /// section 12): only DOCX names a run.
     #[test]
     fn the_default_location_for_offset_is_none() {
         let dir = tempfile::tempdir().unwrap();

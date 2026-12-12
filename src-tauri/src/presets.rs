@@ -1,4 +1,4 @@
-//! Built-in detection presets (PRD FR-011..FR-013, TRD sections 49-50).
+//! Built-in detection presets (PRD FR-011..FR-013, TRD sections 59-60).
 //!
 //! Presets are detection *aids*. The PRD is explicit that pattern-based
 //! detection produces both false positives and false negatives, and nothing
@@ -29,7 +29,7 @@ pub struct PresetRule {
     pub validator: Option<Validator>,
     pub category: RuleCategory,
     /// A short generic noun naming the kind of value this rule matches, used
-    /// when the replacement mode is `labelled` (TRD section 49.1).
+    /// when the replacement mode is `labelled` (TRD section 59.1).
     ///
     /// Fixed, and not editable by a user: a built-in preset is a known
     /// quantity, and letting a user rename it would make two installations of
@@ -51,7 +51,7 @@ pub const VALIDATED_CONFIDENCE: f32 = 0.95;
 /// Confidence when the shape matches but the checksum does not.
 pub const UNVALIDATED_CONFIDENCE: f32 = 0.75;
 /// The confidence a preset rule carries before any validator runs, as in the
-/// authoritative Python table (DEV-26, D-107).
+/// authoritative Python table (DEV-26, TRD 73).
 pub const PRESET_RULE_CONFIDENCE: f32 = 0.9;
 
 /// Australian Tax File Number checksum (modulus 11).
@@ -143,7 +143,7 @@ pub fn validator_name(validator: Validator) -> &'static str {
 }
 
 /// A validator by its lower-case name (`luhn`, `tfn`, `abn`, `bsb`), for a
-/// rule's own `validator` field (TRD 1.4 section 13.0.2; DEF-5, D-120).
+/// rule's own `validator` field (TRD 1.4 section 13.0.2; DEF-5).
 pub fn validator_from_name(name: &str) -> Option<Validator> {
     match name.trim().to_ascii_lowercase().as_str() {
         "luhn" => Some(Validator::Luhn),
@@ -224,17 +224,17 @@ const PII_RULES: &[PresetRule] = &[
     PresetRule {
         id: "pii-au-postcode",
         name: "Australian postcode",
-        // Authoritative Python pattern (owner decision D-I A): a bare
+        // Authoritative Python pattern (TRD section 73): a bare
         // four-digit run that is not adjacent to a date separator, so
         // "2024-03-01" keeps its year while a standalone postcode matches.
         // Requires look-arounds, which the fancy-regex layer provides.
         pattern: r"(?<![\d\-/])\b(?:0[289]\d{2}|[1-9]\d{3})\b(?![\d\-/])",
         validator: None,
-        // DEV-26 (D-107): PII, as in the authoritative Python table.
+        // DEV-26 (TRD 73): PII, as in the authoritative Python table.
         category: RuleCategory::Pii,
         label: "AU-POSTCODE",
     },
-    // Owner (2026-11-21): the credit-card rule is restored to the PII
+    // TRD 59.1: the credit-card rule is restored to the PII
     // preset — a user who enables only PII still expects card numbers to be
     // found. The Financial preset keeps its own card rules.
     PresetRule {
@@ -301,7 +301,7 @@ const FINANCIAL_RULES: &[PresetRule] = &[
         name: "Currency amount",
         // A currency marker is required. A bare number would match every
         // quantity in the document, which is not what "currency amount"
-        // means, so the symbol or code must be present (TRD section 50).
+        // means, so the symbol or code must be present (TRD section 60).
         pattern: r"(?:[$£€¥]\s?\d[\d,]*(?:\.\d{1,2})?|\b(?:AUD|USD|GBP|EUR|NZD|JPY)\s?\d[\d,]*(?:\.\d{1,2})?\b)",
         validator: None,
         category: RuleCategory::Financial,
@@ -420,8 +420,8 @@ const CREDENTIAL_RULES: &[PresetRule] = &[
     },
 ];
 
-/// The Legal preset (TRD 1.4 section 59.2.2, owner decision D-M; DEV-14,
-/// D-102). Every rule is anchored on its keyword, so a bare digit run never
+/// The Legal preset (TRD 1.4 section 59.2.2; DEV-14).
+/// Every rule is anchored on its keyword, so a bare digit run never
 /// matches. PRIVILEGE and WORK-PRODUCT are high-risk for rehydration (46.6).
 const LEGAL_RULES: &[PresetRule] = &[
     PresetRule {
@@ -474,11 +474,11 @@ const LEGAL_RULES: &[PresetRule] = &[
     },
 ];
 
-/// The Project preset (TRD 1.4 section 59.5; DEF-1 option A, D-118). A
+/// The Project preset (TRD 1.4 section 59.5; DEF-1 option A). A
 /// project name is `Project` followed by a capitalised word that is not a
 /// common role or document word (`Project Manager`, `Project Plan`); a code is
 /// `PRJ-` or `PROJ-` and digits. A project register is imported as a
-/// reference list (D-115). Schedule-context dates are not part of this preset.
+/// reference list. Schedule-context dates are not part of this preset.
 const PROJECT_RULES: &[PresetRule] = &[
     PresetRule {
         id: "project-name",
@@ -568,7 +568,7 @@ pub fn rules_for(preset_id: &str) -> Option<Vec<RedactionRule>> {
                 replacement: None,
                 category: rule.category,
                 priority: 0,
-                // DEV-26 (D-107): Python's preset rule confidence.
+                // DEV-26 (TRD 73): Python's preset rule confidence.
                 confidence: Some(PRESET_RULE_CONFIDENCE),
                 label: Some(rule.label.to_string()),
                 rule_version: None,
@@ -592,7 +592,7 @@ pub fn value_group_for(rule_id: &str) -> Option<usize> {
     const VALUE_GROUP_RULES: &[&str] = &[
         "preset:credential:cred-password-assignment",
         "preset:credential:cred-api-key-assignment",
-        // DEV-26 (D-107): as in Python, only the token after the label.
+        // DEV-26 (TRD 73): as in Python, only the token after the label.
         "preset:credential:cred-token-assignment",
     ];
     if VALUE_GROUP_RULES.contains(&rule_id) {
@@ -602,7 +602,7 @@ pub fn value_group_for(rule_id: &str) -> Option<usize> {
     }
 }
 
-/// The presets as JSON, for the frontend (TRD section 47).
+/// The presets as JSON, for the frontend (TRD section 57).
 pub fn as_json() -> Value {
     json!({
         "schema_version": 1,
@@ -778,7 +778,7 @@ mod tests {
 
     /// Every rule the TRD names, with the label it must carry.
     ///
-    /// Sections 49, 50, 50.1 and 50.2 list these explicitly. A missing rule is
+    /// Sections 59.1, 60, 60.1 and 60.2 list these explicitly. A missing rule is
     /// a gap in the detection the document promises.
     const REQUIRED_RULES: &[(&str, &str, &str)] = &[
         ("pii", "pii-email", "EMAIL"),
@@ -827,14 +827,14 @@ mod tests {
             .find(|rule| rule.id.contains("postcode"))
             .expect("a postcode rule");
 
-        // D-I A (owner, 2026-11-21): the pattern is the authoritative Python
+        // TRD section 73: the pattern is the authoritative Python
         // one - a bare four-digit run not adjacent to a date separator - so it
         // compiles through the engine's fancy-regex layer, not the plain
         // regex crate, which has no look-arounds.
         // Old expectations (state-prefix form): "Melbourne 3000" and
         // "in 2014 the fund" must NOT match. New: a bare postcode matches
         // wherever it appears; only date-adjacent runs are excluded.
-        // Reason: the owner made the Python engine authoritative for preset
+        // Reason: the Python engine is authoritative for preset
         // rules, and its pattern trades the state-prefix narrowness for the
         // date-separator exclusion.
         let pattern = crate::engine::matcher::compile_rule(postcode)
@@ -902,7 +902,7 @@ mod tests {
 
 #[cfg(test)]
 mod def1_project {
-    //! TRD 1.4 sections 15 and 59.5 (DEF-1 option A, D-118).
+    //! TRD 1.4 sections 15 and 59.5 (DEF-1 option A).
     use crate::engine::matcher::find_matches;
     use crate::engine::pipeline::CancelToken;
 
@@ -944,7 +944,7 @@ mod def1_project {
 
 #[cfg(test)]
 mod dev14_legal {
-    //! TRD 1.4 section 59.2.2 (D-M, DEV-14, D-102).
+    //! TRD 1.4 section 59.2.2 (DEV-14).
     use crate::engine::matcher::find_matches;
     use crate::engine::pipeline::CancelToken;
 
@@ -1003,7 +1003,7 @@ mod dev14_legal {
 
 #[cfg(test)]
 mod dev26_parity {
-    //! TRD 1.4 sections 59.2.1, 60.2 and 73 (DEV-26, D-107): Rust presets at
+    //! TRD 1.4 sections 59.2.1, 60.2 and 73 (DEV-26): Rust presets at
     //! parity with the authoritative Python table.
     use crate::engine::matcher::find_matches;
     use crate::engine::pipeline::CancelToken;

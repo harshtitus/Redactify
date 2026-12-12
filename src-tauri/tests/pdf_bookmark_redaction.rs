@@ -1,9 +1,9 @@
 //! A PDF bookmark title is redacted, through the COMMAND PATH.
 //!
-//! TRD section 27 groups bookmarks with the other metadata strings ("the Info
+//! TRD section 29 groups bookmarks with the other metadata strings ("the Info
 //! dictionary, XMP, bookmarks, annotation `/Contents`, form field values and
 //! embedded file names") and says they "pass through the same rules and the
-//! same numbering as body content". Section 57 makes them an input verification
+//! same numbering as body content". Section 69 makes them an input verification
 //! re-runs the rules over.
 //!
 //! Text extraction never reads an outline, so a bookmark is a place a value

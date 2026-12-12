@@ -1,11 +1,11 @@
-//! Domain models shared across the crate (TRD sections 11-16, 20, 58).
+//! Domain models shared across the crate (TRD sections 12-17, 21, 70).
 //!
 //! Field names match the TypeScript types in `src/types/` and the JSON schema
 //! documented in `docs/RECOVERY_FORMAT.md`.
 
 use serde::{Deserialize, Serialize};
 
-/// How a rule matches (TRD section 13).
+/// How a rule matches (TRD section 14).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum MatchType {
@@ -16,7 +16,7 @@ pub enum MatchType {
     Preset,
 }
 
-/// What a rule is for (TRD section 14).
+/// What a rule is for (TRD section 15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum RuleCategory {
@@ -28,7 +28,7 @@ pub enum RuleCategory {
     Credential,
     Organisation,
     Legal,
-    /// Project names and codes (TRD 1.4 sections 15 and 59.5; DEF-1, D-118).
+    /// Project names and codes (TRD 1.4 sections 15 and 59.5; DEF-1).
     Project,
 }
 
@@ -47,7 +47,7 @@ pub enum RedactionMode {
     Irreversible,
 }
 
-/// A single redaction rule (TRD section 12).
+/// A single redaction rule (TRD section 13).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RedactionRule {
     pub id: String,
@@ -75,7 +75,7 @@ pub struct RedactionRule {
     /// Used when the job's replacement mode is `Labelled`. `None` or an empty
     /// value means the rule has no label, and the job's fixed tag is written
     /// instead. Optional so a rule saved by an earlier version deserialises
-    /// unchanged (TRD section 12).
+    /// unchanged (TRD section 13).
     #[serde(default)]
     pub label: Option<String>,
 
@@ -118,7 +118,7 @@ fn default_true() -> bool {
     true
 }
 
-/// Where a match was found (TRD section 11).
+/// Where a match was found (TRD section 12).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DocumentLocation {
@@ -148,7 +148,7 @@ pub enum DocumentLocation {
     },
 }
 
-/// A rectangle the user drew on a page (D-143).
+/// A rectangle the user drew on a page (TRD 80).
 ///
 /// `page` is 1-based. The other four are fractions of the page as displayed,
 /// origin top left, so a region does not depend on screen DPI or zoom.
@@ -170,7 +170,7 @@ pub struct BoundingBox {
     pub height: f32,
 }
 
-/// A match reported to the frontend (TRD section 16).
+/// A match reported to the frontend (TRD section 17).
 ///
 /// The original matched value is deliberately absent: the preview must not
 /// need it, and sending it would put document content in frontend state
@@ -182,7 +182,7 @@ pub struct MatchResult {
     pub location: DocumentLocation,
     pub replacement: String,
     pub confidence: Option<f32>,
-    /// TRD 17.1 (DEF-4, D-115): what the review shows for a match. Absent
+    /// TRD 17.1 (DEF-4): what the review shows for a match. Absent
     /// (skipped in JSON) where nothing was computed, e.g. in a job's result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset_id: Option<String>,
@@ -198,7 +198,7 @@ pub struct MatchResult {
     pub confidence_kind: Option<String>,
 }
 
-/// The confidence band of a score (TRD 17, 17.1; DEF-4, D-115).
+/// The confidence band of a score (TRD 17, 17.1; DEF-4).
 pub fn confidence_band(confidence: f32) -> &'static str {
     if confidence >= 0.90 {
         "high"
@@ -230,19 +230,19 @@ pub struct MatchEvidence {
     pub ocr_confidence: Option<f32>,
 }
 
-/// Verification outcome (TRD section 58).
+/// Verification outcome (TRD section 70).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VerificationReport {
     pub passed: bool,
     pub checked_rules: usize,
     pub remaining_matches: usize,
-    /// Whether metadata was inspected and re-scanned (TRD section 57).
+    /// Whether metadata was inspected and re-scanned (TRD section 69).
     pub metadata_checked: bool,
     /// Whether the decoded bytes of every object, stream or archive member
-    /// were inspected and re-scanned (TRD section 57).
+    /// were inspected and re-scanned (TRD section 69).
     pub raw_content_checked: bool,
     /// Whether every image in the document was read by the bundled OCR engine
-    /// (TRD section 58).
+    /// (TRD section 70).
     ///
     /// Reported separately from `passed` because the interface shows an OCR
     /// row of its own, and without this it had to hardcode NOT INSPECTED: a
@@ -251,14 +251,14 @@ pub struct VerificationReport {
     pub ocr_checked: bool,
     /// Whether the output file existed and was re-opened with its parser for verification.
     pub output_reopened: bool,
-    /// Whether annotations and comments were inspected (TRD section 27).
+    /// Whether annotations and comments were inspected (TRD section 29).
     pub annotations_checked: bool,
     /// SHA-256 hash of the saved output, for the integrity row (UI section 14).
     pub output_sha256: Option<String>,
     pub warnings: Vec<VerificationWarning>,
 }
 
-/// One coded verification warning (TRD section 58).
+/// One coded verification warning (TRD section 70).
 ///
 /// A code and a count, so the frontend can group and localise them, plus the
 /// human-readable text the interface shows. The codes the requirements define
@@ -273,16 +273,16 @@ pub struct VerificationWarning {
     pub message: String,
 }
 
-/// The warning codes the requirements define (TRD section 58).
+/// The warning codes the requirements define (TRD section 70).
 ///
 pub mod verification_warning_code {
     /// An embedded object the format adapter cannot inspect.
     pub const UNSUPPORTED_OBJECT: &str = "UNSUPPORTED_OBJECT";
     /// A PDF line whose geometry, spacing or font size differs from the
-    /// original (TRD section 27.1). One warning per line.
+    /// original (TRD section 29.1). One warning per line.
     pub const LAYOUT_ADJUSTED: &str = "LAYOUT_ADJUSTED";
     /// A PDF font replaced by a metric-compatible substitute (TRD section
-    /// 27.1). One warning per substitution.
+    /// 29.1). One warning per substitution.
     pub const FONT_SUBSTITUTED: &str = "FONT_SUBSTITUTED";
     /// A condition with no more specific code.
     pub const GENERAL: &str = "GENERAL";
@@ -312,7 +312,7 @@ impl VerificationWarning {
     }
 }
 
-/// Application settings (TRD section 46).
+/// Application settings (TRD section 56).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub schema_version: u32,
@@ -322,12 +322,12 @@ pub struct Settings {
     ///
     /// A plain string rather than the full mode object, because the settings
     /// file has nowhere to put a per-job tag or fill character and TRD
-    /// section 46 specifies this shape. A missing value means `fixed`, so a
+    /// section 56 specifies this shape. A missing value means `fixed`, so a
     /// settings file written by an earlier version keeps its behaviour.
     #[serde(default)]
     pub default_replacement_mode: DefaultReplacementMode,
     pub default_mode: RedactionMode,
-    /// The single OCR switch (TRD section 46): whether the bundled engine reads
+    /// The single OCR switch (TRD section 56): whether the bundled engine reads
     /// the text inside pictures.
     ///
     /// A missing value means **on**. The engine is a core capability (TRD
@@ -342,22 +342,22 @@ pub struct Settings {
     /// Whether a new rule starts case-sensitive (TRD section 7).
     #[serde(default)]
     pub case_sensitive_default: bool,
-    /// Show supporting evidence for matches on request (TRD 17.1, DEF-4,
-    /// D-115). Off by default.
+    /// Show supporting evidence for matches on request (TRD 17.1, DEF-4).
+    /// Off by default.
     #[serde(default)]
     pub show_match_evidence: bool,
     /// SHA-256 pins of preset files the user chose to trust (TRD 1.4 section
-    /// 59.6; DEF-17 option A, D-129). Changed only by the trust commands.
+    /// 59.6; DEF-17 option A). Changed only by the trust commands.
     #[serde(default)]
     pub trusted_preset_hashes: Vec<String>,
-    /// What a search covers for each format (TRD sections 25 and 26).
+    /// What a search covers for each format (TRD sections 27 and 28).
     ///
     /// Persisted so a per-format choice survives a restart. These options were
     /// previously held by the frontend store but written down nowhere, and no
     /// screen could change them, so six documented settings were unreachable.
     #[serde(default)]
     pub format_options: crate::formats::FormatOptions,
-    /// What a labelled tag starts with (TRD section 46). Missing means the
+    /// What a labelled tag starts with (TRD section 56). Missing means the
     /// default `REDACTED`, so an older settings file keeps its behaviour.
     #[serde(default = "default_label_prefix")]
     pub default_label_prefix: String,
@@ -387,7 +387,7 @@ fn default_ocr_enabled() -> bool {
     true
 }
 
-/// The replacement mode names a settings file may hold (TRD section 46).
+/// The replacement mode names a settings file may hold (TRD section 56).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum DefaultReplacementMode {
@@ -405,7 +405,7 @@ impl DefaultReplacementMode {
     ///
     /// The settings file names a mode but cannot carry the tag or the prefix,
     /// so the job's settings supply them. `blank` uses a space, per TRD
-    /// section 35.1.
+    /// section 38.1.
     #[cfg(test)] // housekeeping 2026-11-29: only tests call this
     pub fn to_mode(self, tag: &str, prefix: &str) -> crate::engine::replacement::ReplacementMode {
         use crate::engine::replacement::ReplacementMode;
@@ -454,7 +454,7 @@ impl Default for Settings {
 mod tests {
     use super::*;
 
-    /// The settings example from TRD section 46, verbatim.
+    /// The settings example from TRD section 56, verbatim.
     const TRD_SETTINGS: &str = r#"{
         "schema_version": 1,
         "default_redaction_tag": "[REDACTED]",
@@ -481,7 +481,7 @@ mod tests {
         assert!(settings.default_output_directory.is_none());
     }
 
-    /// TRD section 46 carries one OCR switch and the bundled engine is a core
+    /// TRD section 56 carries one OCR switch and the bundled engine is a core
     /// capability (TRD section 2.1), so the default is on: a missing value must
     /// not leave every picture uninspected for a user who upgraded.
     #[test]
@@ -506,7 +506,7 @@ mod tests {
     }
 
     /// One switch, at the top level. The per-format options no longer hold a
-    /// second one that the interface had to keep in step (TRD section 46).
+    /// second one that the interface had to keep in step (TRD section 56).
     #[test]
     fn the_settings_file_carries_a_single_ocr_switch() {
         let json = serde_json::to_string(&Settings::default()).expect("the settings serialise");
@@ -520,7 +520,7 @@ mod tests {
 
     #[test]
     fn a_settings_file_without_a_replacement_mode_means_fixed() {
-        // TRD section 46: "A missing value means `fixed`, so a settings file
+        // TRD section 56: "A missing value means `fixed`, so a settings file
         // written by an earlier version keeps its behaviour."
         let json = r#"{
             "schema_version": 1,
@@ -542,7 +542,7 @@ mod tests {
 
     #[test]
     fn the_three_mode_names_the_trd_lists_are_accepted() {
-        // TRD section 46: "accepts `fixed`, `labelled` or `blank`".
+        // TRD section 56: "accepts `fixed`, `labelled` or `blank`".
         for (name, expected) in [
             ("fixed", DefaultReplacementMode::Fixed),
             ("labelled", DefaultReplacementMode::Labelled),

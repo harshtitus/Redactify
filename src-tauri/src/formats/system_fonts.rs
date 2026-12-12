@@ -1,4 +1,4 @@
-//! System-font tag rendering (TRD sections 27.1 and 58).
+//! System-font tag rendering (TRD sections 29.1 and 70).
 //!
 //! A replacement tag is drawn in the page's own font wherever that font can
 //! draw it. When it cannot — an embedded subset carries only the glyphs the

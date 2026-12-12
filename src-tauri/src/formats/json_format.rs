@@ -1,8 +1,8 @@
-//! JSON adapter (TRD section 25).
+//! JSON adapter (TRD section 27).
 //!
 //! JSON is parsed into a structured representation. String values are always
 //! searchable; property names are searchable only when asked for, because a
-//! key is often a schema name rather than a secret (TRD section 25 lists
+//! key is often a schema name rather than a secret (TRD section 27 lists
 //! "redact values only" and "redact property names" as separate options).
 //!
 //! The output is re-serialised with `serde_json`, so it is always valid.
@@ -131,7 +131,7 @@ impl DocumentAdapter for JsonAdapter {
     }
 
     /// No metadata fields exist outside the document itself, so enumerating
-    /// zero is complete (TRD section 57, input (2)).
+    /// zero is complete (TRD section 69, input (2)).
     fn metadata_inspectable(&self) -> bool {
         true
     }

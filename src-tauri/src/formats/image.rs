@@ -1,4 +1,4 @@
-//! Image adapter with local OCR (TRD sections 32-34).
+//! Image adapter with local OCR (TRD sections 34-36).
 //!
 //! Redaction modifies pixels: matched regions are filled with an opaque colour
 //! and the image is re-encoded, which destroys the original pixel data. A
@@ -20,9 +20,9 @@ use crate::error::{RedactifyError, Result};
 use crate::formats::traits::{ContentSegment, DocumentAdapter, UnsupportedContent};
 use crate::models::{BoundingBox, DocumentLocation};
 
-/// Confidence band from TRD section 33.
+/// Confidence band from TRD section 35.
 pub const HIGH_CONFIDENCE: f32 = 0.90;
-/// Confidence band from TRD section 33.
+/// Confidence band from TRD section 35.
 pub const MEDIUM_CONFIDENCE: f32 = 0.75;
 
 /// Maximum number of pixels a raster image may declare before it is decoded.
@@ -44,7 +44,7 @@ pub fn within_pixel_limit(width: u32, height: u32) -> bool {
         .is_some_and(|pixels| pixels <= MAX_IMAGE_PIXELS)
 }
 
-/// One recognised word (TRD section 32).
+/// One recognised word (TRD section 34).
 #[derive(Debug, Clone)]
 pub struct OcrWord {
     pub text: String,
@@ -256,7 +256,7 @@ impl DocumentAdapter for ImageAdapter {
 
     /// There are no structured metadata fields to enumerate (the redaction
     /// rebuilds the image from pixel data and drops EXIF), so the enumeration
-    /// of zero fields is complete (TRD section 57, input (2)).
+    /// of zero fields is complete (TRD section 69, input (2)).
     fn metadata_inspectable(&self) -> bool {
         true
     }

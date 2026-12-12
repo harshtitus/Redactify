@@ -1,9 +1,9 @@
 //! AI-assisted reconciliation and restoration commands
-//! (TRD 1.3 sections 8, 44-46; PRD FR-021 to FR-025).
+//! (TRD 1.4 sections 8, 44-46; PRD FR-021 to FR-025).
 //!
 //! The responses are frontend-safe by construction: the reconciliation and
 //! restoration reports carry placeholder identifiers and counts, never an
-//! original sensitive value (TRD 1.3 sections 41.4, 45.9 and PRD FR-025).
+//! original sensitive value (TRD 1.4 sections 41.4, 45.9 and PRD FR-025).
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -26,7 +26,7 @@ pub struct ReconcileRequest {
     pub password: crate::crypto::Secret,
 }
 
-/// A reconciliation report, safe for the interface (TRD 1.3 section 45.10).
+/// A reconciliation report, safe for the interface (TRD 1.4 section 45.10).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReconcileResponse {
     pub report: ReconciliationReport,
@@ -71,6 +71,8 @@ pub fn reconcile_document(
     reconcile_document_impl(&request, &session).map_err(Into::into)
 }
 
+/// Compare a returned document's placeholders with the recovery file's (TRD 45).
+/// The format is checked before anything is decrypted.
 pub fn reconcile_document_impl(
     request: &ReconcileRequest,
     session: &crate::commands::document::Session,
@@ -82,11 +84,11 @@ pub fn reconcile_document_impl(
         .clone();
 
     let returned = validate_path(&request.returned_path, allowed_root.as_deref())?;
-    // D-66 (DEV-15, D-103): refuse an unrated format before anything opens it.
+    // TRD 37.5 (DEV-15): refuse an unrated format before anything opens it.
     crate::restoration::ensure_rehydration_path(&returned)?;
     let container = validate_path(&request.recovery_path, allowed_root.as_deref())?;
 
-    // TRD 1.3 section 45.2 orders the pipeline: validate the file type BEFORE
+    // TRD 1.4 section 45.2 orders the pipeline: validate the file type BEFORE
     // the container is loaded, so a wrong-format document is refused before
     // any decryption work happens.
     let format_name = {
@@ -97,11 +99,11 @@ pub fn reconcile_document_impl(
     };
 
     // Authenticate and decrypt; a wrong password or a tampered container
-    // stops here (TRD 1.3 section 45.2).
+    // stops here (TRD 1.4 section 45.2).
     let payload = crate::recovery::read_recovery_file(&container, &request.password)?;
     if payload.recovery_mode != crate::recovery::RecoveryMode::RehydrationCapable {
         // A standard container is never silently interpreted as an
-        // AI-assisted one (TRD 1.3 section 48.3).
+        // AI-assisted one (TRD 1.4 section 48.3).
         return Err(RedactifyError::RecoveryModeMismatch);
     }
     if !crate::formats::document_format_matches(&format_name, &payload.document.original_format) {
@@ -115,7 +117,7 @@ pub fn reconcile_document_impl(
     let mut report = reconciliation::analyse(&segments, &unsupported, &payload)?;
     reconciliation::apply_marker(&mut report, &returned, &payload)?;
 
-    // Association evidence (TRD 1.3 section 44.3): the container records which
+    // Association evidence (TRD 1.4 section 44.3): the container records which
     // adapter produced the redacted document. A disagreement with the adapter
     // now reading the returned document is stated, not silently ignored - the
     // format check above compares the document's declared format; this
@@ -137,7 +139,7 @@ pub fn reconcile_document_impl(
 ///
 /// `async` so the work runs off the main thread, and the job id names the
 /// cancellation token so `cancel_job` can reach a running restoration
-/// (TRD 1.3 section 46.4) - the same contract every other job uses.
+/// (TRD 1.4 section 46.4) - the same contract every other job uses.
 #[tauri::command(async)]
 pub fn ai_assisted_restore(
     request: AiRestoreRequest,
@@ -147,6 +149,8 @@ pub fn ai_assisted_restore(
     ai_assisted_restore_impl(&request, &job_id, &session).map_err(Into::into)
 }
 
+/// Restore the approved placeholders of a returned document into a new file
+/// (TRD 46.2). Registers a job, so it can be cancelled.
 pub fn ai_assisted_restore_impl(
     request: &AiRestoreRequest,
     job_id: &str,
@@ -159,7 +163,7 @@ pub fn ai_assisted_restore_impl(
         .clone();
 
     let returned = validate_path(&request.returned_path, allowed_root.as_deref())?;
-    // D-66 (DEV-15, D-103): refuse an unrated format before anything opens it.
+    // TRD 37.5 (DEV-15): refuse an unrated format before anything opens it.
     crate::restoration::ensure_rehydration_path(&returned)?;
     let container = validate_path(&request.recovery_path, allowed_root.as_deref())?;
     let destination = validate_output_path(
@@ -184,7 +188,7 @@ pub fn ai_assisted_restore_impl(
         }
     }
 
-    // A job-scoped token the Cancel control can reach (TRD 1.3 section
+    // A job-scoped token the Cancel control can reach (TRD 1.4 section
     // 46.4). The guard removes the entry however the job ends, so a reused id
     // can never inherit a stale cancellation.
     let (cancel, job) = crate::commands::JobGuard::register(
@@ -193,7 +197,7 @@ pub fn ai_assisted_restore_impl(
         crate::commands::jobs::JobOperation::Restore,
     )?;
     // A cancellation before the run is reported the same way as one during it
-    // (TRD 46.5, DEV-20, D-111): the engine returns a Cancelled report.
+    // (TRD 46.5, DEV-20): the engine returns a Cancelled report.
 
     let report = run_ai_assisted_restore(
         &returned,
@@ -222,6 +226,8 @@ pub fn preview_rehydration(
     preview_rehydration_impl(&request, &session).map_err(Into::into)
 }
 
+/// What a rehydration would put back, with the values masked (TRD 46.6).
+/// Writes nothing.
 pub fn preview_rehydration_impl(
     request: &ReconcileRequest,
     session: &crate::commands::document::Session,
@@ -232,7 +238,7 @@ pub fn preview_rehydration_impl(
         .map_err(|_| RedactifyError::CommandNotPermitted)?
         .clone();
     let returned = validate_path(&request.returned_path, allowed_root.as_deref())?;
-    // D-66 (DEV-15, D-103): refuse an unrated format before anything opens it.
+    // TRD 37.5 (DEV-15): refuse an unrated format before anything opens it.
     crate::restoration::ensure_rehydration_path(&returned)?;
     let container = validate_path(&request.recovery_path, allowed_root.as_deref())?;
     let format_name = select_rehydration_adapter(&returned)?
@@ -250,7 +256,7 @@ pub fn preview_rehydration_impl(
     })
 }
 
-/// WP2 / D-F2 B: the CONOPS-vocabulary alias for the AI-assisted restore
+/// WP2: the CONOPS-vocabulary alias for the AI-assisted restore
 /// flow. Thin delegation: same request, same implementation, same report.
 #[tauri::command(async)]
 pub fn rehydrate_document(
@@ -261,6 +267,7 @@ pub fn rehydrate_document(
     rehydrate_document_impl(&request, &job_id, &session).map_err(Into::into)
 }
 
+/// The CONOPS name for [`ai_assisted_restore_impl`]: same request, same result.
 pub fn rehydrate_document_impl(
     request: &AiRestoreRequest,
     job_id: &str,
@@ -288,7 +295,7 @@ mod tests {
         assert!(reconcile_document_impl(&request, &session).is_err());
     }
 
-    /// TRD 1.3 section 46.4: the user must be able to cancel restoration.
+    /// TRD 1.4 section 46.4: the user must be able to cancel restoration.
     /// The command must register a job-scoped cancellation token the
     /// `cancel_job` control can reach, exactly as `apply_redactions` does,
     /// and a cancellation must surface as the Cancelled state rather than as
@@ -354,7 +361,7 @@ mod tests {
             &crate::restoration::RestorationApproval::all(&payload),
             &token,
         );
-        // D-111 (owner-approved test change): a Cancelled report, not an error.
+        // TRD 46.5: a Cancelled report, not an error.
         let report = result.expect("a cancelled restoration reports");
         assert_eq!(
             report.status,
@@ -376,10 +383,10 @@ mod tests {
     }
 
     /// A decision naming a placeholder the mapping does not know is refused
-    /// in the engine, not merely ignored (TRD 1.3 section 46.4). This unit
+    /// in the engine, not merely ignored (TRD 1.4 section 46.4). This unit
     /// covers the request path: the engine's own tests cover the cases.
     /// The command must register the job id in the session so `cancel_job`
-    /// can reach a running restoration (TRD 1.3 section 46.4).
+    /// can reach a running restoration (TRD 1.4 section 46.4).
     #[test]
     fn a_restoration_registers_its_job_for_cancellation() {
         use crate::engine::pipeline::CancelToken;
@@ -455,7 +462,7 @@ mod tests {
             .insert("job-ai-1".to_string(), token);
 
         let result = ai_assisted_restore_impl(&request, "job-ai-1", &session);
-        // D-111 (owner-approved test change): a Cancelled report, not an error.
+        // TRD 46.5: a Cancelled report, not an error.
         assert_eq!(
             result
                 .expect("a cancelled restoration reports")

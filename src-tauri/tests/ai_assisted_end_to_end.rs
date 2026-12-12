@@ -1,4 +1,4 @@
-//! AI-assisted reversible redaction end to end (TRD 1.3 sections 40-48).
+//! AI-assisted reversible redaction end to end (TRD 1.4 sections 40-48).
 //!
 //! The workflow under test: redact with placeholders, write the recovery
 //! container, hand the sanitised document to an "external tool" (simulated
@@ -66,7 +66,7 @@ fn the_full_ai_assisted_workflow_restores_approved_placeholders() {
         rule("r-amount", "5000 dollars", "CURRENCY"),
     ];
 
-    // 1. Redact into placeholders (TRD 1.3 sections 40 and 48.2).
+    // 1. Redact into placeholders (TRD 1.4 sections 40 and 48.2).
     let outcome = run_pipeline(&input, &output, &rules, &ai_options(), &CancelToken::new())
         .expect("the redaction runs");
     assert_eq!(
@@ -89,11 +89,11 @@ fn the_full_ai_assisted_workflow_restores_approved_placeholders() {
         "the placeholder must be present"
     );
 
-    // The source document is untouched (TRD 1.3 section 76 constraint 11).
+    // The source document is untouched (TRD 1.4 section 76 constraint 11).
     assert_eq!(std::fs::read_to_string(&input).unwrap(), ORIGINAL);
 
     // 2. The recovery container carries a version 3 payload with the
-    // placeholder mapping (TRD 1.3 section 48.2).
+    // placeholder mapping (TRD 1.4 section 48.2).
     let container = directory.path().join("sanitised.rcpt");
     let mapping = outcome
         .recovery_mapping
@@ -113,13 +113,13 @@ fn the_full_ai_assisted_workflow_restores_approved_placeholders() {
 
     // 3. Simulate the external AI tool: it rewrites the document, keeps one
     // placeholder, duplicates another, alters a third, and invents an
-    // unknown one (TRD 1.3 sections 45.3-45.7).
+    // unknown one (TRD 1.4 sections 45.3-45.7).
     let person = &outcome.placeholders[0].placeholder;
     let org = &outcome.placeholders[1].placeholder;
     let amount = &outcome.placeholders[2].placeholder;
     // Altered: the brackets and the last sequence digit are lost. Derived
     // from the real placeholder, so the test does not depend on which number
-    // the generator handed out (D-71 made the counter global).
+    // the generator handed out (TRD 38.1.1.1: one global counter).
     let altered_org = org.trim_matches(|c| c == '[' || c == ']')[..org.len() - 3].to_string();
     let returned_text = redacted_text
         .replace(person, &format!("{person} {person} twice")) // additional occurrence
@@ -129,7 +129,7 @@ fn the_full_ai_assisted_workflow_restores_approved_placeholders() {
     std::fs::write(&returned, &returned_text).unwrap();
 
     // 4. Reconciliation reports every case and leaks no value
-    // (TRD 1.3 sections 45.4-45.9).
+    // (TRD 1.4 sections 45.4-45.9).
     let mut adapter = select_adapter(&returned).unwrap();
     adapter.open().unwrap();
     let segments = adapter.segments();
@@ -158,7 +158,7 @@ fn the_full_ai_assisted_workflow_restores_approved_placeholders() {
     assert_eq!(report.status, ReconciliationStatus::RequiresUserReview);
 
     // 5. Restoration with an explicit confirmation of the altered identifier
-    // (TRD 1.3 sections 46.2-46.4).
+    // (TRD 1.4 sections 46.2-46.4).
     let restored_path = directory.path().join("restored.txt");
     let decisions = vec![RestorationDecision {
         placeholder: org.clone(),
@@ -187,21 +187,21 @@ fn the_full_ai_assisted_workflow_restores_approved_placeholders() {
     assert!(restored_text.contains("Jane Smith"));
     assert!(restored_text.contains("Acme Corp"));
     assert!(restored_text.contains("5000 dollars"));
-    // The AI's own addition survived (TRD 1.3 section 46.3).
+    // The AI's own addition survived (TRD 1.4 section 46.3).
     assert!(restored_text.contains("twice"));
     assert!(restored_text.contains("Also see"));
     // The restored placeholders are gone; the unknown one stays exactly as
-    // the returned document has it (TRD 1.3 section 45.5).
+    // the returned document has it (TRD 1.4 section 45.5).
     assert!(!restored_text.contains(person));
     assert!(!restored_text.contains(org));
     assert!(restored_text.contains("RDT-ORG-0999"));
 
-    // The returned document is unchanged (TRD 1.3 section 46.3).
+    // The returned document is unchanged (TRD 1.4 section 46.3).
     assert_eq!(std::fs::read_to_string(&returned).unwrap(), returned_text);
     assert_eq!(std::fs::read_to_string(&input).unwrap(), ORIGINAL);
 }
 
-/// TRD 1.3 section 45.6: altered identifiers are not restored without an
+/// TRD 1.4 section 45.6: altered identifiers are not restored without an
 /// explicit confirmation, and the report is Partial while one is unresolved.
 #[test]
 fn an_altered_placeholder_without_a_decision_stays_unresolved() {
@@ -231,7 +231,7 @@ fn an_altered_placeholder_without_a_decision_stays_unresolved() {
 
     // Without a decision the placeholder stays unresolved: nothing is
     // restored, no output is written, and the report says so
-    // (TRD 1.3 sections 46.3 and 46.5).
+    // (TRD 1.4 sections 46.3 and 46.5).
     let restored_path = directory.path().join("restored.txt");
     let report = ai_assisted_restore(
         &returned,
@@ -252,7 +252,7 @@ fn an_altered_placeholder_without_a_decision_stays_unresolved() {
         .any(|warning| warning.contains("No placeholder was restored")));
 }
 
-/// TRD 1.3 section 46.4: a decision the mapping cannot resolve is refused,
+/// TRD 1.4 section 46.4: a decision the mapping cannot resolve is refused,
 /// not silently ignored.
 #[test]
 fn a_decision_for_an_unknown_placeholder_is_refused() {
@@ -292,7 +292,7 @@ fn a_decision_for_an_unknown_placeholder_is_refused() {
     ));
 }
 
-/// TRD 1.4 sections 38.1.1.1, 40.4 and 41.2 (owner decision D-71): a
+/// TRD 1.4 sections 38.1.1.1, 40.4 and 41.2: a
 /// reversible labelled job numbers distinct VALUES with one counter in
 /// document order, case variants under a case-insensitive rule share one
 /// placeholder, and restoring puts each occurrence back with its OWN case.
@@ -354,7 +354,7 @@ fn reversible_placeholders_follow_the_value_key_and_restore_each_case() {
     assert_eq!(std::fs::read_to_string(&restored).unwrap(), original);
 }
 
-/// D-71 with an EMPTY prefix (TRD 1.4 section 13.0.1): the tag reads
+/// with an EMPTY prefix (TRD 1.4 section 13.0.1): the tag reads
 /// `[DOC-0001]`, and reconciliation still finds it.
 #[test]
 fn an_empty_prefix_writes_bare_label_tags_that_reconcile() {
@@ -373,7 +373,7 @@ fn an_empty_prefix_writes_bare_label_tags_that_reconcile() {
         &CancelToken::new(),
     )
     .expect("the redaction runs");
-    // D-115 (owner-approved test change): the output ends with the job's
+    // TRD 44.3: the output ends with the job's
     // provenance marker (DEF-14).
     let nonce = outcome
         .recovery_mapping
@@ -394,7 +394,7 @@ fn an_empty_prefix_writes_bare_label_tags_that_reconcile() {
     assert_eq!(report.exact_matches, 1, "{report:?}");
 }
 
-/// TRD 1.3 section 45.6: an ambiguous candidate must remain unresolved, even
+/// TRD 1.4 section 45.6: an ambiguous candidate must remain unresolved, even
 /// when the user asks to confirm one.
 #[test]
 fn an_ambiguous_placeholder_cannot_be_confirmed() {
@@ -455,7 +455,7 @@ fn an_ambiguous_placeholder_cannot_be_confirmed() {
     ));
 }
 
-/// TRD 1.3 section 48.3: a standard container is never silently interpreted
+/// TRD 1.4 section 48.3: a standard container is never silently interpreted
 /// as an AI-assisted one.
 #[test]
 fn a_standard_container_is_refused_by_the_ai_workflow() {
@@ -483,7 +483,7 @@ fn a_standard_container_is_refused_by_the_ai_workflow() {
     let container = directory.path().join("s.rcpt");
     create_recovery_file(&container, &outcome.recovery_mapping.unwrap(), PASSWORD).unwrap();
     let payload = read_recovery_file(&container, PASSWORD).unwrap();
-    assert_eq!(payload.format_version, WRITTEN_PAYLOAD_VERSION); // D-69: standard jobs write format 3 too
+    assert_eq!(payload.format_version, WRITTEN_PAYLOAD_VERSION); // TRD 48.5.1: standard jobs write format 3 too
     assert_eq!(payload.recovery_mode, RecoveryMode::Standard);
 
     let restored_path = directory.path().join("restored.txt");
@@ -498,7 +498,7 @@ fn a_standard_container_is_refused_by_the_ai_workflow() {
     assert!(matches!(result, Err(RedactifyError::InvalidRecoveryFile)));
 }
 
-/// TRD 1.3 section 40.4: the grouping policy is explicitly configured. With
+/// TRD 1.4 section 40.4: the grouping policy is explicitly configured. With
 /// `per_occurrence`, every occurrence of a value becomes its own entity and
 /// receives its own placeholder - identical text is never silently one
 /// identity unless the policy says so.
@@ -582,7 +582,7 @@ fn an_unknown_grouping_policy_is_refused() {
     assert!(!output.exists());
 }
 
-/// TRD 1.3 section 76 constraint 16: a malformed user configuration is
+/// TRD 1.4 section 76 constraint 16: a malformed user configuration is
 /// refused before any document is written.
 #[test]
 fn a_malformed_placeholder_configuration_is_refused() {
@@ -615,7 +615,7 @@ fn a_malformed_placeholder_configuration_is_refused() {
     assert!(!output.exists(), "no document may be written");
 }
 
-/// WP2 / D-F2 B: `rehydrate_document` is the CONOPS-vocabulary alias for the
+/// WP2: `rehydrate_document` is the CONOPS-vocabulary alias for the
 /// AI-assisted restore flow; both entry points must behave identically.
 #[test]
 fn wp2_rehydrate_document_aliases_the_restore_flow() {

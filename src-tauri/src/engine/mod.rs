@@ -1,4 +1,4 @@
-//! Format-independent redaction engine (TRD sections 15-19).
+//! Format-independent redaction engine (TRD sections 16-20).
 //!
 //! Matching is deliberately separated from document parsing: a format adapter
 //! produces text segments, this module finds and resolves matches, and the

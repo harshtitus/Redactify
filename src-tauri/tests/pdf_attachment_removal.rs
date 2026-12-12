@@ -1,4 +1,4 @@
-//! TRD 1.4 section 29 (D-135): a redacted PDF does not hold the data of an
+//! TRD 1.4 section 29: a redacted PDF does not hold the data of an
 //! attached file or of XMP metadata, not even as an unreferenced object.
 //! Command path; the output is read with `lopdf`, not the app's detector.
 //! Synthetic data only.

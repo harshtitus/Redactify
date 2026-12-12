@@ -1,4 +1,4 @@
-//! CSV adapter (TRD section 24).
+//! CSV adapter (TRD section 26).
 //!
 //! CSV is parsed structurally; naive string replacement on the raw document is
 //! forbidden. Each cell is a segment, so a match can never span a field
@@ -130,7 +130,7 @@ impl DocumentAdapter for CsvAdapter {
     }
 
     /// No metadata fields exist, so enumerating zero is complete (TRD
-    /// section 57, input (2)).
+    /// section 69, input (2)).
     fn metadata_inspectable(&self) -> bool {
         true
     }

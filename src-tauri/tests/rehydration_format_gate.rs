@@ -1,4 +1,4 @@
-//! TRD 1.4 sections 37.5 and 38.3, D-66 (DEV-15, D-103): a labelled
+//! TRD 1.4 sections 37.5 and 38.3 (DEV-15): a labelled
 //! reversible job in an unrated format writes a standard container and says
 //! so; in a rated format it is rehydration-capable. Command path, synthetic data.
 
@@ -108,7 +108,7 @@ fn pdf_bytes(text: &str) -> Vec<u8> {
     bytes
 }
 
-/// A minimal PPTX with one slide holding `text` (rated since D-128).
+/// A minimal PPTX with one slide holding `text` (rated since TRD 37.5).
 fn pptx_bytes(text: &str) -> Vec<u8> {
     use std::io::Write;
     let mut buffer = std::io::Cursor::new(Vec::new());
@@ -136,7 +136,7 @@ fn pptx_bytes(text: &str) -> Vec<u8> {
 
 #[test]
 fn a_labelled_reversible_pdf_job_is_rehydration_capable() {
-    // PDF is rated since D-138 (it was the unrated example until then).
+    // PDF is rated since TRD 37.5 (it was the unrated example until then).
     let (mode, warnings) = run_bytes("report.pdf", &pdf_bytes("The key is hunter2."));
     assert_eq!(mode, RecoveryMode::RehydrationCapable);
     assert!(

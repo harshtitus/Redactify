@@ -1,4 +1,4 @@
-//! TRD 1.4 section 70.1 (D-134): verification searches PDF streams stored with
+//! TRD 1.4 section 70.1: verification searches PDF streams stored with
 //! no filter, ASCIIHex, ASCII85 or Flate, and does not pass a PDF holding a
 //! stream it cannot read. Command path; synthetic data only. Each case puts
 //! the data in a privately referenced stream, which redaction neither rewrites

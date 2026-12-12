@@ -1,5 +1,5 @@
 //! End-to-end check for a labelled, reversible DOCX job through the application
-//! service (TRD sections 28, 35 and 38).
+//! service (TRD sections 30, 38 and 43).
 //!
 //! Ignored by default because it needs `test.docx` on disk. Run it with:
 //!
@@ -272,7 +272,7 @@ fn an_empty_label_prefix_yields_the_short_tag_in_a_docx_job() {
     // in this one-word document to disambiguate it, so it keeps the generic
     // noun. The prefix is what this test is about -- an empty one must yield the
     // short `[<LABEL>-<NNNN>]` form.
-    // D-100 (owner-approved test change): one label chain, rule label else ENTITY.
+    // TRD 13.1: one label chain, rule label else ENTITY.
     assert!(
         xml.contains("[ENTITY-0001]"),
         "expected the short tag, got: {xml}"
@@ -523,7 +523,7 @@ fn a_labelled_reversible_docx_job_is_well_formed_and_round_trips() {
         "word/header1.xml must be scanned and tagged"
     );
 
-    // custom.xml sanitising (TRD sections 26 and 27) is not checked here: the
+    // custom.xml sanitising (TRD section 30) is not checked here: the
     // reference document has no docProps/custom.xml. It is covered on a
     // synthetic package by the unit test in formats/docx.rs.
     let app = member_text(&output, "docProps/app.xml");
@@ -558,13 +558,13 @@ fn a_labelled_reversible_docx_job_is_well_formed_and_round_trips() {
     );
     assert!(
         // A tag in the middle of a run splits it into three (before, tag,
-        // after): at most two runs added per match. Owner-approved 2026-11-15.
+        // after): at most two runs added per match.
         output_runs <= source_runs + 2 * response.match_count,
         "only tag runs may be added: source={source_runs} output={output_runs} \
          matches={}",
         response.match_count
     );
-    // Pins the reference document (owner-approved 2026-11-15, replacing an
+    // Pins the reference document (replacing an
     // `output_runs > 1000` floor from an older revision of test.docx). A run
     // collapse is caught by the `output_runs >= source_runs` bound above; this
     // catches a swapped input, which is how that floor went stale.

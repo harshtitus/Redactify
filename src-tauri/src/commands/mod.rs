@@ -50,7 +50,7 @@ impl<'a> JobGuard<'a> {
                 .map_err(|_| RedactifyError::CommandNotPermitted)?;
             jobs.entry(job_id.to_string()).or_default().clone()
         };
-        // The registry entry (D-123): the job is running until the guard drops.
+        // The registry entry (TRD 21): the job is running until the guard drops.
         jobs::start(session, job_id, operation, &token)?;
         Ok((
             token,
@@ -63,7 +63,7 @@ impl<'a> JobGuard<'a> {
     }
 
     /// Mark the job as completed; without this a dropped guard records
-    /// `Failed`, or `Cancelled` when the token was cancelled (D-123).
+    /// `Failed`, or `Cancelled` when the token was cancelled (TRD 21).
     pub fn complete(&self) {
         self.completed.set(true);
     }

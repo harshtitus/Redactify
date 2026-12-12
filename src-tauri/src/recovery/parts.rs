@@ -1,4 +1,4 @@
-//! Original package parts kept for restoration (owner decisions D-74, D-75).
+//! Original package parts kept for restoration (TRD section 43.4).
 //!
 //! A reversible job on a ZIP-based document (DOCX, PPTX, XLSX) changes two
 //! kinds of part that the text restore cannot rebuild:
@@ -35,7 +35,7 @@ pub struct OriginalPart {
 }
 
 /// The part name under which a job that painted a scanned PDF page keeps the
-/// whole original document (D-142). A painted page cannot be rebuilt from the
+/// whole original document (TRD 43.4). A painted page cannot be rebuilt from the
 /// matched text, so exact restoration writes these bytes back.
 pub const WHOLE_DOCUMENT: &str = "original-document";
 
@@ -82,6 +82,7 @@ pub enum PartKind {
 }
 
 impl OriginalPart {
+    /// Whether this part is an image or a document-properties part (TRD 43.4).
     pub fn kind(&self) -> PartKind {
         if is_properties_part(&self.name) {
             PartKind::DocumentProperties
@@ -265,6 +266,7 @@ pub mod base64_bytes {
 
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+    /// Encode bytes as standard base64 with padding.
     pub fn encode(bytes: &[u8]) -> String {
         let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
         for chunk in bytes.chunks(3) {
@@ -290,6 +292,7 @@ pub mod base64_bytes {
         out
     }
 
+    /// Decode standard base64. `None` if the text is not valid.
     pub fn decode(text: &str) -> Option<Vec<u8>> {
         let bytes = text.as_bytes();
         if !bytes.len().is_multiple_of(4) {
@@ -324,17 +327,19 @@ pub mod base64_bytes {
         Some(out)
     }
 
+    /// Serde serializer: bytes as a base64 string.
     pub fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&encode(bytes))
     }
 
+    /// Serde deserializer for a base64 string.
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u8>, D::Error> {
         let text = String::deserialize(deserializer)?;
         decode(&text).ok_or_else(|| serde::de::Error::custom("invalid base64"))
     }
 }
 
-/// TRD 53 (DEV-3, D-91): wipe the original value when this is dropped. The
+/// TRD 53 (DEV-3): wipe the original value when this is dropped. The
 /// allocator may still hold an earlier copy, so this narrows retention; it
 /// does not promise erasure (53).
 impl Drop for OriginalPart {

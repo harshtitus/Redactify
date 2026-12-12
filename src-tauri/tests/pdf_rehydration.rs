@@ -1,4 +1,4 @@
-//! PDF rehydration (owner decision D-138, DEF-15): a PDF that an external tool
+//! PDF rehydration (TRD section 37.5): a PDF that an external tool
 //! regenerated, with its fonts embedded as subsets, gets its approved
 //! placeholders restored. Synthetic data only.
 //!

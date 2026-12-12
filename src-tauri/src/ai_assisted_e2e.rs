@@ -1,4 +1,4 @@
-//! AI-assisted redaction against a real DOCX (TRD 1.3 §75 phase 6).
+//! AI-assisted redaction against a real DOCX (TRD 1.4 §75 phase 6).
 //!
 //! The placeholder workflow is format-agnostic — it rides the adapters' own
 //! replacement path — so this test proves it on a binary container format:
@@ -86,7 +86,7 @@ fn a_docx_redacted_for_ai_assistance_round_trips_through_the_adapters() {
         "every generated placeholder replaced at least one occurrence"
     );
 
-    // The v3 container round-trips with the mapping (TRD 1.3 section 48.2).
+    // The v3 container round-trips with the mapping (TRD 1.4 section 48.2).
     let container = directory.path().join("ai.rcpt");
     let mapping = outcome.recovery_mapping.expect("an AI-assisted mapping");
     create_recovery_file(&container, &mapping, PASSWORD).unwrap();
@@ -100,7 +100,7 @@ fn a_docx_redacted_for_ai_assistance_round_trips_through_the_adapters() {
     assert_eq!(stored.entities.len(), outcome.placeholders.len());
 
     // Reconciling the unmodified output finds every placeholder exactly where
-    // it was left (TRD 1.3 section 45.3).
+    // it was left (TRD 1.4 section 45.3).
     let mut adapter = select_adapter(&output).unwrap();
     adapter.open().unwrap();
     let report = reconciliation::analyse(

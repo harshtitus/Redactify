@@ -1,5 +1,5 @@
 //! Decoding PDF stream filters for the verification raw scan (TRD 1.4
-//! section 70.1; D-134).
+//! section 70.1).
 //!
 //! `lopdf` decodes only Flate and LZW, reports an error for a stream with no
 //! filter, and returns whatever it managed to read when compressed data is

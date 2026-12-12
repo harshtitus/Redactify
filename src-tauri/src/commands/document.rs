@@ -14,9 +14,9 @@ use crate::models::MatchResult;
 /// Session state shared across commands.
 #[derive(Default)]
 pub struct Session {
-    /// The job registry: running and recently finished jobs (D-123).
+    /// The job registry: running and recently finished jobs (TRD 21).
     pub job_records: Mutex<std::collections::VecDeque<crate::commands::jobs::JobRecord>>,
-    /// Where job progress is sent, set once at start-up (D-123).
+    /// Where job progress is sent, set once at start-up (TRD 21).
     pub progress_sink: Mutex<Option<crate::commands::jobs::ProgressSink>>,
     /// The document currently open, if any.
     pub document: Mutex<Option<OpenDocument>>,
@@ -32,29 +32,29 @@ pub struct Session {
     /// output they describe.
     ///
     /// Verification needs this to tell a tag this tool wrote from residual
-    /// content (TRD section 35.2.2). It is kept for irreversible jobs too,
+    /// content (TRD section 38.1.1.2). It is kept for irreversible jobs too,
     /// which have no recovery mapping but still need their tags recognised.
     /// Nothing here is sensitive: a tag names the kind of value, not the value.
     pub written_tags: Mutex<std::collections::HashMap<String, crate::verification::WrittenTags>>,
     /// Candidate values from `scan_candidates`, keyed by the sealed rule id the
     /// frontend was given (`candidate-<scan>-<index>`).
     ///
-    /// TRD 17 and 54.6 (DEV-1, D-86): a candidate's text never crosses IPC. The
+    /// TRD 17 and 54.6 (DEV-1): a candidate's text never crosses IPC. The
     /// frontend adds a candidate as a rule with this id and an empty pattern,
     /// and the rule commands fill the pattern in from here. Kept until the app
     /// exits, because an added rule outlives both the scan and the document.
     pub candidate_values: Mutex<std::collections::HashMap<String, String>>,
     /// Scan counter, so the ids of two scans never collide.
     pub candidate_scans: std::sync::atomic::AtomicU64,
-    /// Job-scoped reference lists (DEF-3, D-B A, D-115), keyed by name. Held
+    /// Job-scoped reference lists (DEF-3, TRD 59.6), keyed by name. Held
     /// for the open document only and cleared when a document opens or closes.
     pub reference_lists:
         Mutex<std::collections::HashMap<String, crate::commands::reference::ReferenceList>>,
-    /// Evidence for the last scan's matches, keyed by match id (TRD 17.1,
-    /// DEF-4, D-115). Replaced by each scan and cleared when a document opens
+    /// Evidence for the last scan's matches, keyed by match id (TRD 17.1, DEF-4).
+    /// Replaced by each scan and cleared when a document opens
     /// or closes; holds no value (excerpts are masked).
     pub match_evidence: Mutex<std::collections::HashMap<String, crate::models::MatchEvidence>>,
-    /// Boxes the user drew (D-143), keyed by the document's validated path.
+    /// Boxes the user drew (TRD 80), keyed by the document's validated path.
     /// In memory only; cleared when a document opens or closes.
     pub manual_regions: Mutex<std::collections::HashMap<String, Vec<crate::models::Region>>>,
 }
@@ -82,7 +82,7 @@ pub struct DocumentPreview {
 ///
 /// For the open source document, `content` is the segment's text with every
 /// match of the active rules and every value `scan_candidates` holds replaced
-/// by U+2022, one per character (TRD 17, 54.6; DEV-28, D-87). Text nothing has
+/// by U+2022, one per character (TRD 17, 54.6; DEV-28). Text nothing has
 /// detected is still plain. For any other path (a redacted output) `content`
 /// is the file's text as written, so a value the redaction missed stays
 /// visible to the reviewer.
@@ -111,7 +111,7 @@ pub fn open_document(
 /// path against the session's authorised root, opens the document, records it
 /// as the open one, and returns its metadata.
 pub fn open_document_impl(path: &str, session: &Session) -> Result<OpenDocument> {
-    // A new document is a new job: its reference lists start empty (D-B).
+    // A new document is a new job: its reference lists start empty (TRD 59.6).
     crate::commands::reference::clear_all(session)?;
     session
         .match_evidence
@@ -131,7 +131,7 @@ pub fn open_document_impl(path: &str, session: &Session) -> Result<OpenDocument>
     adapter.open()?;
     let segments = adapter.segments();
     let mut warnings = adapter.unsupported_content_messages();
-    // DEV-7 (D-97): the content decides the format; a disagreeing extension is
+    // DEV-7 (TRD 24): the content decides the format; a disagreeing extension is
     // reported, not ignored.
     if let Some(mismatch) = crate::formats::extension_mismatch_warning(&resolved)? {
         warnings.insert(0, mismatch);
@@ -299,7 +299,7 @@ fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
 }
 
 /// What the source preview hides: matches of the active rules and every
-/// value a candidate scan holds (DEV-28, D-87).
+/// value a candidate scan holds (DEV-28, TRD 54.6).
 struct PreviewMask {
     rules: Vec<crate::models::RedactionRule>,
     candidates: Option<regex::Regex>,
@@ -375,7 +375,7 @@ pub type CommandMatch = MatchResult;
 
 #[cfg(test)]
 mod dev28_masked_preview {
-    //! TRD 17 / 54.6 (DEV-28, D-87): the source preview hides every detected
+    //! TRD 17 / 54.6 (DEV-28): the source preview hides every detected
     //! value; a redacted output's preview is shown as written.
     use super::*;
     use crate::models::{MatchType, RedactionRule, RuleCategory};

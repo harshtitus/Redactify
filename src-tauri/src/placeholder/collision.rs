@@ -1,4 +1,4 @@
-//! Placeholder collision detection (TRD 1.3 section 40.5).
+//! Placeholder collision detection (TRD 1.4 section 40.5).
 //!
 //! Before an identifier is written, the document content is scanned for text
 //! that already matches it. The scan covers every segment the adapter can
@@ -12,7 +12,7 @@ pub fn contains_identifier(content: &str, identifier: &str) -> bool {
     content.contains(identifier)
 }
 
-/// Identifier tokens for an EMPTY prefix (TRD 1.4 section 13.0.1, D-71), where
+/// Identifier tokens for an EMPTY prefix (TRD 1.4 section 13.0.1), where
 /// a tag reads `[SSN-0001]`.
 ///
 /// With no prefix there is nothing to anchor on, and a bare `SSN-0001` is

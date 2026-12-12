@@ -1,4 +1,4 @@
-//! TRD 1.4 section 53 (DEV-3, owner decision D-91): the session keeps no
+//! TRD 1.4 section 53 (DEV-3): the session keeps no
 //! decrypted recovery mapping after a job, and "Save Recovery File" copies the
 //! job's own container after the job's password has opened it.
 //!

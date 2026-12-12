@@ -1,4 +1,4 @@
-//! Unicode normalisation for the matching engine (TRD section 15, UI spec
+//! Unicode normalisation for the matching engine (TRD section 16, UI spec
 //! section 23).
 //!
 //! The engine must operate on normalized content **while retaining a mapping to
@@ -259,7 +259,7 @@ const CASE_FOLDING_PATCH: &[(char, char)] = &[
 ];
 
 /// Unicode **simple** case folding, for the numbering comparison key
-/// (TRD section 35.2.1 rule 4) and for the label-disclosure check.
+/// (TRD section 38.1.1.1 rule 4) and for the label-disclosure check.
 ///
 /// Two mappings are composed:
 ///
@@ -401,7 +401,7 @@ mod tests {
 
     /// The property the numbering key depends on: **every member of a case
     /// folding class folds to the same value.** Two spellings of one value must
-    /// share a tag number (TRD section 35.2.1 rule 4), which is impossible if
+    /// share a tag number (TRD section 38.1.1.1 rule 4), which is impossible if
     /// the fold is not a function on the classes.
     #[test]
     fn every_case_folding_class_folds_to_one_value() {
@@ -474,10 +474,10 @@ mod tests {
     /// Gap 5 fixture test: verify every C and S entry in Unicode CaseFolding.txt
     /// against `simple_case_fold`.
     ///
-    /// The test reads `../docs/CaseFolding.txt` (placed there by the owner, relative
+    /// The test reads `../docs/CaseFolding.txt` (relative
     /// to the crate root) and asserts that for every entry with status C (common)
     /// or S (simple), the source character and its target fold to the same value
-    /// under `simple_case_fold` (owner decision 2026-11-15: the representative may
+    /// under `simple_case_fold` (the representative may
     /// differ from Unicode's). If the file is absent, the test is skipped with a message.
     #[test]
     fn case_folding_txt_matches_simple_case_fold() {
@@ -516,7 +516,7 @@ mod tests {
                 .expect("valid hex code");
             let target_char = char::from_u32(target_code).expect("valid char");
 
-            // The numbering key (TRD section 35.2.1 rule 4) needs the fold to be a
+            // The numbering key (TRD section 38.1.1.1 rule 4) needs the fold to be a
             // function on the equivalence classes, not Unicode's exact
             // representative: source and target must fold to the same value.
             let folded_source = simple_case_fold(&source_char.to_string());
