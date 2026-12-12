@@ -91,7 +91,7 @@ pub fn validate_rule_impl(rule: &RedactionRule) -> RuleValidation {
             error: Some("A rule must have a non-empty match value.".to_string()),
         };
     }
-    if let Err(error) = validate_label(rule.label.as_deref(), &rule.pattern) {
+    if let Err(error) = validate_rule_label(rule) {
         return RuleValidation {
             valid: false,
             error: Some(error.to_string()),
@@ -175,7 +175,7 @@ pub fn add_rule_impl(rule: RedactionRule, session: &Session) -> Result<Vec<Strin
         ));
     }
     compile_rule(&rule)?;
-    validate_label(rule.label.as_deref(), &rule.pattern)?;
+    validate_rule_label(&rule)?;
     validate_rule_fields(&rule)?;
 
     // Duplicate rule ids would make the overlap tie-break non-deterministic.
@@ -223,6 +223,17 @@ pub fn validate_rule_fields(rule: &RedactionRule) -> Result<()> {
 
 /// The longest label accepted, so a tag cannot dominate the text it replaces.
 pub const MAX_LABEL_LEN: usize = crate::engine::replacement::MAX_LABEL_LEN;
+
+/// The label check for a whole rule. A built-in preset rule's label is fixed in
+/// the preset table and names a kind of value (`INVOICE`, `PASSWORD`) that its
+/// own pattern may mention, so the disclosure check does not apply to it.
+/// Without this, Financial, Credentials, Legal and Project could not be enabled.
+fn validate_rule_label(rule: &RedactionRule) -> Result<()> {
+    if crate::presets::is_built_in_rule(rule) {
+        return Ok(());
+    }
+    validate_label(rule.label.as_deref(), &rule.pattern)
+}
 
 /// Check a rule's label, if it has one.
 ///
@@ -288,7 +299,7 @@ fn validate_rule_set(rules: &[RedactionRule]) -> Result<()> {
             ));
         }
         compile_rule(rule)?;
-        validate_label(rule.label.as_deref(), &rule.pattern)?;
+        validate_rule_label(rule)?;
         validate_rule_fields(rule)?;
         if !seen.insert(rule.id.as_str()) {
             return Err(RedactifyError::InvalidRule(format!(
@@ -373,10 +384,8 @@ mod tests {
         }
     }
 
-    /// A regex rule, which is the only kind whose pattern can fail to compile.
-    ///
-    /// A literal or preset rule has its pattern escaped before compilation, so
-    /// regex metacharacters in it are matched as text and cannot be invalid.
+    /// A regex rule. A preset rule's pattern is a regex too; only a literal or
+    /// phrase rule has its pattern escaped, so only those cannot be invalid.
     fn regex_rule(id: &str, pattern: &str) -> RedactionRule {
         RedactionRule {
             match_type: MatchType::Regex,
@@ -410,11 +419,12 @@ mod tests {
     }
 
     #[test]
-    fn a_preset_pattern_with_regex_metacharacters_is_accepted() {
-        // Preset and literal patterns are escaped before compilation, so
-        // metacharacters in them are matched as text and cannot be invalid.
-        let rules = vec![rule("preset:pii:literal", r"([unclosed")];
-        assert!(validate_rule_set(&rules).is_ok());
+    fn a_preset_pattern_is_compiled_as_a_regular_expression() {
+        // D-144: a preset rule's pattern is a regex, so a good one is accepted
+        // and a malformed one is refused. (Before, preset patterns were escaped
+        // as literal text, so `([unclosed` was accepted and no preset matched.)
+        assert!(validate_rule_set(&[rule("preset:pii:ok", r"\b\d{3}-\d{2}\b")]).is_ok());
+        assert!(validate_rule_set(&[rule("preset:pii:bad", r"([unclosed")]).is_err());
     }
 
     #[test]
@@ -888,6 +898,20 @@ pub fn load_presets(
 /// The built-in presets plus any the user saved (PRD FR-011..FR-014).
 pub fn load_presets_impl(session: &Session) -> Result<serde_json::Value> {
     let mut value = crate::presets::as_json();
+    value["presets_folder"] = crate::presets_extra::folder()
+        .map_or(serde_json::Value::Null, |path| path.to_string_lossy().into_owned().into());
+    if let Some(presets) = value.get_mut("presets").and_then(|node| node.as_array_mut()) {
+        for preset in presets {
+            let id = preset["id"].as_str().unwrap_or_default().to_string();
+            let category = preset["rules"][0]["category"].as_str().unwrap_or("pii").to_string();
+            let extra = crate::presets_extra::load(&id, &category);
+            preset["extra_words"] = extra.words.into();
+            preset["extra_words_problem"] = extra.problem.into();
+            if let Some(rules) = preset["rules"].as_array_mut() {
+                rules.extend(extra.rules);
+            }
+        }
+    }
 
     // The session is authoritative once a preset has been saved in this run;
     // disk covers a cold start.
@@ -963,7 +987,7 @@ pub fn save_custom_preset_impl(
         // An empty or whitespace-only label is rejected at validation time
         // (D-11), so a saved or imported preset cannot smuggle one into the
         // session through the preset path instead of the rule path.
-        validate_label(rule.label.as_deref(), &rule.pattern)?;
+        validate_rule_label(rule)?;
         validate_rule_fields(rule)?;
     }
 

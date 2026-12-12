@@ -30,6 +30,8 @@ export function PresetSelector({ filter, allowImport = false }: PresetSelectorPr
   const renamePreset = useRuleStore((state) => state.renamePreset);
   const importPreset = useRuleStore((state) => state.importPreset);
   const exportPreset = useRuleStore((state) => state.exportPreset);
+  const presetsFolder = useRuleStore((state) => state.presetsFolder);
+  const loadPresets = useRuleStore((state) => state.loadPresets);
 
   /** The custom preset currently being renamed, if any. */
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -130,6 +132,25 @@ export function PresetSelector({ filter, allowImport = false }: PresetSelectorPr
           </button>
         </div>
       )}
+      {presetsFolder !== null && (
+        // D-144: the user's own words for the built-in presets.
+        <p className="field__hint" role="note">
+          Add your own words to a built-in preset: put <code>pii.txt</code>, <code>financial.txt</code>,{" "}
+          <code>credential.txt</code>, <code>legal.txt</code> or <code>project.txt</code> in{" "}
+          <code>{presetsFolder}</code>, one word or phrase per line.{" "}
+          <button type="button" aria-label="Reload your words" onClick={() => void loadPresets()}>
+            Reload
+          </button>
+        </p>
+      )}
+      {shown.some((preset) => preset.extra_words_problem != null) && (
+        // D-146: why the saved words could not be updated from a `.txt` file.
+        <div className="notice notice--warning" role="alert">
+          {shown.map((preset) =>
+            preset.extra_words_problem != null ? <p key={preset.id}>{preset.extra_words_problem}</p> : null,
+          )}
+        </div>
+      )}
       <ul className="rules__list" aria-label="Built-in presets">
         {shown.map((preset) => {
           const active = enabledPresets.includes(preset.id);
@@ -167,6 +188,9 @@ export function PresetSelector({ filter, allowImport = false }: PresetSelectorPr
                 </span>
               )}
               {preset.protected && <span className="rule__badge">built-in</span>}
+              {(preset.extra_words ?? 0) > 0 && (
+                <span className="rule__badge">{preset.extra_words} of your words</span>
+              )}
               <span className="rule__count" title="Rules in this preset">
                 {preset.rules.length}
               </span>

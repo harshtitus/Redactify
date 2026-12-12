@@ -53,7 +53,9 @@ synthetic.
 - Rule matching: literal, phrase and regular-expression rules with case
   sensitivity, whole-word matching and Unicode support.
 - Built-in presets (Personally Identifiable Information, Financial,
-  Credentials, Legal, Project) plus user-defined custom rules and presets.
+  Credentials, Legal, Project) plus user-defined custom rules and presets. You
+  can add your own words to each built-in preset from text files (see
+  *Configuration*).
 - Reference lists: import a TXT or CSV list of values (for example staff names)
   for the open document; the list is held in memory only.
 - Preset files are unsigned. You can mark a file as trusted; it is remembered by
@@ -377,7 +379,7 @@ npm run e2e:ui                                                        UI end-to-
 ### One-command verification
 
 ```powershell
-.\tools\verify_all.ps1                    # Full gate: syntax, cargo check, tsc, vitest, cargo test, pytest, quality gates, audit coverage, protected-file check
+.\tools\verify_all.ps1                    # Full gate: syntax, cargo check, tsc, vitest, cargo test, pytest, PDF output check, quality gates, audit coverage, protected-file check
 .\tools\verify_all.ps1 -Quick             # syntax, cargo check, tsc, vitest, quality gates, audit coverage only (no test suites)
 .\tools\verify_all.ps1 -SkipQualityGates  # syntax, cargo check, tsc, vitest, cargo test, pytest, protected-file check (skip quality gates)
 ```
@@ -509,7 +511,7 @@ docs/           product, technical and security documentation
 | `.\tools\build_app.ps1 -Quick` | Build executable only (no installers, no tests) |
 | `.\tools\launch_app.ps1` | Launch built binary, verify window renders |
 | `.\tools\close_app.ps1` | Close every running Redactify window and confirm it has gone (exit 1 if one is left) |
-| `.\tools\verify_all.ps1` | Full gate: syntax, cargo check, tsc, vitest, cargo test, pytest, quality gates, audit coverage, protected diff |
+| `.\tools\verify_all.ps1` | Full gate: syntax, cargo check, tsc, vitest, cargo test, pytest, PDF output check (`verify_redactify.py`), quality gates, audit coverage, protected diff |
 | `.\tools\verify_all.ps1 -Quick` | Syntax, cargo check, tsc, vitest, quality gates, audit coverage only (no test suites) |
 | `.\tools\verify_all.ps1 -SkipQualityGates` | Syntax, cargo check, tsc, vitest, cargo test, pytest, protected diff (skip quality gates) |
 | `.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py` | Full TRD §20 quality gates (7 gates, 138 checks) |
@@ -523,6 +525,23 @@ Settings are stored in the operating system's application configuration
 directory (`Redactify/` under the platform config dir): `settings.json` and
 `custom-presets.json`. Recovery files are never automatically stored inside the
 configuration directory.
+
+**Your own words for the built-in presets.** The *Presets* tab shows a folder,
+`%APPDATA%\Redactify\presets\` on Windows (created for you). It holds a starter
+file for each preset, `pii.txt`, `financial.txt`, `credential.txt`, `legal.txt`
+and `project.txt`, listing what that preset already finds. The built-in rules
+are examples you cannot change; you add words to them. Write one word or phrase per line. Blank lines and
+lines starting with `#` are ignored. Each word matches as a whole word, ignoring
+case, and characters such as `.` or `*` mean themselves, not a pattern. Click
+*Reload* in the Presets tab after editing, or restart the app. The app keeps a
+copy of the last words it read without a problem (`preset-words.json`, beside
+the settings). If you break a file, it goes on using that copy and tells you the
+file, line and reason. If you delete a file, it recreates it from the copy. To
+remove your words, empty the file rather than deleting it. The words are
+added to that preset whenever you tick it. A file over 1 MiB, with more than 1000
+words, with a word over 100 characters or a tab, or that is not UTF-8, is not
+applied, and the tab says why. The
+files are not signed or pinned: they hold words only and can only add redaction.
 
 Built-in presets are compiled into the app (`src-tauri/src/presets.rs`). The
 `presets/*.json` files are importable exports of the same definitions,

@@ -72,7 +72,10 @@ pub struct MatchSpan {
 /// An empty literal pattern is reported as `Ok(None)` so the caller can skip
 /// it safely; an invalid regex is an error.
 pub fn compile_rule(rule: &RedactionRule) -> Result<Option<Regex>> {
-    if rule.match_type == MatchType::Regex {
+    // A preset rule's pattern is a regular expression, like `presets::rules_for`
+    // builds it. Treating it as literal text made every built-in preset rule the
+    // frontend sent match nothing (D-144 investigation).
+    if matches!(rule.match_type, MatchType::Regex | MatchType::Preset) {
         if rule.pattern.is_empty() {
             return Err(RedactifyError::RegexError(
                 "pattern is empty; a regex rule must match something".to_string(),

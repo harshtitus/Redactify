@@ -18,6 +18,10 @@ This page summarises status. The TRD is normative; where they differ, the TRD wi
 - 45 Tauri commands (TRD §8), including reference lists and match evidence (D-115), the job registry (D-123), preset trust pins (D-129) and manual regions (D-143).
 - The Python engine is a reference and test engine and is **not shipped** (D-3, TRD §73).
 
+## Built: your own words for the built-in presets (D-144, D-145, 2026-12-12; TRD 59.8, uncommitted)
+
+Text files `pii.txt`, `financial.txt`, `credential.txt`, `legal.txt` and `project.txt` in `%APPDATA%\Redactify\presets\` add whole-word, case-insensitive words to the matching built-in preset; a commented starter file is created for each. Words only, loaded automatically, limits 1 MiB / 1000 words / 100 characters a word. Fixed at the same time (D-145): built-in preset patterns were matched as literal text, and 11 built-in rules were refused by the label check, so four of the five presets could not be enabled. Tests were written first. A last good copy is kept in `preset-words.json` (D-146): a broken file leaves it in use with a line-numbered warning, a missing file is recreated from it. Known limit: a words file is read when the preset list loads, not watched. Not tried in the running desktop app.
+
 ## Built: manual region redaction (D-143, 2026-12-12; TRD section 80 applied, uncommitted)
 
 Draw a box on a PDF page or an image and remove what is under it. Irreversible only; PDF and standalone images only. As built: the report carries a NOTICE for every PDF page with a box; removed text becomes width-matched spaces (from the font's `/Widths`); text touching a box edge may be removed; hex-string and CID text is caught only by verification, which fails the job; drawing is mouse-only. Documentation and the failing tests were written first: `src-tauri/tests/manual_region_redaction.rs`, `src/services/regionService.test.ts`, `src/components/RegionTool/RegionTool.test.tsx` and `e2e/regions.e2e.ts`. The TRD describes the feature in section 80 (applied from `docs/Reports/12122026_TRD_MANUAL_REGIONS_AMENDMENT.md`, uncommitted), and its command count is now 45.

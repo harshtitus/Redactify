@@ -173,6 +173,7 @@ The application registers exactly these 33 commands (`src-tauri/src/lib.rs`; TRD
 - **Purpose**: Return the built‑in presets as a JSON structure (PRD FR-011..FR-013).
 - **Request**: `{}`
 - **Response**: A JSON object where each key is a preset ID (`"pii"`, `"financial"`, `"credential"`) and the value is the preset definition (including `id`, `name`, `description`, `schema_version`, and `rules`). See `src-tauri/presets.rs::as_json()` for the exact shape.
+  - D-144 additions: the top level carries `presets_folder` (the folder the user keeps their own word files in, created if missing). Each built-in preset carries `extra_words` (the number of the user's words merged in) and `extra_words_problem` (`null`, or a warning about that preset's file: its name, line, reason and how many saved words are used (D-146); it never repeats a word). A preset with words has extra rules `preset:<id>:extra-words-<n>` with `match_type: "regex"`, `label: "<ID>-TERM"` (or absent) and the preset's category. A preset rule may carry `match_type`; when it is absent the frontend uses `preset`.
 - **Errors**: None.
 - **Permissions**: None.
 - **Sensitive data crosses IPC?** No. The presets contain only non‑sensitive patterns and labels.

@@ -198,7 +198,7 @@ Getting values back needs the recovery file and its password. Rehydration works 
 | 1.1 | Configurable tag prefix (35.1, 35.2). Numbering comparison follows rule case sensitivity (35.2.1). Document order defined per format (35.2.1). Written tags recognised by recorded position, not prefix (35.2.2). Metadata and raw-object verification (27, 57). Variable-length replacement in PDF, `LAYOUT_ADJUSTED`, and the PDF reversible-mode restriction (27.1, 35.3, 36, 53). Editorial corrections (22, 35.1, 35.3, 38, 52–54). |
 | 1.2 | Re-derived from the shipped code; supersedes `REDACTIFY_TRD_1_1.md`. **Output destinations** — the file-type rule every save destination follows (51.3). **Error model** — the five variants the code raises that 1.1 omitted (56). **Reversible PDF** — 1.1 contradicted itself; 38.3 now agrees with 35.3, 36 and 53. **Project structure** — 5 now records the shipped tree, and the decision that the document follows the code. **New sections** — the service layer (3.2), semantic label derivation (12.2), format options (25.1), the verification report's real shape (58.1), the Python engine (60). **Known deviations** — a new section listing every place the code and this document still disagree, as the change request for the next revision (59). Corrections to 22, 29, 32, 33, 46 and 54. |
 | 1.3 | Amalgamated the AI-Assisted Reversible Redaction requirements from `AI_addition_TRD.md` into the existing TRD structure: extended purpose and architecture, AI-assisted IPC and job requirements, document adapter requirements, redaction-mode model, placeholder management and data models, recovery-container extension, document hashing and restoration modes, reconciliation and restoration engines, AI-assisted security, verification, error handling, testing, acceptance criteria, implementation priorities, constraints, definition of done, and coding-agent directive. Existing requirements were retained and the document was renumbered continuously; explicit cross-references were updated and a baseline section migration map is included. |
-| 1.4 | Aligns with `REDACTIFY_CONOPS.md` and introduces the following changes: the `RDT-` placeholder format from 1.3 is withdrawn in favor of the sole tag syntax `[RDT-<LABEL>-<NNNN>]`; AI-assisted recovery containers use a new payload version rather than extending version 2; detection adds sections 59.2–59.7 covering PII, Financial, and Project presets with reference data, context rules, and the review model; rehydration is exact-token-only for the first release with approval and disclosure policy, provenance, and format-support rating; the interface defines four separate operations and the AI hand-off prompt; the `AiAssistedReversible` mode is withdrawn and rehydration becomes a restoration path of `Reversible`; recovery version 3 is the standard reversible container while version 2 remains readable for strict restoration only; one tag per distinct value across rules is enforced; AI-specific redaction commands and job operations are removed; the default `RDT` tag prefix is recorded with its compatibility consequences; the document structure is restored with corrected section ordering. Every section has been re-verified against the Rust, TypeScript, and Python sources and test suites so that the document follows the shipped code; approved deviations and deferrals are captured as DEV-n and DEF-n items; decisions D-E through D-M are closed; RFV-03 is amended to include `original_parts` in the frozen format 3 field set; the Python engine is documented as a reference and test engine that is not shipped; stale section numbers, incorrect cross-references, and the conflict between section 10, 76.23, and decision D-68 are corrected; all 28 approved deviations are closed and absorbed, the deviation register is removed, and the remaining work list and history are reorganized. Additionally, a `NOTICE` warning code is added for informational job notices that were previously reported as `GENERAL`, and the `GENERAL` description now also covers a missing expected placeholder. Owner-approved update 2026-12-02 (D-138): PDF is supported for rehydration, text only, through PDFium (37.5, with the gate, overview, dependency table, module tree, 38 note, DEF-15 and the work-package table updated); images remain unrated. Specified behaviour that shipped without a requirement: the interface feedback, keyboard and dialog requirements UIX-1 to UIX-4 (6.5), Settings optional features UIX-5 (6.6), page count (12.1), the bare restore destination (61.3), the three tests `page_count`, `restore_destination` and `verification_notice_codes` (62), and the `rehydrate_pdf_review` example. Corrected the statement that the repository has no commits (5). No existing requirement changed. Owner-approved update 2026-12-12 (D-143): manual region redaction (80), three commands (8), page-image retention (7) and constraint 24 (76). |
+| 1.4 | Aligns with `REDACTIFY_CONOPS.md` and introduces the following changes: the `RDT-` placeholder format from 1.3 is withdrawn in favor of the sole tag syntax `[RDT-<LABEL>-<NNNN>]`; AI-assisted recovery containers use a new payload version rather than extending version 2; detection adds sections 59.2–59.7 covering PII, Financial, and Project presets with reference data, context rules, and the review model; rehydration is exact-token-only for the first release with approval and disclosure policy, provenance, and format-support rating; the interface defines four separate operations and the AI hand-off prompt; the `AiAssistedReversible` mode is withdrawn and rehydration becomes a restoration path of `Reversible`; recovery version 3 is the standard reversible container while version 2 remains readable for strict restoration only; one tag per distinct value across rules is enforced; AI-specific redaction commands and job operations are removed; the default `RDT` tag prefix is recorded with its compatibility consequences; the document structure is restored with corrected section ordering. Every section has been re-verified against the Rust, TypeScript, and Python sources and test suites so that the document follows the shipped code; approved deviations and deferrals are captured as DEV-n and DEF-n items; decisions D-E through D-M are closed; RFV-03 is amended to include `original_parts` in the frozen format 3 field set; the Python engine is documented as a reference and test engine that is not shipped; stale section numbers, incorrect cross-references, and the conflict between section 10, 76.23, and decision D-68 are corrected; all 28 approved deviations are closed and absorbed, the deviation register is removed, and the remaining work list and history are reorganized. Additionally, a `NOTICE` warning code is added for informational job notices that were previously reported as `GENERAL`, and the `GENERAL` description now also covers a missing expected placeholder. Owner-approved update 2026-12-02 (D-138): PDF is supported for rehydration, text only, through PDFium (37.5, with the gate, overview, dependency table, module tree, 38 note, DEF-15 and the work-package table updated); images remain unrated. Specified behaviour that shipped without a requirement: the interface feedback, keyboard and dialog requirements UIX-1 to UIX-4 (6.5), Settings optional features UIX-5 (6.6), page count (12.1), the bare restore destination (61.3), the three tests `page_count`, `restore_destination` and `verification_notice_codes` (62), and the `rehydrate_pdf_review` example. Corrected the statement that the repository has no commits (5). No existing requirement changed. Owner-approved update 2026-12-12 (D-143): manual region redaction (80), three commands (8), page-image retention (7) and constraint 24 (76). Owner-approved update 2026-12-12 (D-144): the built-in presets are examples a user can extend with their own words (59.8); preset-rule patterns are regular expressions and case-sensitive (14); the label check does not apply to an unchanged built-in rule (13.0.1). Owner-approved update 2026-12-12 (D-146): the last good copy of the user's preset words is kept in `preset-words.json` (59.8). |
 
 ---
 
@@ -302,7 +302,7 @@ Version 1.4 also extends detection. The existing presets are regular-expression 
 
 ## 2.3. Build, continuous integration and release
 
-- Local gate: `tools/verify_all.ps1` (Python syntax, cargo check, TypeScript, vitest, OCR engine, quality gates, test-coverage audit, cargo test, pytest, UI end-to-end, and a check that protected files are unchanged since the last commit).
+- Local gate: `tools/verify_all.ps1` (Python syntax, cargo check, TypeScript, vitest, OCR engine, quality gates, test-coverage audit, cargo test, pytest, PDF output check (`tools/verify_redactify.py`), UI end-to-end, and a check that protected files are unchanged since the last commit).
 - `.github/workflows/ci.yml`: TypeScript check and vitest; `cargo check` and `cargo test` for all targets; the Python suite with Tesseract installed, across the workflow's operating-system matrix.
 - `.github/workflows/release.yml`: on a version tag, on Windows, runs the quick gate and `cargo test`, builds with Tauri (MSI and NSIS targets) and publishes `SHA256SUMS.txt`. Installer signing is not enabled (the step is commented out).
 
@@ -381,10 +381,11 @@ same contract.
 A harness that calls `engine::pipeline::run_pipeline` directly instead bypasses
 the replacement-mode resolution and produces a different document, which is
 why every reproduction must go through the command or service entry point. The
-examples `review_jobs` (PDF), `regenerate_test1_docx` (DOCX), `gui_job` and
-`ai_assisted_review` go through that entry point; `regenerate_test1` calls
-`run_pipeline` directly and exists only to reproduce that function's own
-output.
+examples `review_jobs` (PDF), `regenerate_test1_docx` (DOCX) and `gui_job` go
+through that entry point. `regenerate_test1` and `ai_assisted_review` call
+`run_pipeline` directly: the first exists only to reproduce that function's own
+output, the second to drive the AI-assisted workflow for
+`tools/verify_ai_assisted.py`.
 
 Version 1.1 showed four layers and named none of them. The four are: the
 frontend, the command layer, this service layer, and the engine with its format
@@ -617,7 +618,7 @@ redactify/
       DocumentPreview, ErrorBoundary, FileToolbar, Header, MatchSummary,
       MatchViewer, PresetSelector, RecoveryDialog, RedactionPanel,
       ReferenceLists, ReplacementModeSelector, RuleEditor, RuleList,
-      RulesPanel, SettingsDialog, StatusBar, VerificationPanel, dialogs
+      RulesPanel, SettingsDialog, VerificationPanel, dialogs
     services/
       aiAssistedService, candidateService, documentService, jobService,
       partialWordMatches, presetTrustService, recoveryService,
@@ -635,7 +636,7 @@ redactify/
     vendor/ocrs/  patched OCR engine (2.1, 35)
     src/          see 3.4
     examples/
-      ai_assisted_review, export_presets, gui_job, real_pdf_two_words,
+      ai_assisted_review, export_presets, gui_job,
       regenerate_test1, regenerate_test1_docx, rehydrate_pdf_review, review_jobs
     tests/
       ai_assisted_end_to_end, candidates_end_to_end, candidates_eval,
@@ -1030,7 +1031,7 @@ response shapes.
 | `rules` | `suggest_label` | Derive a semantic label for an unlabelled rule | 13.1 |
 | `rules` | `set_rules` | Replace the active rule set after validating every rule | 13 |
 | `rules` | `list_rules` | Return the active rule set | 13 |
-| `rules` | `load_presets` | Return the built-in presets | 59, 60 |
+| `rules` | `load_presets` | Return the built-in presets with the user's own words merged in, the words folder, and each preset's word count and skip reason | 59, 59.8, 60 |
 | `rules` | `save_custom_preset` | Save the active rules as a named custom preset | 57 |
 | `rules` | `list_custom_presets` | List saved custom presets | 57 |
 | `rules` | `delete_custom_preset` | Delete a custom preset (D-32) | 57 |
@@ -1325,7 +1326,10 @@ validated, and the message names the constraint that failed. A rule is never
 accepted with a label that cannot be used. A label that repeats the rule's own
 pattern (and so would disclose the value it hides) is also refused
 (`label_discloses_pattern`, `engine/replacement.rs`); a derived label that would
-do so is withheld (13.1).
+do so is withheld (13.1). The check does not apply to a built-in preset rule
+whose identifier, pattern and label are unchanged: its label is fixed in the
+preset table and names a kind of value, such as `INVOICE` or `PASSWORD`, that its
+own pattern may mention (D-144). Any other rule is checked.
 
 A tag prefix (section 38.1), when non-empty, must satisfy the same three
 constraints. An empty prefix is valid and means the tag carries no prefix. A
@@ -1400,6 +1404,11 @@ pub enum MatchType {
     Preset,
 }
 ```
+
+The pattern of a `Regex` or `Preset` rule is a regular expression; the pattern of
+a `Literal` or `Phrase` rule is literal text and is escaped before compilation.
+A built-in preset rule is case-sensitive (59.1); a user's own-words rule (59.8)
+ignores case.
 
 # 15. Rule Categories
 ```Rust
@@ -3942,6 +3951,40 @@ Current behaviour (`engine/residual.rs`, setting `residual_warnings_enabled`, de
 | W3 | Low-confidence OCR | An OCR word read below a fixed confidence of 0.80 |
 
 Every warning is informational: it never blocks the job and never names a value. The warnings are returned with the job, shown in the reconciliation report, and stored in the format 3 payload as `residual_warnings`.
+
+## 59.8. User words for built-in presets (D-144)
+
+The built-in presets are both working examples and a starting point a user can
+extend with their own words, as they can with custom presets. The built-in rules
+themselves stay protected (PRD FR-015): a user's words add to a preset and never
+change or remove a built-in rule.
+
+- The folder `presets` inside the configuration directory (55) holds one UTF-8
+  text file per built-in preset id: `pii.txt`, `financial.txt`, `credential.txt`,
+  `legal.txt`, `project.txt`. The application creates the folder and, for each
+  preset without a file, a starter file of comment lines that states the format
+  and names what the preset already finds. An existing file is never changed.
+- One word or phrase per line. Blank lines and lines starting `#` are ignored,
+  lines are trimmed and case-insensitive duplicates are dropped.
+- A word matches as a whole word, ignoring case, and is literal text, never a
+  pattern. Words become rules `preset:<id>:extra-words-<n>` of match type `Regex`,
+  split so that no pattern exceeds the 4096-character limit (19), with the label
+  `<ID>-TERM`, omitted where the label would disclose a word (13.0.1).
+- A file larger than 1 MiB, with more than 1000 words, with a word of more than
+  100 characters or containing a control character, or that is not UTF-8, is not
+  applied. The warning names the file, the line number where one exists, the
+  reason and how many saved words are used instead; it never repeats a word.
+- The application keeps the last good copy of each file's words in
+  `preset-words.json` in the configuration directory (D-146), written to a
+  temporary file and renamed. A file that reads cleanly replaces the copy, so an
+  emptied file removes the words. A file that does not leaves the copy in use. A
+  missing file is recreated from the copy and reported. A missing or damaged copy
+  is treated as empty and never stops the application.
+- The files are read when the preset list loads (start, reload and after a preset
+  change). No SHA-256 pin (59.6) is required: a file holds words only, runs no
+  code, and can only add redaction.
+- The frontend shows the folder, each preset's word count or skip reason, and a
+  control that reloads the words; reloading updates the words of an enabled preset.
 
 # 60. Financial Presets
 

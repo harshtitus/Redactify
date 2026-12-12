@@ -537,6 +537,19 @@ pub fn is_protected(id: &str) -> bool {
     PRESETS.iter().any(|preset| preset.id == id)
 }
 
+/// Whether a rule is one of the built-in rules, unchanged: same id, pattern and
+/// label. Matching all three means a caller cannot borrow a built-in id to get a
+/// different pattern or label past rule validation.
+pub fn is_built_in_rule(rule: &RedactionRule) -> bool {
+    PRESETS.iter().any(|preset| {
+        preset.rules.iter().any(|built_in| {
+            rule.pattern == built_in.pattern
+                && rule.label.as_deref() == Some(built_in.label)
+                && rule.id == format!("preset:{}:{}", preset.id, built_in.id)
+        })
+    })
+}
+
 /// Materialise a preset's rules.
 pub fn rules_for(preset_id: &str) -> Option<Vec<RedactionRule>> {
     let definition = PRESETS.iter().find(|preset| preset.id == preset_id)?;

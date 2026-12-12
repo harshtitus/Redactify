@@ -93,6 +93,8 @@ export interface PresetRule {
   category: RuleCategory;
   /** The generic noun written into a labelled tag (TRD section 49.1). */
   label: string;
+  /** Set on a user's own-words rule (D-144); absent means `preset`. */
+  match_type?: MatchType;
 }
 
 /** A built-in preset (PRD FR-011..FR-013, TRD section 47). */
@@ -103,11 +105,17 @@ export interface Preset {
   /** Built-in presets cannot be edited (PRD FR-015). */
   protected: boolean;
   rules: PresetRule[];
+  /** How many of the user's own words are merged in (D-144). */
+  extra_words?: number;
+  /** Why the user's words file was skipped, or null (D-144). */
+  extra_words_problem?: string | null;
 }
 
 export interface PresetCollection {
   schema_version: number;
   presets: Preset[];
+  /** The folder the user keeps their words files in (D-144). */
+  presets_folder?: string | null;
 }
 
 /** A rule as the editor holds it, before it is sent to the backend. */

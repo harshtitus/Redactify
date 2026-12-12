@@ -312,9 +312,26 @@ Closed since this table was written: §46.6 preview and approval (D-85, D-89, D-
 | "Compliant, untested" rows | Test gaps | Not re-counted after the fixes; to be re-mapped when the group is closed |
 
 
-## Manual region redaction (D-143; TRD amendment pending)
+## User words for the built-in presets (D-144, D-145; TRD 59.8, 14, 13.0.1)
 
-Draft requirements MR-1 to MR-8 from `docs/Reports/12122026_TRD_MANUAL_REGIONS_AMENDMENT.md`. Not yet in the TRD, so they are not in the §52 table or `docs/TESTING_TABLE_AUDIT.md`.
+Requirements UW-1 to UW-10. They are not in the §52 testing table or `docs/TESTING_TABLE_AUDIT.md`.
+
+| Id | Requirement | Test |
+|---|---|---|
+| UW-1 | One word or phrase per line; blank lines, `#` lines, padding and case-insensitive duplicates are dropped | `src-tauri/src/presets_extra.rs` unit tests |
+| UW-2 | A file over 1 MiB, over 1000 words or holding a word over 100 characters or with a control character adds nothing and is reported without repeating a word | `presets_extra.rs` unit tests; `src-tauri/tests/user_preset_words.rs` `an_oversized_file_adds_nothing_and_says_why` |
+| UW-3 | Words become whole-word, case-insensitive, literal rules, split so each pattern is within 4096 characters | `presets_extra.rs` unit tests |
+| UW-4 | `load_presets` merges a preset's file into that preset, and a scan finds the words through the command path | `user_preset_words.rs` `a_words_file_is_merged_and_found_by_a_scan` |
+| UW-5 | A word list cannot make the rule set invalid, whatever it holds, including a word equal to the label | `user_preset_words.rs` `any_word_list_still_makes_a_valid_rule_set` |
+| UW-6 | The Presets tab shows the folder and counts, reloads on request, and sends the rule's own `match_type` | `src/stores/ruleStore.test.ts`; `src/components/PresetSelector/PresetSelector.words.test.tsx` |
+| UW-7 | A built-in preset rule matches as a pattern, case-sensitively | `src-tauri/tests/preset_rules_are_patterns.rs`; `ruleStore.words.test.ts` |
+| UW-8 | Every built-in preset can be enabled; only an unchanged built-in rule is excused the label check | `preset_rules_are_patterns.rs` |
+| UW-9 | A starter file with comments only is created per preset, and an existing file is left alone | `user_preset_words.rs` |
+| UW-10 | The last good copy survives a broken or missing file, a warning gives the line and reason, an emptied file removes the words | `src-tauri/tests/preset_words_store.rs` |
+
+## Manual region redaction (D-143; TRD 80)
+
+Requirements MR-1 to MR-8, applied to the TRD as section 80. They are not in the §52 testing table or `docs/TESTING_TABLE_AUDIT.md`.
 
 | Id | Requirement | Test |
 |---|---|---|

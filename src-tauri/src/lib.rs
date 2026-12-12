@@ -1,4 +1,4 @@
-﻿//! Redactify core library.
+//! Redactify core library.
 //!
 //! Layering (TRD section 3.1; the four-layer architecture is documented in
 //! `docs/ARCHITECTURE.md`):
@@ -41,6 +41,7 @@ mod test_inputs;
 pub mod models;
 pub mod placeholder;
 pub mod presets;
+pub mod presets_extra;
 pub mod reconciliation;
 pub mod recovery;
 pub mod restoration;

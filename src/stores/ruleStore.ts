@@ -16,6 +16,8 @@ import type { Preset, PresetRule, RedactionRule } from "../types/rules";
 interface RuleStore {
   activeRules: RedactionRule[];
   presets: Preset[];
+  /** Where the user keeps their own words for the built-in presets (D-144). */
+  presetsFolder: string | null;
   enabledPresets: string[];
   matches: MatchResult[];
   warnings: string[];
@@ -79,8 +81,12 @@ function expandPresetRule(rule: PresetRule): RedactionRule {
     id: rule.id,
     name: rule.name,
     pattern: rule.pattern,
-    match_type: "preset",
-    case_sensitive: false,
+    // A user's own-words rule says `regex`; every other preset rule is `preset`.
+    match_type: rule.match_type ?? "preset",
+    // Built-in patterns are written case-sensitively (`presets::rules_for`);
+    // ignoring case, "Project X" also matches "project steady". A user's own
+    // words (`regex`) ignore case.
+    case_sensitive: rule.match_type === undefined,
     whole_word: false,
     enabled: true,
     replacement: null,
@@ -93,9 +99,31 @@ function expandPresetRule(rule: PresetRule): RedactionRule {
   };
 }
 
+/**
+ * After a reload, swap the own-words rules of every enabled preset for the new
+ * ones, so an edited file takes effect without toggling the preset (D-144).
+ */
+async function refreshOwnWords(
+  get: () => RuleStore,
+  set: (partial: Partial<RuleStore>) => void,
+  presets: Preset[],
+): Promise<void> {
+  const enabled = get().enabledPresets;
+  if (enabled.length === 0) return;
+  const isWords = (id: string): boolean => enabled.some((preset) => id.startsWith(`preset:${preset}:extra-words-`));
+  const fresh = presets
+    .filter((preset) => enabled.includes(preset.id))
+    .flatMap((preset) => preset.rules.filter((rule) => isWords(rule.id)))
+    .map(expandPresetRule);
+  const next = [...get().activeRules.filter((rule) => !isWords(rule.id)), ...fresh];
+  await ruleService.setRules(enabledOnly(next));
+  set({ activeRules: next });
+}
+
 export const useRuleStore = create<RuleStore>((set, get) => ({
   activeRules: [],
   presets: [],
+  presetsFolder: null,
   enabledPresets: [],
   matches: [],
   warnings: [],
@@ -103,10 +131,11 @@ export const useRuleStore = create<RuleStore>((set, get) => ({
   loadPresets: async () => {
     try {
       const collection = await ruleService.loadPresets();
-      set({ presets: collection.presets });
+      set({ presets: collection.presets, presetsFolder: collection.presets_folder ?? null });
+      await refreshOwnWords(get, set, collection.presets);
     } catch {
       // The preset list is optional: a user can still add custom rules.
-      set({ presets: [] });
+      set({ presets: [], presetsFolder: null });
     }
   },
 
