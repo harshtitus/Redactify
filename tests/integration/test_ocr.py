@@ -253,7 +253,7 @@ def test_ocr_002_ocr_confidence(ocr_engine, sample_image_with_text, temp_output_
 @pytest.mark.technique("equivalence_partitioning")
 @pytest.mark.parametrize("rotation", [90, 180, 270])
 @pytest.mark.manual_review(reason="OCR accuracy issue - rotated documents not detected correctly; known gap, see TRD §72")
-@pytest.mark.xfail(strict=True, reason="TRD 72.1 row 32: OCR rotation correction is not implemented")
+@pytest.mark.xfail(strict=True, reason="DEF-7 (TRD 72.1): OCR rotation correction is not implemented")
 def test_ocr_003_rotated_document(ocr_engine, sample_image_with_text, temp_output_file, rotation):
     """
     OCR-003 — Rotated Document

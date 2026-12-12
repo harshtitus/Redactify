@@ -401,7 +401,7 @@ def test_image_redaction_preserves_non_sensitive_content(image_engine, sample_im
     assert "TEST_SECRET_ALPHA" in redacted_text, "Password should survive - no rule targets it"
 
 
-@pytest.mark.requirement("IMAGE-001")
+@pytest.mark.requirement(["IMAGE-001", "IMAGE-003"])
 @pytest.mark.integration
 @pytest.mark.technique("equivalence_partitioning")
 def test_image_output_validity(image_engine, sample_image_with_sensitive_text, temp_output_image):
@@ -446,6 +446,9 @@ REQUIREMENT_TESTS = {
         "test_image_002_exif_metadata",
         "test_image_002_exif_preserved_when_disabled",
         "test_image_002_tiff_exif_removal",
+    ],
+    "IMAGE-003": [
+        "test_image_output_validity",
     ],
 }
 

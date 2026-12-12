@@ -966,6 +966,39 @@ def test_crypto_kat_aes_gcm_primitive_is_deterministic_for_fixed_inputs():
 
 
 @pytest.mark.requirement("CRYPTO-KAT")
+@pytest.mark.critical
+def test_crypto_kat_aes_gcm_accepts_128_and_256_bit_keys():
+    """
+    CRYPTO-KAT (req 150) - AESGCM accepts both 128-bit and 256-bit keys.
+
+    Technique: Boundary Value Analysis - key size boundary
+    Oracle: Both key sizes produce valid ciphertext
+    """
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    # 128-bit key (16 bytes) - should be accepted
+    key_128 = bytes.fromhex("feffe9928665731c6d6a8f9467308308")
+    # 256-bit key (32 bytes) - should be accepted
+    key_256 = bytes.fromhex(
+        "feffe9928665731c6d6a8f9467308308"
+        "feffe9928665731c6d6a8f9467308308"
+    )
+    nonce = bytes.fromhex("cafebabefacedbaddecaf888")
+    plaintext = b"test"
+    aad = b""
+
+    # Both key sizes should work
+    ciphertext_128 = AESGCM(key_128).encrypt(nonce, plaintext, aad)
+    ciphertext_256 = AESGCM(key_256).encrypt(nonce, plaintext, aad)
+
+    # They should produce different ciphertexts
+    assert ciphertext_128 != ciphertext_256
+    # Both should be valid (ciphertext + 16 byte tag)
+    assert len(ciphertext_128) == len(plaintext) + 16
+    assert len(ciphertext_256) == len(plaintext) + 16
+
+
+@pytest.mark.requirement("CRYPTO-KAT")
 def test_crypto_kat_helper_vector_is_well_formed_and_agrees_with_the_primitive():
     """
     CRYPTO-KAT (req 150) - The suite's vector helper must be well formed and

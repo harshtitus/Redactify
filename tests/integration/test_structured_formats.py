@@ -450,7 +450,7 @@ def test_json_003_arrays(structured_engine, temp_dir, temp_output_file):
         json.dump(data, f, indent=2)
     
     structured_engine.add_rule({"id": "ssn", "pattern": r"\d{3}-\d{2}-\d{4}", "case_sensitive": True, "is_regex": True})
-    structured_engine.add_rule({"id": "email", "pattern": r"[a-zA-Z0_9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", "case_sensitive": False, "is_regex": True})
+    structured_engine.add_rule({"id": "email", "pattern": r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", "case_sensitive": False, "is_regex": True})
     
     output = temp_output_file.with_suffix(".json")
     result = structured_engine.redact(input_file, output)
@@ -655,6 +655,7 @@ Footer: Secret in footer""")
 
 @pytest.mark.requirement("DOCX-001")
 @pytest.mark.integration
+@pytest.mark.critical
 @pytest.mark.technique("requirements_based_testing")
 @pytest.mark.technique("error_guessing")
 def test_docx_001_xml_residual_search(structured_engine, temp_dir, temp_output_file):
@@ -698,6 +699,13 @@ API: TEST_SECRET_ALPHA""")
                     for value in sensitive_values:
                         assert value not in xml_content, \
                             f"CRITICAL: DOCX-001 FAILED - Sensitive value '{value}' found in XML: {name}"
+
+    # Also verify via python-docx independent parser
+    from docx import Document
+    doc = Document(str(output))
+    full_text = "\n".join([p.text for p in doc.paragraphs])
+    for value in sensitive_values:
+        assert value not in full_text, f"Sensitive value '{value}' found in DOCX text via python-docx"
 
 
 # =============================================================================
@@ -889,6 +897,7 @@ def test_pptx_various_locations(
 
 @pytest.mark.requirement("PPTX-001")
 @pytest.mark.integration
+@pytest.mark.critical
 @pytest.mark.technique("requirements_based_testing")
 @pytest.mark.technique("error_guessing")
 def test_pptx_001_speaker_notes(structured_engine, temp_dir, temp_output_file):
