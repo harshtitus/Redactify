@@ -1,4 +1,16 @@
-"""Check a redacted DOCX for layout drift against its source.
+"""Check a redacted or restored DOCX against its source: content, then layout.
+
+Content (all that `--content-only` runs):
+
+*   every XML part still parses, so Word can open the file;
+*   the count of non-empty runs in each part, because text written into one run
+    keeps the words and loses the bold, italic and size;
+*   the tags written, and any `--term` that survives in any part, headers and
+    properties included, with tags and markup removed first;
+*   the text: a restored document must equal its source, and a redacted one must
+    be its source with values cut out and nothing else touched.
+
+Layout:
 
 The redaction keeps every run's formatting and re-flows only the text, but a
 tag is longer than the value it replaced, and a document with fixed geometry
@@ -6,7 +18,8 @@ tag is longer than the value it replaced, and a document with fixed geometry
 to open in LibreOffice. This script separates that layout risk from content:
 
 1.  Every part except the redacted text parts and `docProps/core.xml` must be
-    byte-identical, so nothing but the intended parts changed.
+    byte-identical, so nothing but the intended parts changed. The job marker the
+    app adds (src-tauri/src/recovery/marker.rs) is the one allowed addition.
 2.  `word/document.xml` must carry the same runs and the same markup outside
     them, once the fit is undone: every run keeps its open tag and its
     properties, and a fitted tag run is merged back with the fragments the
@@ -29,8 +42,11 @@ conversion or page-count growth), 2 any check failed AND rendering was
 skipped, 3 rendering skipped because neither LibreOffice nor Word COM is
 available and no other check failed.
 
+With `--content-only` the exit code is 0 or 1.
+
 Usage:
     .\\.venv\\Scripts\\python.exe tools\\check_docx_layout.py source.docx output.docx
+    .\\.venv\\Scripts\\python.exe tools\\check_docx_layout.py src.docx out.docx --content-only --term proposal --term total
 """
 
 from __future__ import annotations
@@ -40,7 +56,9 @@ import re
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
+from collections import Counter
 from pathlib import Path
 
 # The parts a redaction is allowed to change: text parts it rewrites and the
@@ -48,8 +66,19 @@ from pathlib import Path
 EDITABLE_RE = re.compile(
     r"^word/(document|header\d*|footer\d*)\.xml$|^docProps/core\.xml$"
 )
-# `<w:t>` runs, with their attributes: strip the body, keep the markup.
-RUN_RE = re.compile(r"(<w:t(?: [^>]*)?>)[^<]*(</w:t>)")
+# The app's job marker: one part holding a hex nonce and nothing else, and the
+# entry it needs in each of two index files.
+MARKER_PART = "docProps/custom.xml"
+MARKER_RE = re.compile(
+    rb'<\?xml [^>]*\?>\s*<Properties [^>]*><property [^>]* name="redactify-job">'
+    rb"<vt:lpwstr>[0-9a-fA-F]{1,128}</vt:lpwstr></property></Properties>\s*"
+)
+MARKER_ENTRIES = {
+    "[Content_Types].xml": b'<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/>',
+    "_rels/.rels": b'<Relationship Id="rIdRedactifyJob" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties" Target="docProps/custom.xml"/>',
+}
+# The body of a `<w:t>` run, entities and all, in any part.
+TEXT_RUN_RE = re.compile(r"<(?:w|a):t(?:\s[^>]*)?>(.*?)</(?:w|a):t>", re.S)
 RUN_BODY_RE = re.compile(r"<w:t(?: [^>]*)?>([^<]*)</w:t>")
 LINE_RULE_RE = re.compile(r'w:lineRule="exact"')
 # Whole `<w:r>` runs, with their open tag, for the per-run structure check.
@@ -57,7 +86,7 @@ WRAPPER_RE = re.compile(r"(<w:r(?:\s[^>]*)?>)(.*?)</w:r>", re.S)
 # A run's properties, with or without a body.
 RPR_RE = re.compile(r"<w:rPr(?:\s[^>]*)?>.*?</w:rPr>|<w:rPr(?:\s[^>]*)?/>", re.S)
 # A tag this job writes; a run whose text is one is a tag run.
-TAG_RE = re.compile(r"\[REDACTED[A-Za-z0-9_-]*\]|\[NOUN-\d+\]")
+TAG_RE = re.compile(r"\[(?:RDT|REDACTED)[A-Za-z0-9_-]*\]|\[NOUN-\d+\]")
 # The size a fitted run is written at, and the record of the size it replaced.
 SIZE_RE = re.compile(r'<w:sz w:val="(\d+)"/>')
 SIZE_RECORD_RE = re.compile(r'<w:szCs w:val="(\d+)"/>')
@@ -81,6 +110,192 @@ WORD_CANDIDATES = (
 def members(path: Path) -> list[tuple[str, bytes]]:
     with zipfile.ZipFile(path) as archive:
         return [(name, archive.read(name)) for name in archive.namelist()]
+
+
+def run_bodies(xml: str) -> list[str]:
+    """Every run body in a part, in document order."""
+    return TEXT_RUN_RE.findall(xml)
+
+
+def logical_text(xml: str) -> str:
+    """The reconstructed text of a part: its run bodies concatenated."""
+    return "".join(run_bodies(xml))
+
+
+def report_malformed(path: Path) -> int:
+    print(f"--- XML well-formedness: {path}")
+    broken = 0
+    for name, raw in members(path):
+        if not name.endswith((".xml", ".rels")):
+            continue
+        try:
+            ET.fromstring(raw)
+        except ET.ParseError as error:
+            print(f"    MALFORMED  {name}: {error}")
+            broken += 1
+    print(f"    {broken} malformed member(s)")
+    return broken
+
+
+def report_runs(source: Path, output: Path) -> None:
+    print(f"--- run and formatting preservation: {output}")
+    print(f"    {'member':26} {'src runs':>9} {'out runs':>9} {'src text':>9} {'out text':>9}")
+    with zipfile.ZipFile(source) as a, zipfile.ZipFile(output) as b:
+        for name in a.namelist():
+            if not name.endswith(".xml") or name not in b.namelist():
+                continue
+            src = a.read(name).decode("utf-8", "replace")
+            out = b.read(name).decode("utf-8", "replace")
+            src_runs, out_runs = run_bodies(src), run_bodies(out)
+            if not src_runs:
+                continue
+            print(
+                f"    {name:26} {sum(1 for r in src_runs if r.strip()):9}"
+                f" {sum(1 for r in out_runs if r.strip()):9}"
+                f" {len(logical_text(src)):9} {len(logical_text(out)):9}"
+            )
+
+
+def report_tags(output: Path) -> Counter[str]:
+    print(f"--- tags written: {output}")
+    per_member: Counter[str] = Counter()
+    with zipfile.ZipFile(output) as archive:
+        for name in archive.namelist():
+            if not name.endswith((".xml", ".rels")):
+                continue
+            found = TAG_RE.findall(archive.read(name).decode("utf-8", "replace"))
+            if found:
+                print(f"    {name:26} {len(found):4}  {dict(Counter(found))}")
+                per_member.update(found)
+    print(f"    total {sum(per_member.values())} tag(s)")
+    return per_member
+
+
+def report_residuals(output: Path, terms: list[str], expect_tags: bool) -> int:
+    """Count surviving occurrences of each term, attributed to their member.
+
+    Markup is stripped first, because a term that matches an XML element name
+    (`total` inside `<TotalTime>`) is not a value in the document. Attribute
+    values and text nodes are kept, so a value hiding in a part no text
+    extraction reaches is still found.
+
+    The scan only applies to a **redacted** artefact. A restored document is
+    supposed to contain the values again, so finding them there is the point,
+    not a failure — the text comparison is what judges a restore.
+    """
+    print(f"--- surviving occurrences in {output} (markup stripped)")
+    if not expect_tags:
+        print("    no tags written: this is a restored document, so the terms are")
+        print("    expected back; the text comparison below is the check that matters")
+        return 0
+    total = 0
+    with zipfile.ZipFile(output) as archive:
+        for name in archive.namelist():
+            raw = archive.read(name)
+            if name.endswith((".xml", ".rels")):
+                text = re.sub(r"<[^>]*>", "", raw.decode("utf-8", "replace"))
+            else:
+                text = raw.decode("utf-8", "replace")
+            text = TAG_RE.sub("", text)
+            hits = [(term, len(re.findall(term, text, re.I))) for term in terms]
+            hits = [(term, count) for term, count in hits if count]
+            if hits:
+                print(f"    {name:26} {hits}")
+                total += sum(count for _, count in hits)
+    print(f"    {total} surviving occurrence(s)")
+    return total
+
+
+def package_text(path: Path) -> str:
+    """The reconstructed text of every XML member, in package order."""
+    with zipfile.ZipFile(path) as archive:
+        return "".join(
+            logical_text(archive.read(name).decode("utf-8", "replace"))
+            for name in archive.namelist()
+            if name.endswith(".xml")
+        )
+
+
+def is_subsequence(needle: str, haystack: str) -> bool:
+    """Whether every character of `needle` occurs in `haystack`, in order."""
+    walk = iter(haystack)
+    return all(character in walk for character in needle)
+
+
+def report_text(source: Path, output: Path) -> int:
+    """Compare the reconstructed text, with every tag removed.
+
+    A tag is a different length to the value it replaced, so the comparison is
+    on the text as a reader sees it, whitespace ignored. Two cases, because the
+    two artefacts make different claims:
+
+    * a **restored** document (no tags left) must be identical to the source;
+    * a **redacted** document (tags present) must be the source with the
+      replaced values cut out and nothing else touched. That is a subsequence
+      test: every surviving character must appear in the source in the same
+      order. Equality would fail by design, and a plain length check would pass
+      for a document whose text had been reordered or duplicated.
+    """
+    print("--- reconstructed text, tags removed")
+    src = package_text(source)
+    out = package_text(output)
+    src_chars = re.sub(r"\s+", "", src)
+    tagged = len(TAG_RE.findall(out))
+    out_chars = re.sub(r"\s+", "", TAG_RE.sub("", out))
+
+    if tagged == 0:
+        if src_chars == out_chars:
+            print("    restored: identical to the source")
+            return 0
+        at = next(
+            (i for i, (x, y) in enumerate(zip(src_chars, out_chars)) if x != y),
+            min(len(src_chars), len(out_chars)),
+        )
+        print(f"    restored: DIFFERS at character {at} "
+              f"(source {len(src_chars)}, output {len(out_chars)})")
+        print(f"      source: ...{src_chars[max(0, at - 40):at + 40]!r}")
+        print(f"      output: ...{out_chars[max(0, at - 40):at + 40]!r}")
+        return 1
+
+    removed = len(src_chars) - len(out_chars)
+    print(f"    redacted: {tagged} tag(s), {removed} character(s) replaced")
+    if is_subsequence(out_chars, src_chars):
+        print("    redacted: every surviving character matches the source, in order")
+        return 0
+    at = next(
+        (i for i, (x, y) in enumerate(zip(src_chars, out_chars)) if x != y),
+        min(len(src_chars), len(out_chars)),
+    )
+    print(f"    redacted: NOT a clean cut of the source (first mismatch at {at})")
+    print(f"      source: ...{src_chars[max(0, at - 40):at + 40]!r}")
+    print(f"      output: ...{out_chars[max(0, at - 40):at + 40]!r}")
+    return 1
+
+
+def content_failures(source: Path, output: Path, terms: list[str]) -> list[str]:
+    """Run the content checks and name the ones that failed."""
+    malformed = report_malformed(output)
+    report_runs(source, output)
+    tagged = sum(report_tags(output).values()) > 0
+    surviving = report_residuals(output, terms, expect_tags=tagged)
+    text_differs = report_text(source, output)
+    checks = {
+        f"{malformed} malformed part(s)": malformed,
+        f"{surviving} surviving occurrence(s)": surviving,
+        "text differs from the source": text_differs,
+    }
+    return [message for message, failed in checks.items() if failed]
+
+
+def without_marker(source: dict[str, bytes], output: dict[str, bytes]) -> dict[str, bytes]:
+    """The output's parts with the app's job marker taken out, if it is exactly that."""
+    if MARKER_PART in source or not MARKER_RE.fullmatch(output.get(MARKER_PART, b"")):
+        return output
+    parts = {name: raw for name, raw in output.items() if name != MARKER_PART}
+    for name, entry in MARKER_ENTRIES.items():
+        if name in parts:
+            parts[name] = parts[name].replace(entry, b"", 1)
+    return parts
 
 
 def find_soffice() -> str | None:
@@ -518,11 +733,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--term", action="append", help="a rule pattern to scan for (default: proposal, total)")
+    parser.add_argument("--content-only", action="store_true", help="skip the layout checks and rendering")
     args = parser.parse_args()
 
-    failures: list[str] = []
+    failures = content_failures(args.source, args.output, args.term or ["proposal", "total"])
+    if args.content_only:
+        for line in failures:
+            print(f"FAIL: {line}")
+        print("RESULT:", "FAIL" if failures else "PASS")
+        return 1 if failures else 0
+
     source, output = members(args.source), members(args.output)
-    out_map = dict(output)
+    out_map = without_marker(dict(source), dict(output))
     out_names = set(out_map)
 
     # 1. Part-level byte identity outside the editable set.
@@ -538,8 +761,11 @@ def main() -> int:
     missing = sorted(name for name, _ in source if name not in out_names)
     if missing:
         failures.append(f"missing: {', '.join(missing)}")
+    added = sorted(out_names - {name for name, _ in source})
+    if added:
+        failures.append(f"added: {', '.join(added)}")
     print(f"parts: {len(source)} -> {len(output)}; unchanged outside editable set: "
-          f"{'OK' if not different and not missing else 'FAIL'}")
+          f"{'OK' if not (different or missing or added) else 'FAIL'}")
 
     # 2. document.xml carries the same runs, with the fit undone.
     def document_xml(document: list[tuple[str, bytes]]) -> str:

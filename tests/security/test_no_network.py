@@ -23,7 +23,7 @@ Limit, stated rather than hidden: Tauri's async runtime (tokio, mio, socket2) is
 in the Rust graph and CAN open sockets; it is used for the app's own event loop.
 Layer 2 therefore proves there is no network CLIENT and no socket use in
 Redactify's code, not that the runtime is incapable of one. A runtime capture on
-a clean machine (docs/STANDALONE_BUILD_PLAN.md, phase 4) is the complementary
+a clean machine (not done yet, see docs/BUILD_HASHES.md) is the complementary
 check for the built app.
 """
 

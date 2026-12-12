@@ -22,6 +22,9 @@ pub struct ApplicationSettings {
 pub fn get_application_settings(
     _session: State<'_, Session>,
 ) -> std::result::Result<ApplicationSettings, crate::error::ErrorPayload> {
+    // The interface first asks for this after its first render, so the line tells
+    // `tools/launch_app.py` that the window is not blank.
+    log::info!("frontend ready");
     get_application_settings_impl(&_session).map_err(Into::into)
 }
 

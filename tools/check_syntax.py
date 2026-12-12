@@ -1,7 +1,7 @@
-"""Parse-only syntax check for the repo's Python files.
+"""Compile-only syntax check for the repo's Python files.
 
 Prints one `path:line: message` per error and nothing else, so an agent reads a
-handful of lines instead of a compiler dump. It parses with `ast` and never
+handful of lines instead of a compiler dump. It compiles in memory and never
 writes bytecode, so unlike `python -m compileall` it cannot create
 `__pycache__` folders under protected paths such as tests/fixtures.
 
@@ -15,7 +15,6 @@ Exit codes: 0 no syntax errors, 1 at least one, 2 a given path does not exist.
 
 from __future__ import annotations
 
-import ast
 import sys
 from pathlib import Path
 
@@ -52,7 +51,8 @@ def main(argv: list[str]) -> int:
         for path in python_files(root):
             checked += 1
             try:
-                ast.parse(path.read_bytes(), filename=str(path))
+                # Not `ast.parse`: it accepts a misplaced `from __future__` import.
+                compile(path.read_bytes(), str(path), "exec", dont_inherit=True)
             except SyntaxError as exc:
                 errors += 1
                 print(f"{path}:{exc.lineno}: {exc.msg}")

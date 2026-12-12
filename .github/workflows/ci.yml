@@ -1,6 +1,5 @@
-# Written, NOT RUN. This workflow has never executed on any OS (Windows-only
-# authoring environment, per docs/Reports/25112026_AGENT_CROSS_PLATFORM_BRIEF.md
-# task CP2). Do not rely on it without running it.
+# macOS and Linux results do not fail the workflow until each is confirmed
+# green: see `continue-on-error`. Their support is not verified before then.
 
 name: CI
 
@@ -17,14 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-24.04]
-        include:
-          - os: windows-latest
-            continue_on_error: false
-          - os: macos-latest
-            continue_on_error: true
-          - os: ubuntu-24.04
-            continue_on_error: true
-    continue-on-error: ${{ matrix.continue_on_error }}
+    continue-on-error: ${{ matrix.os != 'windows-latest' }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +24,7 @@ jobs:
       # Node 18 per README.md "Requirements" (Node.js & npm 18+).
       - uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: "18"
 
       - name: Install frontend dependencies
         run: npm ci
@@ -47,15 +39,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-24.04]
-        include:
-          - os: windows-latest
-            continue_on_error: false
-          - os: macos-latest
-            continue_on_error: true
-          - os: ubuntu-24.04
-            continue_on_error: true
-    continue-on-error: ${{ matrix.continue_on_error }}
+        # macos-latest is Apple Silicon.
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    continue-on-error: ${{ matrix.os != 'windows-latest' }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -82,18 +68,28 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev \
             libfontconfig1-dev \
-            libfreetype6-dev
+            libfreetype6-dev \
+            xvfb
 
       # The Tauri macro embeds ../dist at compile time, so the frontend is built
       # before any Rust compilation.
       - uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: "18"
 
       - name: Build the frontend
         run: |
           npm ci
           npm run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # pdfium.dll is committed; the other platforms' library is downloaded and
+      # checked against a pinned SHA-256.
+      - name: Fetch PDFium
+        run: python tools/fetch_pdfium.py
 
       - name: cargo check
         run: cargo check --manifest-path src-tauri/Cargo.toml
@@ -101,19 +97,24 @@ jobs:
       - name: cargo test (all targets; see .github/ci-skipped-tests.txt)
         run: bash .github/scripts/cargo-test-ci.sh
 
+      - name: Build the app
+        run: python tools/build_app.py --quick
+
+      # Not yet proven on hosted runners, which may have no usable display.
+      - name: Check that the app's interface loads
+        continue-on-error: true
+        shell: bash
+        run: |
+          check="python tools/launch_app.py --check --wait 60"
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a $check; else $check; fi
+
   python-engine:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-24.04]
-        include:
-          - os: windows-latest
-            continue_on_error: false
-          - os: macos-latest
-            continue_on_error: true
-          - os: ubuntu-24.04
-            continue_on_error: true
-    continue-on-error: ${{ matrix.continue_on_error }}
+        # macos-latest is Apple Silicon.
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    continue-on-error: ${{ matrix.os != 'windows-latest' }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -122,7 +123,7 @@ jobs:
       # itself pins no Python version and pyproject.toml does not exist.
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.13'
+          python-version: "3.13"
 
       - name: Install Python dependencies
         run: pip install -r requirements.txt pytest
@@ -135,9 +136,10 @@ jobs:
       # separately per requirements.txt. One clearly marked step per OS.
       - name: Install Tesseract (Windows, via Chocolatey)
         if: runner.os == 'Windows'
+        shell: bash
         run: |
           choco install tesseract -y --no-progress
-          "REDACTIFY_OCR_BIN=C:\Program Files\Tesseract-OCR\tesseract.exe" >> $env:GITHUB_ENV
+          echo 'REDACTIFY_OCR_BIN=C:\Program Files\Tesseract-OCR\tesseract.exe' >> "$GITHUB_ENV"
 
       - name: Install Tesseract (macOS, via Homebrew)
         if: runner.os == 'macOS'

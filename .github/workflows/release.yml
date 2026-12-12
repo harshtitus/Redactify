@@ -1,8 +1,8 @@
 # Redactify Release Workflow
 #
-# Triggered on a `v*` tag (e.g., v1.0.0). Builds MSI and NSIS installers on
-# Windows, runs the verification gate, and uploads artifacts to a DRAFT
-# GitHub Release. The owner reviews and publishes manually.
+# Triggered on a version tag, with or without a `v` (v1.0.0 or 1.0.0). Builds
+# MSI and NSIS installers on Windows, runs the verification gate, and uploads
+# artifacts to a DRAFT GitHub Release. The owner reviews and publishes manually.
 #
 # This workflow has never executed; it is authored for Windows-only per
 # the owner's decision (D-1, D-5a). Do not rely on it without running it.
@@ -12,7 +12,8 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
+      - "[0-9]+.[0-9]+.[0-9]+"
 
 permissions:
   contents: write
@@ -28,8 +29,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
-          cache: 'npm'
+          node-version: "18"
+          cache: "npm"
 
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -40,27 +41,26 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.13'
-          cache: 'pip'
+          python-version: "3.13"
+          cache: "pip"
 
       - name: Install frontend dependencies
         run: npm ci
 
-      # verify_all.ps1 runs the interpreter in .venv.
+      # verify_all.py runs the interpreter in .venv.
       - name: Install Python dependencies
+        shell: bash
         run: |
           python -m venv .venv
-          .\.venv\Scripts\python.exe -m pip install -r requirements.txt pytest
+          .venv/Scripts/python.exe -m pip install -r requirements.txt pytest
           choco install tesseract -y --no-progress
-        shell: powershell  # source-review: justified CI runner step that prepares the gate's environment; not shipped in the app
 
       # The Tauri macro embeds ../dist at compile time.
       - name: Build the frontend
         run: npm run build
 
       - name: Quick verification gate
-        run: .\tools\verify_all.ps1 -Quick
-        shell: powershell  # source-review: justified CI runner step; the gate script is PowerShell and this file is not shipped in the app
+        run: python tools/verify_all.py --quick
 
       - name: Run cargo tests (see .github/ci-skipped-tests.txt)
         run: bash .github/scripts/cargo-test-ci.sh
@@ -69,38 +69,33 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 'Redactify ${{ github.ref_name }}'
+          releaseName: "Redactify ${{ github.ref_name }}"
           releaseBody: |
             ## Redactify ${{ github.ref_name }}
 
             Offline document redaction and sanitisation. No network connection required.
 
             ### Installers
-            - **MSI** (system-wide, requires admin): `Redactify_${{ github.ref_name }}_x64_en-US.msi`
-            - **NSIS** (per-user, no admin): `Redactify_${{ github.ref_name }}_x64-setup.exe`
+            - **MSI** (system-wide, requires admin): the file ending in `_x64_en-US.msi`
+            - **NSIS** (per-user, no admin): the file ending in `_x64-setup.exe`
 
             ### Verification
             - SHA-256 checksums in `SHA256SUMS.txt`
-            - Built offline, no network access at runtime
+            - No network access at runtime
             - WebView2 offline installer embedded
           draft: true
           prerelease: false
-          args: --target x86_64-pc-windows-msvc
 
       - name: Generate SHA256SUMS.txt
+        shell: bash
         run: |
-          $msi = Get-Item "src-tauri/target/release/bundle/msi/Redactify_*.msi"
-          $nsis = Get-Item "src-tauri/target/release/bundle/nsis/Redactify_*-setup.exe"
-          $msiHash = (Get-FileHash $msi.FullName -Algorithm SHA256).Hash
-          $nsisHash = (Get-FileHash $nsis.FullName -Algorithm SHA256).Hash
-          "$msiHash  $($msi.Name)" | Out-File -Encoding utf8 SHA256SUMS.txt
-          "$nsisHash  $($nsis.Name)" | Out-File -Encoding utf8 -Append SHA256SUMS.txt
-          Get-Content SHA256SUMS.txt
-        shell: powershell  # source-review: justified CI runner step that hashes the built installers; not shipped in the app
+          cd src-tauri/target/release/bundle
+          (cd msi && sha256sum Redactify_*.msi) > "$GITHUB_WORKSPACE/SHA256SUMS.txt"
+          (cd nsis && sha256sum Redactify_*-setup.exe) >> "$GITHUB_WORKSPACE/SHA256SUMS.txt"
+          cat "$GITHUB_WORKSPACE/SHA256SUMS.txt"
 
       - name: Upload SHA256SUMS.txt to release
         uses: softprops/action-gh-release@v2
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         with:
           files: SHA256SUMS.txt
           tag_name: ${{ github.ref_name }}

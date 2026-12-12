@@ -308,13 +308,11 @@ The specification's §7 tree is a logical target, not a requirement to rename or
 | `tests/traceability.json` | Present, but its 39 entries still use `NOT_IMPLEMENTED` with historical/mock evidence; regenerate measured statuses before treating it as a gate |
 | `tests/ambiguities.md` | Unresolved requirement interpretation questions, including word-boundary defaults |
 | `tests/test_assumptions.md` | Repository-derived assumptions, origin, failure mode and resolution notes |
-| `tests/traceability_validation.json` | Partial validation traceability data; reconcile into the primary matrix if still current |
-| `tests/traceability_source_review.json` | Partial source-review traceability data; reconcile into the primary matrix if still current |
 | `tests/fixtures/manifest.json` | Fixture hashes, sizes, purposes and requirement tags |
 | `tools/generate_fixtures.py` | Deterministic fixture generation and manifest check (`--check`) |
 | `tools/build_app.ps1`, `tools/launch_app.ps1` | Windows production-build and launch helpers |
 | `scripts/verify-offline.ps1` | Offline-bundle verification check |
-| `src-tauri/examples/real_pdf_two_words.rs` and ignored Rust tests | Real-document regression probe, run explicitly through `REDACTIFY_IN`/`REDACTIFY_OUT` with `cargo run --example real_pdf_two_words`; moved out of the test tree on 2026-11-18 because its hard-coded developer path made `cargo test` machine-dependent |
+| `src-tauri/examples/review_jobs.rs` | Real-document regression probe through the command path, run with `REDACTIFY_IN`/`REDACTIFY_OUT` and `cargo run --example review_jobs`. It replaces `real_pdf_two_words`, which called `run_pipeline` directly (archived 2026-12-12) |
 
 #### 7.1.3 Implementation features that the tests must respect
 
@@ -410,7 +408,7 @@ suite.
 | Path | Purpose |
 |---|---|
 | `src/main.tsx`, `src/App.tsx` | Entry point and shell layout |
-| `src/components/` | `Header`, `FileToolbar`, `RuleEditor`, `RuleList`, `PresetSelector`, `DocumentPreview`, `MatchViewer`, `RecoveryDialog`, `VerificationPanel`, `StatusBar` |
+| `src/components/` | `Header`, `FileToolbar`, `RuleEditor`, `RuleList`, `PresetSelector`, `DocumentPreview`, `MatchViewer`, `RecoveryDialog`, `VerificationPanel` |
 | `src/services/` | `tauriClient` (the only module that calls `invoke`), plus one service per command group |
 | `src/stores/` | Zustand stores: `application`, `document`, `rule`, `settings` |
 | `src/types/` | Hand-written mirrors of the Rust command signatures |
@@ -489,8 +487,8 @@ Verification against the real document, both engines:
 
 | Path | Before | After | Unrelated pages changed |
 |---|---|---|---|
-| Python (`tools/verify_pdf_fix.py`) | 21 | 0 | none |
-| Rust (`tools/check_rust_pipeline.py`) | 21 | 0 | none |
+| Python (`tools/verify_pdf_fix.py`, archived 2026-12-12) | 21 | 0 | none |
+| Rust (`tools/check_rust_pipeline.py`, archived 2026-12-12) | 21 | 0 | none |
 
 **Frontend testing note.** The Tauri bridge is faked by adding
 `window.__TAURI_INTERNALS__.invoke` to the *existing* jsdom window, never by

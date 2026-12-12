@@ -11,15 +11,14 @@ a documentation link. Build manifests and conventional entry points count as
 essential even when nothing references them by name.
 
 Enhancements in this version:
-- The protected list is parsed from ``tools/verify_all.ps1`` at run time (the
-  single source named by AGENTS.md) so it cannot drift from the gate.
+- The protected list is imported from ``tools/verify_all.py`` so it cannot drift
+  from the gate.
 - SHA-256 digests for duplicate detection.
 - Per-file size reporting in bytes.
 - A ``Decision`` column (KEEP / REVIEW / DELETE) alongside each category
   verdict, and per-category rationale so the report stands on its own.
 - ``--json`` emits a machine-readable summary alongside the markdown report.
-- Robust walk: unreadable and symlinked directories are skipped, and a missing
-  or unparseable protected array falls back to the built-in list.
+- Robust walk: unreadable and symlinked directories are skipped.
 
 Usage (from the repo root):
     .\\.venv\\Scripts\\python.exe tools\\file_purpose_audit.py [--out FILE] [--json]
@@ -35,8 +34,9 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import sys
+
+from verify_all import protected_paths
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -63,46 +63,7 @@ TEXT_EXTS = {
     ".xml", ".gitignore", ".prettierignore", ".sha256", "",
 }
 
-# The single source of protected paths is the $protected array in
-# tools/verify_all.ps1.  We parse it here so the audit labels never drift
-# from the gate; a fallback tuple is kept in case the file cannot be read.
-def load_protected():
-    """Parse the ``$protected`` array from ``tools/verify_all.ps1``.
-
-    AGENTS.md names that array as the single source of truth.  Returns
-    ``(list_of_paths, source_tag)`` where *source_tag* is either
-    ``"verify_all.ps1 $protected"`` or ``"fallback"``.
-    """
-    script = os.path.join(REPO_ROOT, "tools", "verify_all.ps1")
-    try:
-        with open(script, "r", encoding="utf-8", errors="ignore") as handle:
-            text = handle.read()
-    except OSError:
-        return list(PROTECTED_FALLBACK), "fallback"
-    match = re.search(r"\$protected\s*=\s*@\((.*?)\)", text, re.S)
-    if not match:
-        return list(PROTECTED_FALLBACK), "fallback"
-    paths = re.findall(r"'([^']+)'", match.group(1))
-    if not paths:
-        return list(PROTECTED_FALLBACK), "fallback"
-    return paths, "verify_all.ps1 $protected"
-
-# Fallback list — mirrors the $protected array in tools/verify_all.ps1, used
-# only when the parser cannot read it. Keep it in step with that array.
-PROTECTED_FALLBACK = (
-    "AGENTS.md",
-    "Archive/",
-    "tests/fixtures/**",
-    "Agents/tests/fixtures/**",
-    "Agents/config/default-presets.json",
-    "Agents/PROTECTED.sha256",
-    "docs/REDACTIFY_TRD_1_4.md",
-    "docs/REDACTIFY_CONOPS.md",
-    ".github/hooks/**",
-    ".github/agents/**",
-)
-
-PROTECTED, PROTECTED_SOURCE = load_protected()
+PROTECTED = tuple(protected_paths())
 
 # Build/runtime manifests and conventional entry points: essential whatever
 # references them, because the toolchain loads them by name or convention.
@@ -127,9 +88,8 @@ def rel_of(path):
 
 
 def is_protected(rel):
-    if rel in PROTECTED:
-        return True
-    return any(rel == p or rel.startswith(p + "/") for p in PROTECTED)
+    folders = tuple(p.removesuffix("**") for p in PROTECTED if p.endswith(("/", "/**")))
+    return rel in PROTECTED or rel.startswith(folders)
 
 
 def walk_files():
@@ -210,7 +170,7 @@ def classify(rel, corpus, dup_of):
     if base in CORPUS_SKIP_NAMES:
         return "scratch", "Generated audit report artifact (regenerable)"
     if is_protected(rel):
-        return "protected", "Protected: never edit (verify_all.ps1 $protected)"
+        return "protected", "Protected: never edit (tools/verify_all.py)"
     if base in ESSENTIAL_NAMES:
         return "essential", "Build/runtime manifest or entry point"
     if stem in ENTRYPOINT_STEMS and ext in {".py", ".rs", ".ts", ".tsx", ".js"}:
@@ -399,7 +359,7 @@ def main():
     lines.append("# Redactify file-purpose audit\n")
     lines.append(f"Repository: `{REPO_ROOT}`  ")
     lines.append(f"Files assessed: {len(files)} (excluding {', '.join(sorted(SKIP_DIRS))})  ")
-    lines.append(f"Protected list source: {PROTECTED_SOURCE} ({len(PROTECTED)} paths)\n")
+    lines.append(f"Protected list source: tools/verify_all.py ({len(PROTECTED)} paths)\n")
 
     lines.append("## Verdict summary\n")
     lines.append("| Decision | Verdict | Category | Files | Bytes | Rationale |")
@@ -446,7 +406,7 @@ def main():
             "repository": REPO_ROOT,
             "files_assessed": len(files),
             "skip_dirs": sorted(SKIP_DIRS),
-            "protected_source": PROTECTED_SOURCE,
+            "protected_source": "tools/verify_all.py",
             "protected_paths": list(PROTECTED),
             "categories": {},
             "deletable_count": len(deletable),

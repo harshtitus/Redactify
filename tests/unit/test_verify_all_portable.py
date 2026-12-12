@@ -64,19 +64,33 @@ def test_find_tool_returns_none_for_missing():
     assert verify_all.find_tool("definitely-not-a-real-tool-xyz") is None
 
 
-def test_protected_paths_matches_ps1_list():
+def test_protected_paths_are_the_documented_list():
+    """AGENTS.md lists the same paths; the gate and the file audit both read this one."""
     assert verify_all.protected_paths() == [
         "AGENTS.md",
-        "tests/fixtures",
-        "Agents/tests/fixtures",
+        "Archive/",
+        "tests/fixtures/**",
+        "Agents/tests/fixtures/**",
         "Agents/config/default-presets.json",
         "Agents/PROTECTED.sha256",
         "docs/REDACTIFY_TRD_1_4.md",
         "docs/REDACTIFY_CONOPS.md",
-        "Archive/",
         ".github/hooks/**",
-        ".github/agents",
+        ".github/agents/**",
     ]
+
+
+def test_the_file_audit_protects_the_same_paths_as_the_gate(monkeypatch):
+    """Its own parser of the .ps1 lost two entries, and `/**` matched no file."""
+    monkeypatch.syspath_prepend(str(TOOLS_DIR))
+    spec = importlib.util.spec_from_file_location("file_purpose_audit", TOOLS_DIR / "file_purpose_audit.py")
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+
+    for path in ("AGENTS.md", "Archive/old.py", "tests/fixtures/office/basic.docx", ".github/hooks/guard.mjs"):
+        assert audit.is_protected(path), path
+    for path in ("README.md", "tests/fixtures_helper.py", "docs/AGENTS.md"):
+        assert not audit.is_protected(path), path
 
 
 def test_evaluate_protected_diff_skip_outside_repo(tmp_path):
@@ -146,3 +160,69 @@ def test_run_check_missing_command_returns_127():
     assert status == "FAIL"
     assert code == 127
     assert detail
+
+
+# The whole gate, in order. Removing a check here needs the owner's approval.
+GATE_CHECKS = [
+    "py-syntax",
+    "cargo-check",
+    "tsc",
+    "vitest",
+    "ocr-engine",
+    "quality-gates",
+    "qg-lang-py",
+    "audit-cov",
+    "cargo-test",
+    "pytest",
+    "verify-pdf",
+    "ui-e2e",
+]
+
+
+def test_main_runs_every_gate_check_in_order(monkeypatch, capsys):
+    """This script once silently lacked two of the checks."""
+    ran = []
+
+    def fake_run_check(name, cmd, show_tail=False):
+        ran.append(name)
+        return "PASS", 0, []
+
+    # main() changes the directory and the environment; have pytest restore both.
+    monkeypatch.chdir(TOOLS_DIR)
+    monkeypatch.setenv("REDACTIFY_OUT", "")
+    monkeypatch.setenv("REDACTIFY_OCR_BIN", "unused")
+    monkeypatch.setattr(verify_all, "run_check", fake_run_check)
+    monkeypatch.setattr(verify_all, "resolve_tool_cmd", list)
+    monkeypatch.setattr(verify_all, "playwright_chromium_installed", lambda: True, raising=False)
+    monkeypatch.setattr(verify_all, "evaluate_protected_diff", lambda *_: ("PASS", 0, []))
+
+    assert verify_all.main([]) == 0
+    assert ran == GATE_CHECKS
+
+    monkeypatch.setattr(verify_all, "playwright_chromium_installed", lambda: False)
+    ran.clear()
+    assert verify_all.main([]) == 0
+    assert ran == [name for name in GATE_CHECKS if name != "ui-e2e"]
+    assert "ui-e2e             SKIP" in capsys.readouterr().out
+
+
+def test_only_the_pdf_check_writes_to_the_review_folder(monkeypatch):
+    """REDACTIFY_OUT must not reach the test suites, which set their own outputs."""
+    seen = {}
+
+    def fake_run_check(name, cmd, show_tail=False):
+        seen[name] = verify_all.os.environ.get("REDACTIFY_OUT")
+        return "PASS", 0, []
+
+    monkeypatch.chdir(TOOLS_DIR)
+    monkeypatch.setenv("REDACTIFY_OUT", "callers-own")
+    monkeypatch.setenv("REDACTIFY_OCR_BIN", "unused")
+    monkeypatch.setattr(verify_all, "run_check", fake_run_check)
+    monkeypatch.setattr(verify_all, "resolve_tool_cmd", list)
+    monkeypatch.setattr(verify_all, "playwright_chromium_installed", lambda: True)
+    monkeypatch.setattr(verify_all, "evaluate_protected_diff", lambda *_: ("PASS", 0, []))
+
+    assert verify_all.main([]) == 0
+    review = str(Path("out_review") / "verify_redactify" / "test-1.pdf")
+    assert seen.pop("verify-pdf").endswith(review)
+    assert set(seen.values()) == {"callers-own"}

@@ -18,7 +18,7 @@ evidence — release preparation 2026-11-27").
       trigger SmartScreen warnings
 - [x] WebView2 offline installer embedded (`bundle.windows.webviewInstallMode = { "type": "offlineInstaller" }`)
 - [x] Version 1.0.0 consistent across `tauri.conf.json`, `Cargo.toml`, `package.json`
-- [x] Pre-build version consistency check in `tools/build_app.ps1` and `tools/build_app.py`
+- [x] Pre-build version consistency check in `tools/build_app.py`, and in pytest (`test_this_repository_has_one_version`)
 
 ## Offline operation
 
@@ -96,7 +96,7 @@ evidence — release preparation 2026-11-27").
 - [x] `docs/REQUIREMENT_TRACEABILITY.md` up to date
 - [x] SHA256SUMS.txt generated for both installers
 
-## Documentation updates (2026-11-27)
+## Documentation updates
 
 - [x] `SECURITY.md` combined into `SECURITY_MODEL.md` (section 4: Security Policy)
 - [x] `THREAT_MODEL.md` combined into `SECURITY_MODEL.md` (section 5: Threat Model)
@@ -109,5 +109,5 @@ evidence — release preparation 2026-11-27").
 - [x] `TEST_ASSESSMENT_20261115.md` — test suite assessment report
 - [x] `AUDIT_REPORT_20261114.md` — full audit report
 - [x] `docs/Reports/28112026_REPORT.md` — comprehensive audit report
-- [x] `STANDALONE_BUILD_PLAN.md` — marked superseded by this execution
+- [x] `STANDALONE_BUILD_PLAN.md` — marked superseded by this execution (archived 2026-12-12)
 - [x] `IMPLEMENTATION_DECISIONS.md` — recorded D-3, D-4, D-5 as owner decisions of 2026-11-27

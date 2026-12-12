@@ -1,154 +1,121 @@
-"""Tests for the pure helpers in tools/verify_offline.py and tools/verify_release.py.
+"""Tests for tools/verify_offline.py and tools/verify_release.py.
 
-These cover the portable logic only: interpreter lookup, tool lookup, the
-protected-path list, the protected-diff SKIP decision and the check-line
-format. The whole gate is never run here.
+Each offline check runs on a small fake repository that passes, then on the same
+repository with one thing wrong. The release test inspects the commands; it
+never runs the suites.
 """
 
-import importlib.util
-import subprocess
+import importlib
+import json
 import sys
-import types
 from pathlib import Path
 
 import pytest
 
-TOOLS_DIR = Path(__file__).resolve().parents[2] / "tools"
+ROOT = Path(__file__).resolve().parents[2]
 
 
-def _load_module(name: str):
-    """Load a tools module by name so its functions are callable."""
-    spec = importlib.util.spec_from_file_location(
-        name, TOOLS_DIR / f"{name}.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+@pytest.fixture
+def tools(monkeypatch):
+    """Import tools/ scripts the way `python tools/<name>.py` does."""
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    return importlib.import_module
 
 
-verify_offline = _load_module("verify_offline")
-verify_release = _load_module("verify_release")
+@pytest.fixture
+def repo(tmp_path):
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist" / "index.js").write_text('"https://reactjs.org/docs/error-decoder.html"', encoding="utf-8")
+    tauri = tmp_path / "src-tauri"
+    (tauri / "capabilities").mkdir(parents=True)
+    (tauri / "capabilities" / "default.json").write_text('{"permissions": ["core:default"]}', encoding="utf-8")
+    (tauri / "Cargo.toml").write_text('# no reqwest here\n[dependencies]\nserde = "1"\n', encoding="utf-8")
+    (tmp_path / "requirements.txt").write_text("pypdf>=4.0.0\n", encoding="utf-8")
+    _write_security(tmp_path, csp="default-src 'self'; connect-src 'self' ipc: http://ipc.localhost")
+    return tmp_path
 
 
-def test_find_interpreter_uses_sys_executable_inside_venv(tmp_path, monkeypatch):
-    venv = tmp_path / ".venv"
-    exe = venv / "Scripts" / "python.exe"
-    exe.parent.mkdir(parents=True)
-    exe.touch()
-    monkeypatch.setattr(sys, "executable", str(exe))
-    result = verify_offline.find_interpreter(tmp_path)
-    assert result == exe
+def _write_security(repo, **security):
+    conf = {"app": {"security": security}}
+    (repo / "src-tauri" / "tauri.conf.json").write_text(json.dumps(conf), encoding="utf-8")
 
 
-def test_find_interpreter_windows_falls_back_to_scripts_python(tmp_path, monkeypatch):
-    monkeypatch.setattr(sys, "executable", r"C:\Python313\python.exe")
-    result = verify_offline.find_interpreter(tmp_path, is_windows=True)
-    assert result == tmp_path / ".venv" / "Scripts" / "python.exe"
+def _problems(tools, repo):
+    results = tools("verify_offline").run(repo)
+    assert len(results) == 5, "every check reports, pass or fail"
+    return {name: problems for name, problems in results.items() if problems}
 
 
-def test_find_interpreter_posix_uses_bin_python(tmp_path, monkeypatch):
-    monkeypatch.setattr(sys, "executable", "/usr/bin/python3")
-    result = verify_offline.find_interpreter(tmp_path, is_windows=False)
-    assert result == tmp_path / ".venv" / "bin" / "python"
+def test_a_clean_repository_passes_every_check(tools, repo):
+    assert _problems(tools, repo) == {}
 
 
-def test_find_interpreter_defaults_to_host_os(tmp_path, monkeypatch):
-    """When sys.executable is outside .venv, fallback depends on OS."""
-    monkeypatch.setattr(sys, "executable", r"C:\Python313\python.exe")
-    assert verify_offline.find_interpreter(tmp_path) == tmp_path / ".venv" / "Scripts" / "python.exe"
-    monkeypatch.setattr(verify_offline, "os", types.SimpleNamespace(name="posix"))
-    assert verify_offline.find_interpreter(tmp_path) == tmp_path / ".venv" / "bin" / "python"
+def test_this_repository_passes_every_source_check(tools):
+    problems = _problems(tools, ROOT)
+    # dist/ is a build output, so a fresh clone has none.
+    assert set(problems) <= {"dist-built"}
 
 
-def test_find_tool_finds_python():
-    result = verify_offline.find_tool("python")
-    assert result is not None or verify_offline.find_tool("python3") is not None
+def test_a_missing_bundle_is_reported(tools, repo):
+    (repo / "dist" / "index.js").unlink()
+    (repo / "dist").rmdir()
+    assert set(_problems(tools, repo)) == {"dist-built"}
 
 
-def test_find_tool_returns_none_for_missing():
-    assert verify_offline.find_tool("definitely-not-a-real-tool-xyz") is None
+def test_a_remote_url_in_the_bundle_is_reported_with_its_file(tools, repo):
+    (repo / "dist" / "extra.css").write_text("@import url(https://cdn.example.com/x.css)", encoding="utf-8")
+    problems = _problems(tools, repo)
+    assert set(problems) == {"no-remote-urls"}
+    assert "extra.css" in problems["no-remote-urls"][0]
 
 
-def test_protected_paths_matches_ps1_list():
-    assert verify_offline.protected_paths() == [
-        "AGENTS.md",
-        "Archive/",
-        "tests/fixtures/**",
-        "Agents/tests/fixtures/**",
-        "Agents/config/default-presets.json",
-        "Agents/PROTECTED.sha256",
-        "docs/REDACTIFY_TRD_1_4.md",
-        "docs/REDACTIFY_CONOPS.md",
-        ".github/hooks/**",
-        ".github/agents/**",
-    ]
+@pytest.mark.parametrize(
+    "security",
+    [
+        {"csp": "default-src 'self'; connect-src 'self' https://api.example.com"},
+        {"csp": "default-src *; connect-src 'self'"},
+        {"csp": "default-src 'self'"},
+        {"csp": "default-src 'self'; connect-src 'self'", "dangerousDisableAssetCspModification": True},
+    ],
+    ids=["remote-origin", "open-default", "no-connect-src", "csp-modification-disabled"],
+)
+def test_a_weakened_csp_is_reported(tools, repo, security):
+    _write_security(repo, **security)
+    assert set(_problems(tools, repo)) == {"csp"}
 
 
-def test_evaluate_protected_diff_skip_outside_repo(tmp_path):
-    status, code, lines = verify_offline.evaluate_protected_diff(tmp_path, "git")
-    assert status == "SKIP"
-    assert code is None
-    assert lines == ["protected-diff SKIP (not a git repository: protected files are NOT being checked)"]
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        '[dependencies]\nreqwest = "0.12"\n',
+        '[dependencies]\nweb = { package = "ureq", version = "3" }\n',
+        '[target."cfg(unix)".dependencies]\ncurl = "0.4"\n',
+        '[dependencies.hyper]\nversion = "1"\n',
+    ],
+    ids=["direct", "renamed", "per-platform", "own-table"],
+)
+def test_a_rust_http_client_is_reported(tools, repo, manifest):
+    (repo / "src-tauri" / "Cargo.toml").write_text(manifest, encoding="utf-8")
+    assert set(_problems(tools, repo)) == {"no-http-client"}
 
 
-def test_evaluate_protected_diff_skip_without_git(tmp_path):
-    status, code, lines = verify_offline.evaluate_protected_diff(tmp_path, None)
-    assert status == "SKIP"
-    assert lines == ["protected-diff SKIP (git not found on PATH: protected files are NOT being checked)"]
+def test_a_python_http_client_is_reported(tools, repo):
+    (repo / "requirements.txt").write_text("pypdf\nrequests>=2\n", encoding="utf-8")
+    assert set(_problems(tools, repo)) == {"no-http-client"}
 
 
-def test_evaluate_protected_diff_skip_no_commits(tmp_path, monkeypatch):
-    calls = []
-
-    def fake_git(args):
-        calls.append(args)
-        return subprocess.CompletedProcess(
-            args=args, returncode=0 if len(calls) == 1 else 128, stdout="", stderr=""
-        )
-
-    def subprocess_result(returncode):
-        import subprocess as sp
-
-        return sp.CompletedProcess(args=[], returncode=returncode, stdout="", stderr="")
-
-    monkeypatch.setattr(verify_offline, "_useful_lines", lambda raw: list(raw))
-    monkeypatch.setattr(verify_offline.subprocess, "run", lambda *a, **k: fake_git(args=a[0] if a else k["args"]))
-    status, code, lines = verify_offline.evaluate_protected_diff(tmp_path, "git")
-    assert status == "SKIP"
-    assert lines == ["protected-diff SKIP (no commits yet: nothing to compare against)"]
+def test_a_network_permission_is_reported(tools, repo):
+    (repo / "src-tauri" / "capabilities" / "extra.json").write_text('{"permissions": ["http:default"]}', encoding="utf-8")
+    assert set(_problems(tools, repo)) == {"capabilities"}
 
 
-def test_format_check_line_pads_name_to_18():
-    assert verify_offline.format_check_line("py-syntax", "PASS", 0) == "py-syntax          PASS (exit 0)"
-    assert verify_offline.format_check_line("protected-diff", "FAIL", 2) == "protected-diff     FAIL (exit 2)"
-
-
-def test_run_check_pass_has_no_details():
-    status, code, detail = verify_offline.run_check("noop", [sys.executable, "-c", "pass"])
-    assert status == "PASS"
-    assert code == 0
-    assert detail == []
-
-
-def test_run_check_fail_returns_trimmed_detail():
-    script = "import sys\nfor i in range(30): print('line', i)\nsys.exit(3)"
-    status, code, detail = verify_offline.run_check("boom", [sys.executable, "-c", script])
-    assert status == "FAIL"
-    assert code == 3
-    assert len(detail) == 15
-    assert detail[0] == "line 0"
-
-
-def test_run_check_fail_show_tail_keeps_last_lines():
-    script = "import sys\nfor i in range(30): print('line', i)\nsys.exit(3)"
-    status, code, detail = verify_offline.run_check("boom", [sys.executable, "-c", script], show_tail=True)
-    assert status == "FAIL"
-    assert detail[0] == "line 15"
-    assert detail[-1] == "line 29"
-
-
-def test_run_check_missing_command_returns_127():
-    status, code, detail = verify_offline.run_check("missing", ["definitely-not-a-real-tool-xyz"])
-    assert status == "FAIL"
-    assert code == 127
-    assert detail
+def test_release_commands_give_cargo_the_manifest_before_the_separator(tools):
+    """After `--`, cargo hands the manifest path to rustc or rustfmt and fails."""
+    commands = {name: cmd for name, cmd, _ in tools("verify_release").checks("python")}
+    cargo = [cmd for cmd in commands.values() if cmd[0] == "cargo"]
+    assert len(cargo) == 4
+    for cmd in cargo:
+        before = cmd[: cmd.index("--")] if "--" in cmd else cmd
+        assert "--manifest-path" in before, cmd
+    assert commands["rust-e2e-probes"][-2:] == ["--", "--ignored"]
+    assert commands["offline-review"] == ["python", "tools/verify_offline.py"]

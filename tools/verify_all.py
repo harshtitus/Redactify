@@ -24,24 +24,25 @@ DETAIL_INDENT = "    "
 DETAIL_LIMIT = 15
 PROTECTED_DIFF_FAIL_DETAIL_LIMIT = 5
 
-# Same list as $protected in tools/verify_all.ps1, which is the single source
-# for the protected list. Do not re-list the paths elsewhere.
+# THE SINGLE SOURCE for the protected list, as git pathspecs. Do not re-list the
+# paths in another script; import them.
 _PROTECTED = (
     "AGENTS.md",
-    "tests/fixtures",
-    "Agents/tests/fixtures",
+    "Archive/",
+    "tests/fixtures/**",
+    "Agents/tests/fixtures/**",
     "Agents/config/default-presets.json",
     "Agents/PROTECTED.sha256",
     "docs/REDACTIFY_TRD_1_4.md",
     "docs/REDACTIFY_CONOPS.md",
-    "Archive/",
+    # Holds the Fixer's PreToolUse guard, so a guarded agent cannot disable it.
     ".github/hooks/**",
-    ".github/agents",
+    ".github/agents/**",
 )
 
 
 def protected_paths() -> List[str]:
-    """The protected paths, identical to the .ps1's $protected array."""
+    """The protected paths, as git pathspecs."""
     return list(_PROTECTED)
 
 
@@ -90,6 +91,20 @@ def default_ocr_bin() -> Optional[str]:
     return None
 
 
+def playwright_chromium_installed() -> bool:
+    """Whether Playwright has downloaded Chromium into its per-OS browser folder."""
+    override = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+    if override:
+        browsers = Path(override)
+    elif os.name == "nt":
+        browsers = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "ms-playwright"
+    elif sys.platform == "darwin":
+        browsers = Path.home() / "Library" / "Caches" / "ms-playwright"
+    else:
+        browsers = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "ms-playwright"
+    return any(path.is_dir() for path in browsers.glob("chromium*"))
+
+
 def resolve_tool_cmd(cmd: Sequence[str]) -> Optional[List[str]]:
     """Replace a bare command name with its full PATH resolution.
 
@@ -125,6 +140,7 @@ def run_check(name: str, cmd: Sequence[str], show_tail: bool = False) -> Tuple[s
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            encoding="utf-8",
             errors="replace",
         )
         code = proc.returncode
@@ -143,8 +159,8 @@ def run_check(name: str, cmd: Sequence[str], show_tail: bool = False) -> Tuple[s
 def evaluate_protected_diff(repo_root: Path, git_exe: str) -> Tuple[str, Optional[int], List[str]]:
     """Protected-paths diff. Returns (status, exit code, output lines).
 
-    Status is 'SKIP' (not a repo / no commits), 'FAIL' (git error),
-    'CHANGED' (protected files touched) or 'PASS' (clean). The returned lines
+    Status is 'SKIP' (not a repo / no commits), 'FAIL' (git error or protected
+    files touched) or 'PASS' (clean). The returned lines
     are already formatted and printed as-is, matching the .ps1's plain
     'protected-diff ...' lines.
     """
@@ -194,6 +210,27 @@ def evaluate_protected_diff(repo_root: Path, git_exe: str) -> Tuple[str, Optiona
     return "PASS", 0, ["protected-diff clean"]
 
 
+# (name, command, whether the useful output comes last)
+Check = Tuple[str, List[str], bool]
+
+
+def run_checks(checks: Sequence[Check]) -> bool:
+    """Run the checks in order, print one line each, and say whether all passed."""
+    passed = True
+    for name, cmd, show_tail in checks:
+        resolved = resolve_tool_cmd(cmd)
+        if resolved is None:
+            status, code, detail = "FAIL", 127, ["'{}' not found on PATH".format(cmd[0])]
+        else:
+            status, code, detail = run_check(name, resolved, show_tail=show_tail)
+        # Flushed: a check can take minutes, and a piped gate would look hung.
+        print(format_check_line(name, status, code), flush=True)
+        for line in detail:
+            print(DETAIL_INDENT + line)
+        passed = passed and code == 0
+    return passed
+
+
 def ensure_ocr_env() -> None:
     """Set REDACTIFY_OCR_BIN if unset and the default install path exists.
 
@@ -220,10 +257,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     py = str(find_interpreter(repo_root))
     manifest = "src-tauri/Cargo.toml"
-    failed = False
     warned = False
 
-    checks: List[Tuple[str, List[str], bool]] = [
+    # Checker output can hold characters a Windows console code page cannot print.
+    sys.stdout.reconfigure(errors="replace")
+
+    passed = run_checks([
         ("py-syntax", [py, "tools/check_syntax.py"], False),
         ("cargo-check", ["cargo", "check", "--manifest-path", manifest, "--message-format=short", "-q"], False),
         ("tsc", ["npx", "tsc", "--noEmit", "--pretty", "false"], False),
@@ -231,19 +270,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         # type-checks src/ but runs no tests, so 35 failing vitest cases still
         # printed RESULT: PASS.
         ("vitest", ["npx", "vitest", "run", "--reporter=basic"], True),
-    ]
-
-    for name, cmd, show_tail in checks:
-        resolved = resolve_tool_cmd(cmd)
-        if resolved is None:
-            status, code, detail = "FAIL", 127, ["'{}' not found on PATH".format(cmd[0])]
-        else:
-            status, code, detail = run_check(name, resolved, show_tail=show_tail)
-        print(format_check_line(name, status, code))
-        if code != 0:
-            failed = True
-            for line in detail:
-                print(DETAIL_INDENT + line)
+    ])
 
     # OCR is required (owner decision 2026-11-15): a missing Tesseract FAILS
     # the gate instead of letting pytest skip the OCR tests. Probed through
@@ -253,46 +280,38 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "import pytesseract; from redactify.formats.image_format import configure_tesseract; "
         "configure_tesseract(); print(pytesseract.get_tesseract_version())"
     )
-    name, cmd, show_tail = "ocr-engine", [py, "-c", ocr_probe], False
-    status, code, detail = run_check(name, cmd, show_tail=show_tail)
-    print(format_check_line(name, status, code))
-    if code != 0:
-        failed = True
-        for line in detail:
-            print(DETAIL_INDENT + line)
+    passed &= run_checks([("ocr-engine", [py, "-c", ocr_probe], False)])
 
     if not args.skip_quality_gates:
-        for name, cmd, show_tail in [
+        passed &= run_checks([
             ("quality-gates", [py, "tools/verify_quality_gates.py"], True),
             ("qg-lang-py", [py, "tools/verify_quality_gates.py", "--language-checkers", "--skip-rust"], True),
             ("audit-cov", [py, "tools/audit_test_coverage.py"], True),
-        ]:
-            resolved = resolve_tool_cmd(cmd)
-            if resolved is None:
-                status, code, detail = "FAIL", 127, ["'{}' not found on PATH".format(cmd[0])]
-            else:
-                status, code, detail = run_check(name, resolved, show_tail=show_tail)
-            print(format_check_line(name, status, code))
-            if code != 0:
-                failed = True
-                for line in detail:
-                    print(DETAIL_INDENT + line)
+        ])
 
     if not args.quick:
-        for name, cmd, show_tail in [
+        passed &= run_checks([
             ("cargo-test", ["cargo", "test", "--manifest-path", manifest, "-q"], True),
             ("pytest", [py, "-m", "pytest", "-q"], True),
-        ]:
-            exe_missing = find_tool(cmd[0]) is None and cmd[0] != py
-            if exe_missing:
-                status, code, detail = "FAIL", 127, ["'{}' not found on PATH".format(cmd[0])]
-            else:
-                status, code, detail = run_check(name, cmd, show_tail=show_tail)
-            print(format_check_line(name, status, code))
-            if code != 0:
-                failed = True
-                for line in detail:
-                    print(DETAIL_INDENT + line)
+        ])
+        # Redirected for this check only, so it never replaces a test-1.pdf in
+        # the root and the suites above keep the caller's own value.
+        review_dir = repo_root / "out_review" / "verify_redactify"
+        review_dir.mkdir(parents=True, exist_ok=True)
+        previous_out = os.environ.get("REDACTIFY_OUT")
+        os.environ["REDACTIFY_OUT"] = str(review_dir / "test-1.pdf")
+        passed &= run_checks([("verify-pdf", [py, "tools/verify_redactify.py"], True)])
+        if previous_out is None:
+            del os.environ["REDACTIFY_OUT"]
+        else:
+            os.environ["REDACTIFY_OUT"] = previous_out
+        # UI end-to-end tests need a browser that is downloaded separately.
+        if playwright_chromium_installed():
+            passed &= run_checks([("ui-e2e", ["npx", "playwright", "test"], True)])
+        else:
+            print(
+                "{:<18} SKIP (Playwright Chromium not installed; run: npx playwright install chromium)".format("ui-e2e")
+            )
 
     # Protected paths must be untouched. CHANGED is expected only if YOU
     # edited one. Needs a git repository with at least one commit; without one
@@ -301,12 +320,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     status, code, lines = evaluate_protected_diff(repo_root, git_exe)
     for line in lines:
         print(line)
-    if status in ("FAIL", "CHANGED"):
-        failed = True
+    if status == "FAIL":
+        passed = False
     elif status == "SKIP":
         warned = True
 
-    if failed:
+    if not passed:
         print("RESULT: FAIL")
         return 1
     if warned:

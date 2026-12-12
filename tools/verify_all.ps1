@@ -82,6 +82,12 @@ if (-not $SkipQualityGates) {
 if (-not $Quick) {
     Invoke-Check 'cargo-test' 'cargo' @('test', '--manifest-path', $manifest, '-q') -ShowTail
     Invoke-Check 'pytest'     $py     @('-m', 'pytest', '-q') -ShowTail
+    # Redacts the reference test.pdf and measures the result with independent PDF
+    # readers. Written to out_review so it never replaces a test-1.pdf in the root.
+    $previousOut = $env:REDACTIFY_OUT
+    $env:REDACTIFY_OUT = Join-Path $repoRoot 'out_review\verify_redactify\test-1.pdf'
+    Invoke-Check 'verify-pdf' $py     @('tools/verify_redactify.py') -ShowTail
+    $env:REDACTIFY_OUT = $previousOut
     # UI end-to-end tests (DEF-12, D-115): Playwright in Chromium against the
     # dev server with a fake backend. Skipped, and said so, when the browser
     # has not been downloaded (`npx playwright install chromium`).
@@ -97,22 +103,14 @@ if (-not $Quick) {
 # Needs a git repository with at least one commit; without one it cannot check,
 # and says so instead of failing.
 #
-# THIS ARRAY IS THE SINGLE SOURCE for the protected list. AGENTS.md and the
-# custom agents reference it by name; do not re-list the paths elsewhere.
-$protected = @(
-    'AGENTS.md',
-    'Archive/',
-    'tests/fixtures/**',
-    'Agents/tests/fixtures/**',
-    'Agents/config/default-presets.json',
-    'Agents/PROTECTED.sha256',
-    'docs/REDACTIFY_TRD_1_4.md',
-    'docs/REDACTIFY_CONOPS.md',
-    # The Fixer's PreToolUse guard. Protected so a guarded agent cannot disable
-    # its own guard.
-    '.github/hooks/**',
-    '.github/agents/**'
-)
+# The list itself lives in tools/verify_all.py. An unreadable or empty list fails
+# the gate: git would otherwise compare against nothing and report it clean.
+$protected = @(& $py -B -c "import sys; sys.path.insert(0, 'tools'); import verify_all; print('\n'.join(verify_all.protected_paths()))")
+if ($LASTEXITCODE -ne 0 -or $protected.Count -eq 0) {
+    'protected-diff FAIL (cannot read the protected list from tools/verify_all.py)'
+    'RESULT: FAIL'
+    exit 1
+}
 & git rev-parse --is-inside-work-tree *> $null
 $inRepo = ($LASTEXITCODE -eq 0)
 $hasCommit = $false
