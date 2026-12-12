@@ -495,6 +495,7 @@ commands/mod.rs            Typed Tauri commands
 commands/recovery.rs       Recovery commands
 commands/redaction.rs      Redaction commands
 commands/reference.rs      Job-scoped reference lists
+commands/regions.rs        Manual region commands and the page preview (section 80)
 commands/rules.rs          Rule and preset commands
 commands/settings.rs       Settings commands
 commands/verification.rs   Verification commands
@@ -509,6 +510,7 @@ engine/overlap.rs          Deterministic overlap resolution
 engine/pipeline.rs         The end-to-end pipeline
 engine/replacement.rs      Replacement application
 engine/residual.rs         Residual-risk warnings
+engine/resources/          Embedded word lists for semantic labels
 engine/semantic.rs         Semantic label derivation for redaction rules
 error.rs                   Structured error types
 formats/csv_format.rs      CSV adapter
@@ -523,6 +525,7 @@ formats/pdf.rs             PDF adapter
 formats/pdf_rehydrate.rs   PDF adapter for rehydration (PDFium)
 formats/pdf_filters.rs     Decoding PDF stream filters for the verification raw scan
 formats/pptx.rs            PPTX adapter
+formats/regions.rs         Manual region redaction (section 80)
 formats/system_fonts.rs    System-font tag rendering
 formats/tag_fit.rs         Fitting a replacement tag into the width of the value it replaced
 formats/text.rs            Plain text adapter
@@ -538,6 +541,7 @@ placeholder/identifier.rs  Placeholder identifier construction and syntax valida
 placeholder/mapping.rs     Placeholder data models
 placeholder/mod.rs         Placeholder management
 placeholder/validation.rs  Placeholder configuration validation
+preset_words.rs            The user's own words for built-in presets (59.8)
 presets.rs                 Built-in detection presets
 reconciliation/mod.rs      The reconciliation engine
 recovery/marker.rs         The in-document provenance marker
@@ -587,7 +591,7 @@ planned structure that was never built: it named `public/`, `src/features/`,
 `crypto/`, `recovery/`, `verification/`, `storage/` and `models/` into many
 files. The crate keeps `verification/`, `storage/` and `models.rs` as single
 modules; `crypto/` has `v4.rs` and `recovery/` has `parts.rs` and `marker.rs`.
-The tree was generated from the repository on 2026-11-30.
+The tree was generated from the repository on 2026-11-30 and checked again on 2026-12-12.
 
 **Decision (1.2): the document follows the code.** The tree below is normative
 and the 1.1 tree is withdrawn. Restructuring a working tree to match a draft
@@ -608,7 +612,6 @@ redactify/
   tests/          Python test suite, fixtures and traceability data
   tools/          verification gate (verify_all.ps1) and audit scripts
   scripts/        helper scripts
-  skills/         agent skill files
   Agents/         historical build pack (not current)
   Archive/        quarantined and superseded files, if present
   src/            React and TypeScript frontend
@@ -617,12 +620,12 @@ redactify/
       ActionBar, AiAssistDialog, AiHandoff, AppFooter, CandidateReview,
       DocumentPreview, ErrorBoundary, FileToolbar, Header, MatchSummary,
       MatchViewer, PresetSelector, RecoveryDialog, RedactionPanel,
-      ReferenceLists, ReplacementModeSelector, RuleEditor, RuleList,
+      ReferenceLists, RegionTool, ReplacementModeSelector, RuleEditor, RuleList,
       RulesPanel, SettingsDialog, VerificationPanel, dialogs
     services/
       aiAssistedService, candidateService, documentService, jobService,
       partialWordMatches, presetTrustService, recoveryService,
-      redactionService, referenceService, ruleService, savePath,
+      redactionService, referenceService, regionService, ruleService, savePath,
       settingsService, tauriClient
     stores/
       applicationStore, documentStore, ruleStore, settingsStore
@@ -636,17 +639,19 @@ redactify/
     vendor/ocrs/  patched OCR engine (2.1, 35)
     src/          see 3.4
     examples/
-      ai_assisted_review, export_presets, gui_job,
-      regenerate_test1, regenerate_test1_docx, rehydrate_pdf_review, review_jobs
+      ai_assisted_review, export_presets, gui_job, regenerate_test1,
+      regenerate_test1_docx, regions_review, rehydrate_pdf_review, review_jobs
     tests/
       ai_assisted_end_to_end, candidates_end_to_end, candidates_eval,
-      d134_pdf_stream_verification, d135_pdf_attachment_removal,
-      def15_text_formats, def17_preset_pins, def3_reference_lists,
-      def5_rule_fields, dev15_format_gate, dev27_reconciliation_cases,
-      dev3_recovery_retention, dev4_partial_output, docx_end_to_end,
-      docx_restore, page_count, pdf_bookmark_redaction, pdf_rehydration,
-      presets_data, restore_destination, service_api,
-      verification_notice_codes
+      docx_end_to_end, docx_restore, format_rehydration,
+      image_reversible_refused, manual_region_redaction, page_count,
+      partial_output, pdf_attachment_removal, pdf_bookmark_redaction,
+      pdf_deep_nesting, pdf_encrypted, pdf_rehydration,
+      pdf_stream_verification, preset_pins, preset_rules_are_patterns,
+      preset_words_store, presets_data, reconciliation_cases,
+      recovery_retention, reference_lists, rehydration_format_gate,
+      restore_destination, rule_fields, scanned_pdf_restore, service_api,
+      user_preset_words, verification_notice_codes
 ```
 
 The tree omits generated and working directories (`node_modules/`, `dist/`,
@@ -1849,7 +1854,7 @@ attached files wherever they are referenced (the name tree, file-attachment
 annotations and associated files), XMP metadata on the document, pages and other
 objects, form fields and non-link annotations. Every object the trailer no longer
 reaches is then dropped before the file is written
-(`src-tauri/tests/d135_pdf_attachment_removal.rs`). The attached content is not
+(`src-tauri/tests/pdf_attachment_removal.rs`). The attached content is not
 inspected or redacted; it is removed, in reversible jobs too, and the redacted PDF
 does not carry it.
 
@@ -1927,7 +1932,7 @@ Text can be fragmented across multiple XML runs.
 
 Matching must therefore operate on reconstructed logical text while retaining a mapping back to XML nodes.
 
-Current behaviour (`formats/docx.rs`, `formats/tag_fit.rs`): segments are per paragraph, and `DocumentLocation::Word` names the real run a match came from. A written tag is fitted to the run so it does not re-wrap the paragraph (reduced `w:sz`, with a 9 pt floor), and the fit is recorded in an XML comment so a reversible job can undo it exactly; an irreversible job's output has those comments removed before save (D-27). Every `docProps/core.xml` property is blanked whether or not a rule matched (D-23). Embedded raster images are read by OCR and matched words painted out (36). In a reversible job the original `docProps/*` parts and any `word/media/*` image the job changed are kept in the encrypted payload and written back on restore (43.4, D-74, D-75).
+Current behaviour (`formats/docx.rs`, `formats/tag_fit.rs`): segments are per paragraph, and `DocumentLocation::Word` names the real run a match came from. A written tag is fitted to the run so it does not re-wrap the paragraph (reduced `w:sz`, with a 9 pt floor), and the fit is recorded in an XML comment so a reversible job can undo it exactly; an irreversible job's output has those comments removed before save (D-27). Every `docProps/core.xml` property is blanked whether or not a rule matched (D-23), and so are the string values of `docProps/app.xml` and `docProps/custom.xml`. Embedded raster images are read by OCR and matched words painted out (36). In a reversible job the original `docProps/*` parts and any `word/media/*` image the job changed are kept in the encrypted payload and written back on restore (43.4, D-74, D-75).
 
 Current behaviour (D-127): run text is decoded from XML character references before matching (`Smith &amp; Sons` is matched as `Smith & Sons`), and each edit is spliced into the raw XML through a decoded-to-raw offset map, so a replacement or restored value is encoded exactly once and untouched text stays byte-identical. Before D-127 a value containing `&`, `<`, `>` or a quote was not matched, and so not redacted.
 
@@ -2234,7 +2239,7 @@ No format is declared supported for rehydration until its adapter has been opene
 
 | Format | Rating |
 |---|---|
-| DOCX, TXT, Markdown, CSV (and TSV), JSON, HTML, PPTX, XLSX | **Supported for rehydration** in release 1 (owner decision D-E = A, widened by D-116 for CSV, JSON and HTML and by D-128 for PPTX and XLSX, evidence `src-tauri/tests/def15_text_formats.rs`; round-trip evidence in `src-tauri/tests/ai_assisted_end_to_end.rs`, `docx_end_to_end.rs`, `tools/verify_ai_assisted.py`, D-48) |
+| DOCX, TXT, Markdown, CSV (and TSV), JSON, HTML, PPTX, XLSX | **Supported for rehydration** in release 1 (owner decision D-E = A, widened by D-116 for CSV, JSON and HTML and by D-128 for PPTX and XLSX, evidence `src-tauri/tests/format_rehydration.rs`; round-trip evidence in `src-tauri/tests/ai_assisted_end_to_end.rs`, `docx_end_to_end.rs`, `tools/verify_ai_assisted.py`, D-48) |
 | PDF | **Supported for rehydration, text only** (owner decision D-138, closing the PDF part of DEF-15; evidence `src-tauri/tests/pdf_rehydration.rs`, `src-tauri/examples/rehydrate_pdf_review.rs`). See the PDF paragraph below |
 | Images | Not supported for rehydration or exact restoration: a reversible job is refused (D-141, DEF-15) |
 
@@ -4237,9 +4242,9 @@ Test at minimum:
 24. Unsupported embedded content.
 25. Recovery package for another document.
 
-Coverage as of 2026-11-30: `reconciliation::tests` and `src-tauri/tests/ai_assisted_end_to_end.rs` cover cases 1 to 10, 17, 20 to 22 and 25 by name; `reconciliation::dev27_named_cases` and `src-tauri/tests/dev27_reconciliation_cases.rs` cover 11 to 16, 18 and 19 (D-108; 15 and 16 are refused by the D-66 gate). Cases 23 and 24 are covered only through the general adapter tests.
+Coverage as of 2026-11-30: `reconciliation::tests` and `src-tauri/tests/ai_assisted_end_to_end.rs` cover cases 1 to 10, 17, 20 to 22 and 25 by name; `reconciliation::dev27_named_cases` and `src-tauri/tests/reconciliation_cases.rs` cover 11 to 16, 18 and 19 (D-108; 15 and 16 are refused by the D-66 gate). Cases 23 and 24 are covered only through the general adapter tests.
 
-Current behaviour (D-128): with PPTX and XLSX rated, cases 15 and 16 are exact matches when a tag moves to another spreadsheet cell or slide (`src-tauri/tests/dev27_reconciliation_cases.rs`); a returned PDF is still refused before it is opened.
+Current behaviour (D-128): with PPTX and XLSX rated, cases 15 and 16 are exact matches when a tag moves to another spreadsheet cell or slide (`src-tauri/tests/reconciliation_cases.rs`); a returned PDF is still refused before it is opened.
 
 ## 63.4. Restoration Tests
 
@@ -4807,8 +4812,6 @@ Decisions D-118 to D-130 (2026-11-30, `docs/IMPLEMENTATION_DECISIONS.md`) resolv
 | Q-J | Preset schema versioning | A, additive optional fields, `schema_version` stays 1 | 13.0.2 |
 | Q-K | High-risk taxonomy | C, user-marked only, never set by a preset | 13.0.2, 46.6 |
 | Q-L | Jurisdiction data source | A, per-jurisdiction JSON preset packs | 59.3 |
-
-Code comments that cite "D-I A" or "D-K C" refer to the WP1 letters.
 
 **Later implementation decisions that this document absorbs:** D-60 (grouping policy, superseded by D-H and D-100), D-68 (confirmable altered tags, 45.6, 46.4), D-69 (format 3 for every reversible job, format 4 writer gated), D-70 and D-73 (format 4 cryptographic design, 48.5), D-71 (one value key in both paths), D-72 (KDF bounds and secret handling, 50, 53), D-74 and D-75 (original parts, 43.4), D-76 (partial-word warning, 58), D-77 (verification counting, 69), D-3 (Python not shipped, 73).
 

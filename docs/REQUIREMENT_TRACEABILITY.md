@@ -318,9 +318,9 @@ Requirements UW-1 to UW-10. They are not in the §52 testing table or `docs/TEST
 
 | Id | Requirement | Test |
 |---|---|---|
-| UW-1 | One word or phrase per line; blank lines, `#` lines, padding and case-insensitive duplicates are dropped | `src-tauri/src/presets_extra.rs` unit tests |
-| UW-2 | A file over 1 MiB, over 1000 words or holding a word over 100 characters or with a control character adds nothing and is reported without repeating a word | `presets_extra.rs` unit tests; `src-tauri/tests/user_preset_words.rs` `an_oversized_file_adds_nothing_and_says_why` |
-| UW-3 | Words become whole-word, case-insensitive, literal rules, split so each pattern is within 4096 characters | `presets_extra.rs` unit tests |
+| UW-1 | One word or phrase per line; blank lines, `#` lines, padding and case-insensitive duplicates are dropped | `src-tauri/src/preset_words.rs` unit tests |
+| UW-2 | A file over 1 MiB, over 1000 words or holding a word over 100 characters or with a control character adds nothing and is reported without repeating a word | `preset_words.rs` unit tests; `src-tauri/tests/user_preset_words.rs` `an_oversized_file_adds_nothing_and_says_why` |
+| UW-3 | Words become whole-word, case-insensitive, literal rules, split so each pattern is within 4096 characters | `preset_words.rs` unit tests |
 | UW-4 | `load_presets` merges a preset's file into that preset, and a scan finds the words through the command path | `user_preset_words.rs` `a_words_file_is_merged_and_found_by_a_scan` |
 | UW-5 | A word list cannot make the rule set invalid, whatever it holds, including a word equal to the label | `user_preset_words.rs` `any_word_list_still_makes_a_valid_rule_set` |
 | UW-6 | The Presets tab shows the folder and counts, reloads on request, and sends the rule's own `match_type` | `src/stores/ruleStore.test.ts`; `src/components/PresetSelector/PresetSelector.words.test.tsx` |

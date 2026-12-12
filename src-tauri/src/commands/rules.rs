@@ -936,7 +936,7 @@ pub fn load_presets(
 /// The built-in presets plus any the user saved (PRD FR-011..FR-014).
 pub fn load_presets_impl(session: &Session) -> Result<serde_json::Value> {
     let mut value = crate::presets::as_json();
-    value["presets_folder"] = crate::presets_extra::folder()
+    value["presets_folder"] = crate::preset_words::folder()
         .map_or(serde_json::Value::Null, |path| {
             path.to_string_lossy().into_owned().into()
         });
@@ -950,7 +950,7 @@ pub fn load_presets_impl(session: &Session) -> Result<serde_json::Value> {
                 .as_str()
                 .unwrap_or("pii")
                 .to_string();
-            let extra = crate::presets_extra::load(&id, &category);
+            let extra = crate::preset_words::load(&id, &category);
             preset["extra_words"] = extra.words.into();
             preset["extra_words_problem"] = extra.problem.into();
             if let Some(rules) = preset["rules"].as_array_mut() {

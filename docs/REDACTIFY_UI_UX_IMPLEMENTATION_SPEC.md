@@ -60,6 +60,8 @@ No cloud document processing, remote OCR, CDN runtime dependencies, telemetry, o
 
 # 3. Target Repository Architecture
 
+> **Superseded for file layout** by section 5 of `REDACTIFY_TRD_1_4.md`, which records the shipped tree. The tree below was an early target and was not built. The separation of layers it asks for still applies.
+
 ```text
 redactify/
 ├── src/
