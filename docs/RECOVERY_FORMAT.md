@@ -43,7 +43,9 @@ files written by an older one (TRD §41).
 
 ## Encrypted payload
 
-The ciphertext decrypts to a JSON document, `RecoveryPayload` (payload version **2**):
+The ciphertext decrypts to a JSON document, `RecoveryPayload`. Release 1 writes payload **format 3**
+for every reversible job (below). Formats 1 and 2 are read only; format 4 is written only by a
+`recovery-v4` build. The base shape shared by all formats is shown here as format 2:
 
 ```json
 {
@@ -72,8 +74,8 @@ The ciphertext decrypts to a JSON document, `RecoveryPayload` (payload version *
 
 ### Payload fields
 
-- `format_version` — payload schema version (currently `2`). A container whose payload version
-  differs is rejected with `INVALID_RECOVERY_FILE`. Version 1 entries (empty `replacement`) are
+- `format_version` — payload schema version. Formats 1–3 (envelope 1) and 4 (envelope 2) are
+  accepted; any other is rejected with `INVALID_RECOVERY_FILE`. Version 1 entries (empty `replacement`) are
   still understood by restoration, which skips them (TRD §38.2).
 - `document` — identity and integrity hashes. Both hashes are stored **inside** the authenticated
   payload, and the outer validation compares them with the decrypted copies (they must agree).
