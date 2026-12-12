@@ -16,9 +16,11 @@ What changed (every change is marked `REDACTIFY PATCH` in the source):
 2. `src/recognition.rs`: `LineRecResult` gains `step_probs`, computed from the
    log-probability matrix the CTC decoder already receives
    (`exp(input_seq[[step.pos, step.label]])`), and stored on each `TextChar`.
+3. `src/recognition.rs`: the import `use core::f32;` is removed, because it made
+   `f32::NEG_INFINITY` name a constant that Rust 1.100 deprecates. Same value.
 
 Nothing else is modified. No new dependency, no network use, no model change.
-To upgrade `ocrs`: re-copy the new version, re-apply the two edits above, and
+To upgrade `ocrs`: re-copy the new version, re-apply the edits above, and
 run the ocrs unit tests and Redactify's `formats::ocr` tests.
 
 ## Licence files (2026-12-03)

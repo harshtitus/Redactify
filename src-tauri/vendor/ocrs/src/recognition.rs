@@ -1,4 +1,5 @@
-use core::f32;
+// REDACTIFY PATCH: `use core::f32;` removed. It made `f32::NEG_INFINITY` name the
+// module constant that Rust 1.100 deprecates, and CI treats warnings as errors.
 use std::collections::HashMap;
 
 use rayon::prelude::*;
