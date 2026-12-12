@@ -872,6 +872,8 @@ impl PdfAdapter {
                                 .collect(),
                         ),
                     );
+                    let descriptor = self.document.add_object(font_descriptor(system));
+                    dictionary.set("FontDescriptor", Object::Reference(descriptor));
                 }
                 let id = self.document.add_object(dictionary);
                 (*resource, id)
@@ -1863,6 +1865,48 @@ fn page_base_font_of(run: &TextRun, metrics: Option<&BTreeMap<String, FontMetric
         .and_then(|name| metrics.and_then(|metrics| metrics.get(name)))
         .map(|font_metrics| font_metrics.base_font.clone())
         .unwrap_or_default()
+}
+
+/// The `/FontDescriptor` of an installed font a tag is drawn in.
+///
+/// A reader that lacks the font, or is not told its height, substitutes from
+/// this. Only the standard-14 fonts may go without one.
+fn font_descriptor(system: &system_fonts::SystemFont) -> lopdf::Dictionary {
+    const FIXED_PITCH: i64 = 1;
+    const SERIF: i64 = 1 << 1;
+    const NONSYMBOLIC: i64 = 1 << 5;
+    const ITALIC: i64 = 1 << 6;
+
+    let standard = FallbackFont::closest_to(&system.base_font).base_font;
+    let name = system.base_font.to_ascii_lowercase();
+    let italic = name.contains("italic") || name.contains("oblique");
+    let mut flags = NONSYMBOLIC;
+    if system.is_fixed_pitch() {
+        flags |= FIXED_PITCH;
+    }
+    if standard.starts_with("Times") {
+        flags |= SERIF;
+    }
+    if italic {
+        flags |= ITALIC;
+    }
+
+    let mut descriptor = lopdf::Dictionary::new();
+    descriptor.set("Type", "FontDescriptor");
+    descriptor.set("FontName", system.base_font.as_str());
+    descriptor.set("Flags", flags);
+    descriptor.set(
+        "FontBBox",
+        Object::Array(system.bounding_box().into_iter().map(Object::Real).collect()),
+    );
+    descriptor.set("Ascent", Object::Real(system.ascent()));
+    descriptor.set("Descent", Object::Real(-system.descent()));
+    descriptor.set("CapHeight", Object::Real(system.cap_height()));
+    // `font-kit` reports neither value. Both are required and only steer a
+    // substitute font, so typical figures are enough.
+    descriptor.set("ItalicAngle", if italic { -12 } else { 0 });
+    descriptor.set("StemV", if standard.ends_with("Bold") { 140 } else { 80 });
+    descriptor
 }
 
 /// The vertical box a font is drawn in, as `(ascent, descent)` fractions of the
@@ -5906,6 +5950,58 @@ mod tests {
             text.contains("Full Project") && text.contains("[NOUN-0001]"),
             "got: {text}"
         );
+    }
+
+    /// Without a descriptor a reader guesses the font's height and style: it
+    /// drew Calibri tags in a Times look-alike and put each tag's box over the
+    /// line above.
+    #[test]
+    fn a_system_tag_font_carries_a_descriptor_and_a_standard_one_does_not() {
+        let mut adapter = adapter_with_page(b"BT ET", BTreeMap::new());
+        let page_id = *adapter.document.get_pages().get(&1).expect("page 1");
+        let number = |dictionary: &lopdf::Dictionary, key: &[u8]| -> f32 {
+            dictionary.get(key).and_then(Object::as_float).expect("a number")
+        };
+
+        for system in system_fonts::table().values() {
+            let name = system.base_font.as_str();
+            adapter
+                .add_fallback_fonts(page_id, &[("RdxUnderTest", name)])
+                .expect("font added");
+            let fonts = adapter.document.get_page_fonts(page_id).expect("fonts");
+            let font = fonts[b"RdxUnderTest".as_slice()];
+            let id = font
+                .get(b"FontDescriptor")
+                .and_then(Object::as_reference)
+                .unwrap_or_else(|_| panic!("{name} has no indirect /FontDescriptor"));
+            let descriptor = adapter.document.get_dictionary(id).expect("descriptor");
+
+            assert_eq!(
+                descriptor.get(b"FontName").and_then(Object::as_name).ok(),
+                Some(name.as_bytes()),
+                "the descriptor must name its font"
+            );
+            assert!((number(descriptor, b"Ascent") - system.ascent()).abs() < 0.01);
+            assert!((number(descriptor, b"Descent") + system.descent()).abs() < 0.01);
+            for key in [&b"StemV"[..], b"CapHeight", b"ItalicAngle"] {
+                number(descriptor, key);
+            }
+            let bbox = descriptor.get(b"FontBBox").and_then(Object::as_array).expect("a box");
+            assert_eq!(bbox.len(), 4);
+
+            let flags = descriptor.get(b"Flags").and_then(Object::as_i64).expect("flags");
+            let italic = name.to_ascii_lowercase().contains("italic");
+            assert_eq!(flags & 64 != 0, italic, "{name} italic flag");
+            assert!(flags & 32 != 0, "{name} uses a Latin encoding");
+        }
+
+        adapter
+            .add_fallback_fonts(page_id, &[("RdxTimes", "Times-Roman")])
+            .expect("font added");
+        if !system_fonts::table().contains_key("Times-Roman") {
+            let fonts = adapter.document.get_page_fonts(page_id).expect("fonts");
+            assert!(!fonts[b"RdxTimes".as_slice()].has(b"FontDescriptor"));
+        }
     }
 
     #[test]

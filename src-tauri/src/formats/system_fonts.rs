@@ -49,6 +49,10 @@ pub struct SystemFont {
     ascent: f32,
     /// The font's descent, as a positive magnitude in 1/1000 em.
     descent: f32,
+    /// The height of a capital letter, in 1/1000 em.
+    cap_height: f32,
+    /// The box around every glyph, `[left, bottom, right, top]`, in 1/1000 em.
+    bounding_box: [f32; 4],
 }
 
 impl SystemFont {
@@ -81,6 +85,21 @@ impl SystemFont {
     /// The descent, as a positive magnitude in 1/1000 em.
     pub fn descent(&self) -> f32 {
         self.descent
+    }
+
+    /// The height of a capital letter, in 1/1000 em.
+    pub fn cap_height(&self) -> f32 {
+        self.cap_height
+    }
+
+    /// The box around every glyph, `[left, bottom, right, top]`, in 1/1000 em.
+    pub fn bounding_box(&self) -> [f32; 4] {
+        self.bounding_box
+    }
+
+    /// Whether every character a tag can hold has the same width.
+    pub fn is_fixed_pitch(&self) -> bool {
+        self.widths.windows(2).all(|pair| pair[0] == pair[1])
     }
 
     /// The ASCII width table in 1/1000 em, for a metrics map entry.
@@ -185,6 +204,13 @@ fn record_font(font: SystemLoader, fonts: &mut BTreeMap<String, SystemFont>) {
             widths,
             ascent: metrics.ascent * scale,
             descent: (metrics.descent * scale).abs(),
+            cap_height: metrics.cap_height * scale,
+            bounding_box: [
+                metrics.bounding_box.min_x() * scale,
+                metrics.bounding_box.min_y() * scale,
+                metrics.bounding_box.max_x() * scale,
+                metrics.bounding_box.max_y() * scale,
+            ],
         },
     );
 }
