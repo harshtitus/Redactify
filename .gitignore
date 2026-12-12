@@ -43,6 +43,7 @@ Backup
 Docker
 # Quarantine area (AGENTS.md rule 11): local only, never committed.
 Archive/*
+docs/Future_Implementation_Briefs/
 
 # --- Runtime artifacts produced while using or testing the app --------------
 # Redacted documents, recovery containers and restored documents must never
