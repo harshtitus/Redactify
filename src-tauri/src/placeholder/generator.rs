@@ -49,20 +49,18 @@ impl PlaceholderGenerator {
     where
         I: IntoIterator<Item = &'a str>,
     {
-        for token in contents
-            .into_iter()
-            .flat_map(|content| {
-                collision::identifier_tokens(
-                    content,
-                    &self.config.prefix,
-                    &self.config.separator,
-                    identifier::MAX_IDENTIFIER_LEN,
-                )
-            })
-        {
+        for token in contents.into_iter().flat_map(|content| {
+            collision::identifier_tokens(
+                content,
+                &self.config.prefix,
+                &self.config.separator,
+                identifier::MAX_IDENTIFIER_LEN,
+            )
+        }) {
             // Compared without brackets, so a bare `RDT-PERSON-0001` already
             // in the document still blocks `[RDT-PERSON-0001]`.
-            self.used.insert(identifier::unbracketed(&token).to_string());
+            self.used
+                .insert(identifier::unbracketed(&token).to_string());
         }
     }
 
@@ -83,7 +81,10 @@ impl PlaceholderGenerator {
             let sequence = self.next_sequence;
             let candidate = identifier::build_identifier(&self.config, category, sequence);
             self.next_sequence += 1;
-            if self.used.insert(identifier::unbracketed(&candidate).to_string()) {
+            if self
+                .used
+                .insert(identifier::unbracketed(&candidate).to_string())
+            {
                 return Ok((candidate, collided));
             }
             collided = true;

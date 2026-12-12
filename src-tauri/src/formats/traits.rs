@@ -231,24 +231,24 @@ pub trait DocumentAdapter {
         false
     }
 
-        /// Whether annotations and comments were inspected (TRD section 27).
-        ///
-        /// The default is `false`: an adapter that does not inspect annotations
-        /// cannot claim the scan ran.
-        fn annotations_inspectable(&self) -> bool {
-            false
-        }
+    /// Whether annotations and comments were inspected (TRD section 27).
+    ///
+    /// The default is `false`: an adapter that does not inspect annotations
+    /// cannot claim the scan ran.
+    fn annotations_inspectable(&self) -> bool {
+        false
+    }
 
-        /// The annotation and comment field values the format carries, for verification.
-        ///
-        /// The default is empty. An adapter that cannot enumerate its annotations
-        /// must also report [`DocumentAdapter::annotations_inspectable`] as `false`,
-        /// so the report says NOT INSPECTED rather than claiming a pass.
-        fn annotations_fields(&self) -> Vec<String> {
-            Vec::new()
-        }
+    /// The annotation and comment field values the format carries, for verification.
+    ///
+    /// The default is empty. An adapter that cannot enumerate its annotations
+    /// must also report [`DocumentAdapter::annotations_inspectable`] as `false`,
+    /// so the report says NOT INSPECTED rather than claiming a pass.
+    fn annotations_fields(&self) -> Vec<String> {
+        Vec::new()
+    }
 
-        /// The decoded bytes of every object, stream or archive member, for
+    /// The decoded bytes of every object, stream or archive member, for
     /// verification.
     ///
     /// This is the third input of TRD section 57: a value can survive in a

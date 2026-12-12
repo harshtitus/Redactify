@@ -62,7 +62,11 @@ impl XlsxAdapter {
                 let body_end = body_start + end;
                 // The segment is the decoded text; it is encoded once on
                 // write (D-127).
-                nodes.push((body_start, body_end, super::unescape_xml_text(&xml[body_start..body_end])));
+                nodes.push((
+                    body_start,
+                    body_end,
+                    super::unescape_xml_text(&xml[body_start..body_end]),
+                ));
                 cursor = body_end;
             }
         }
@@ -116,8 +120,7 @@ impl DocumentAdapter for XlsxAdapter {
             // Bounded read: a part whose decompressed size exceeds the
             // resource limit is a decompression attack, not a document.
             let bytes = super::read_member_bounded(&mut entry)?;
-            let buffer = String::from_utf8(bytes)
-                .map_err(|_| RedactifyError::CorruptedDocument)?;
+            let buffer = String::from_utf8(bytes).map_err(|_| RedactifyError::CorruptedDocument)?;
 
             let nodes = Self::text_nodes(&buffer);
             for (index, (_, _, text)) in nodes.into_iter().enumerate() {
@@ -410,7 +413,11 @@ mod d127_entities {
     fn shared(path: &Path) -> String {
         let mut archive = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
         let mut text = String::new();
-        archive.by_name("xl/sharedStrings.xml").unwrap().read_to_string(&mut text).unwrap();
+        archive
+            .by_name("xl/sharedStrings.xml")
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
         text
     }
 
@@ -421,18 +428,41 @@ mod d127_entities {
         test_support::write_xlsx(&path, "Smith &amp; Sons &lt;UK&gt; 123");
         let mut adapter = XlsxAdapter::new(&path).unwrap();
         adapter.open().unwrap();
-        let cell = adapter.segments().into_iter().find(|s| s.content.contains("Sons")).unwrap();
-        assert_eq!(cell.content, "Smith & Sons <UK> 123", "the segment is the decoded text");
-        adapter.replace_segment(&cell.segment_id, "[RDT-ORG-0001] 123").unwrap();
+        let cell = adapter
+            .segments()
+            .into_iter()
+            .find(|s| s.content.contains("Sons"))
+            .unwrap();
+        assert_eq!(
+            cell.content, "Smith & Sons <UK> 123",
+            "the segment is the decoded text"
+        );
+        adapter
+            .replace_segment(&cell.segment_id, "[RDT-ORG-0001] 123")
+            .unwrap();
         let out = dir.path().join("b.xlsx");
         adapter.save(&out).unwrap();
-        assert!(shared(&out).contains("<t>[RDT-ORG-0001] 123</t>"), "{}", shared(&out));
+        assert!(
+            shared(&out).contains("<t>[RDT-ORG-0001] 123</t>"),
+            "{}",
+            shared(&out)
+        );
         let mut again = XlsxAdapter::new(&out).unwrap();
         again.open().unwrap();
-        let restored_cell = again.segments().into_iter().find(|s| s.content.contains("123")).unwrap();
-        again.replace_segment(&restored_cell.segment_id, "Smith & Sons <UK> 123").unwrap();
+        let restored_cell = again
+            .segments()
+            .into_iter()
+            .find(|s| s.content.contains("123"))
+            .unwrap();
+        again
+            .replace_segment(&restored_cell.segment_id, "Smith & Sons <UK> 123")
+            .unwrap();
         let back = dir.path().join("c.xlsx");
         again.save(&back).unwrap();
-        assert!(shared(&back).contains("<t>Smith &amp; Sons &lt;UK&gt; 123</t>"), "{}", shared(&back));
+        assert!(
+            shared(&back).contains("<t>Smith &amp; Sons &lt;UK&gt; 123</t>"),
+            "{}",
+            shared(&back)
+        );
     }
 }

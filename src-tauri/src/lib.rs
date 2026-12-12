@@ -26,13 +26,13 @@
 //! * Every path arriving over IPC is validated against the user-selected
 //!   document before it is opened (PRD SEC-029).
 
+#[cfg(test)]
+mod ai_assisted_e2e;
 pub mod commands;
 pub mod crypto;
 pub mod engine;
 pub mod error;
 pub mod formats;
-#[cfg(test)]
-mod ai_assisted_e2e;
 #[cfg(test)]
 mod labelled_e2e;
 #[cfg(test)]
@@ -72,9 +72,11 @@ pub fn run() {
             let handle = app.handle().clone();
             let session = app.state::<commands::document::Session>();
             if let Ok(mut sink) = session.progress_sink.lock() {
-                *sink = Some(std::sync::Arc::new(move |status: &commands::jobs::JobStatus| {
-                    let _ = handle.emit(commands::jobs::PROGRESS_EVENT, status);
-                }));
+                *sink = Some(std::sync::Arc::new(
+                    move |status: &commands::jobs::JobStatus| {
+                        let _ = handle.emit(commands::jobs::PROGRESS_EVENT, status);
+                    },
+                ));
             }
             Ok(())
         })

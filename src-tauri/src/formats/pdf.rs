@@ -1204,8 +1204,7 @@ impl PdfAdapter {
                     if word.text.trim().is_empty() {
                         continue;
                     }
-                    let page_bounds =
-                        map_word_to_page(&word.bounds, image.rect, width, height);
+                    let page_bounds = map_word_to_page(&word.bounds, image.rect, width, height);
                     page_words.push(ScannedWord {
                         image_object: object_id,
                         word,
@@ -1344,7 +1343,8 @@ impl PdfAdapter {
                         // components.
                         b"ICCBased" => match array.get(1) {
                             Some(Object::Reference(id)) => {
-                                let Object::Stream(icc) = self.document.get_object(*id).ok()? else {
+                                let Object::Stream(icc) = self.document.get_object(*id).ok()?
+                                else {
                                     return None;
                                 };
                                 match icc.dict.get(b"N") {
@@ -1445,9 +1445,13 @@ impl PdfAdapter {
             let Ok(Object::Stream(stream)) = document.get_object_mut(*object_id) else {
                 return Err(RedactifyError::CorruptedDocument);
             };
-            stream.dict.set(b"ColorSpace", Object::Name(b"DeviceRGB".to_vec()));
+            stream
+                .dict
+                .set(b"ColorSpace", Object::Name(b"DeviceRGB".to_vec()));
             stream.dict.set(b"BitsPerComponent", Object::Integer(8));
-            stream.dict.set(b"Filter", Object::Name(b"FlateDecode".to_vec()));
+            stream
+                .dict
+                .set(b"Filter", Object::Name(b"FlateDecode".to_vec()));
             stream.dict.remove(b"DecodeParms");
             stream.dict.remove(b"Decode");
             stream.dict.remove(b"SMask");
@@ -1523,7 +1527,12 @@ fn dict_names(dict: &lopdf::Dictionary, key: &[u8]) -> Vec<String> {
 /// `None` for an unsupported component count: guessing the layout of a
 /// colourspace this function does not know would produce garbage pixels that
 /// look like a redaction.
-fn rgb_from_samples(samples: &[u8], width: u32, height: u32, components: usize) -> Option<DynamicImage> {
+fn rgb_from_samples(
+    samples: &[u8],
+    width: u32,
+    height: u32,
+    components: usize,
+) -> Option<DynamicImage> {
     match components {
         3 => {
             let expected = width as usize * height as usize * 3;
@@ -1897,7 +1906,13 @@ fn font_descriptor(system: &system_fonts::SystemFont) -> lopdf::Dictionary {
     descriptor.set("Flags", flags);
     descriptor.set(
         "FontBBox",
-        Object::Array(system.bounding_box().into_iter().map(Object::Real).collect()),
+        Object::Array(
+            system
+                .bounding_box()
+                .into_iter()
+                .map(Object::Real)
+                .collect(),
+        ),
     );
     descriptor.set("Ascent", Object::Real(system.ascent()));
     descriptor.set("Descent", Object::Real(-system.descent()));
@@ -4171,7 +4186,8 @@ fn blank_runs_in_rects(
     // two disagree about them, and a space holds nothing to remove. `aligned`
     // has one entry per character of `runs`; `None` for a space.
     let aligned: Option<Vec<Option<[f32; 4]>>> = exact.and_then(|boxes| {
-        let theirs: Vec<&(char, [f32; 4])> = boxes.iter().filter(|(c, _)| !c.is_whitespace()).collect();
+        let theirs: Vec<&(char, [f32; 4])> =
+            boxes.iter().filter(|(c, _)| !c.is_whitespace()).collect();
         let ours: Vec<char> = runs.iter().flat_map(|run| run.text.chars()).collect();
         if ours.iter().filter(|c| !c.is_whitespace()).count() != theirs.len() {
             return None;
@@ -4233,8 +4249,15 @@ fn blank_runs_in_rects(
             let glyph = [
                 corners.iter().map(|c| c.0).fold(f32::INFINITY, f32::min) - pad,
                 corners.iter().map(|c| c.1).fold(f32::INFINITY, f32::min),
-                corners.iter().map(|c| c.0).fold(f32::NEG_INFINITY, f32::max) + pad,
-                corners.iter().map(|c| c.1).fold(f32::NEG_INFINITY, f32::max),
+                corners
+                    .iter()
+                    .map(|c| c.0)
+                    .fold(f32::NEG_INFINITY, f32::max)
+                    + pad,
+                corners
+                    .iter()
+                    .map(|c| c.1)
+                    .fold(f32::NEG_INFINITY, f32::max),
             ];
             let hit = match &aligned {
                 // Half a point of slack for rounding in the box PDFium reports;
@@ -4257,8 +4280,12 @@ fn blank_runs_in_rects(
                 .and_then(|boxes| boxes[k])
                 .map(|b| b[2] - b[0])
                 .unwrap_or(width * scale);
-            let space = font.map(|m| m.char_width(' ')).unwrap_or(250.0).max(100.0) / 1000.0 * size * scale;
-            removed.insert(char_index, ((original / space.max(0.01)).round() as usize).clamp(1, 8));
+            let space =
+                font.map(|m| m.char_width(' ')).unwrap_or(250.0).max(100.0) / 1000.0 * size * scale;
+            removed.insert(
+                char_index,
+                ((original / space.max(0.01)).round() as usize).clamp(1, 8),
+            );
             blanked += 1;
         }
         if removed.is_empty() || run.char_bytes.len() < run.text.chars().count() {
@@ -4270,10 +4297,16 @@ fn blank_runs_in_rects(
             let from = run.operand_start + run.char_bytes[i];
             // Up to the next character, so an escape (`\(`, `\ddd`) is
             // replaced whole and the string stays well formed.
-            let to = if i + 1 < count { run.operand_start + run.char_bytes[i + 1] } else { body_end };
+            let to = if i + 1 < count {
+                run.operand_start + run.char_bytes[i + 1]
+            } else {
+                body_end
+            };
             match removed.get(&i) {
                 Some(spaces) => body.extend(std::iter::repeat(b' ').take(*spaces)),
-                None if from <= to && to <= stream.len() => body.extend_from_slice(&stream[from..to]),
+                None if from <= to && to <= stream.len() => {
+                    body.extend_from_slice(&stream[from..to])
+                }
                 None => {}
             }
         }
@@ -4300,8 +4333,18 @@ fn paint_image_regions(image: &mut image::RgbImage, ctm: [f32; 6], rects: &[[f32
         return;
     }
     for rect in rects {
-        let (mut u_min, mut u_max, mut v_min, mut v_max) = (f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY);
-        for (x, y) in [(rect[0], rect[1]), (rect[2], rect[1]), (rect[0], rect[3]), (rect[2], rect[3])] {
+        let (mut u_min, mut u_max, mut v_min, mut v_max) = (
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        );
+        for (x, y) in [
+            (rect[0], rect[1]),
+            (rect[2], rect[1]),
+            (rect[0], rect[3]),
+            (rect[2], rect[3]),
+        ] {
             let (dx, dy) = (x - e, y - f);
             let u = (dx * d - dy * c) / det;
             let v = (-dx * b + dy * a) / det;
@@ -4317,7 +4360,8 @@ fn paint_image_regions(image: &mut image::RgbImage, ctm: [f32; 6], rects: &[[f32
         let x0 = ((u_min.max(0.0) * width as f32).floor() as i64 - 1).max(0) as u32;
         let x1 = (((u_max.min(1.0) * width as f32).ceil() as i64) + 1).min(width as i64) as u32;
         let y0 = (((1.0 - v_max.min(1.0)) * height as f32).floor() as i64 - 1).max(0) as u32;
-        let y1 = ((((1.0 - v_min.max(0.0)) * height as f32).ceil() as i64) + 1).min(height as i64) as u32;
+        let y1 = ((((1.0 - v_min.max(0.0)) * height as f32).ceil() as i64) + 1).min(height as i64)
+            as u32;
         for y in y0..y1 {
             for x in x0..x1 {
                 image.put_pixel(x, y, Rgb([0, 0, 0]));
@@ -4341,7 +4385,12 @@ fn pdfium_char_boxes(bytes: &[u8], page_index: i32) -> Option<Vec<(char, [f32; 4
         let bounds = ch.loose_bounds().ok()?;
         boxes.push((
             ch.unicode_char()?,
-            [bounds.left().value, bounds.bottom().value, bounds.right().value, bounds.top().value],
+            [
+                bounds.left().value,
+                bounds.bottom().value,
+                bounds.right().value,
+                bounds.top().value,
+            ],
         ));
     }
     Some(boxes)
@@ -4368,7 +4417,9 @@ impl PdfAdapter {
     fn write_page_content(&mut self, page_id: ObjectId, content: Vec<u8>) {
         let ids = self.document.get_page_contents(page_id);
         if ids.is_empty() {
-            let id = self.document.add_object(lopdf::Stream::new(lopdf::Dictionary::new(), content));
+            let id = self
+                .document
+                .add_object(lopdf::Stream::new(lopdf::Dictionary::new(), content));
             if let Ok(Object::Dictionary(page)) = self.document.get_object_mut(page_id) {
                 page.set("Contents", Object::Reference(id));
             }
@@ -4376,7 +4427,11 @@ impl PdfAdapter {
         }
         for (position, id) in ids.iter().enumerate() {
             if let Ok(Object::Stream(stream)) = self.document.get_object_mut(*id) {
-                stream.set_content(if position == 0 { content.clone() } else { Vec::new() });
+                stream.set_content(if position == 0 {
+                    content.clone()
+                } else {
+                    Vec::new()
+                });
                 stream.dict.remove(b"Filter");
                 stream.dict.remove(b"DecodeParms");
             }
@@ -4385,7 +4440,12 @@ impl PdfAdapter {
 
     /// Remove what is under `rects` on one page, then draw an opaque black
     /// rectangle over each (D-143).
-    fn remove_in_rects(&mut self, page_number: u32, page_id: ObjectId, rects: &[[f32; 4]]) -> Result<()> {
+    fn remove_in_rects(
+        &mut self,
+        page_number: u32,
+        page_id: ObjectId,
+        rects: &[[f32; 4]],
+    ) -> Result<()> {
         let mut content = self
             .document
             .get_page_content_with_limit(page_id, crate::formats::MAX_MEMBER_BYTES as usize)
@@ -4403,7 +4463,11 @@ impl PdfAdapter {
         blank_runs_in_rects(&mut content, &runs, &metrics, rects, exact.as_deref());
 
         for placed in &images {
-            let hits: Vec<[f32; 4]> = rects.iter().copied().filter(|rect| rects_overlap(placed.rect, *rect)).collect();
+            let hits: Vec<[f32; 4]> = rects
+                .iter()
+                .copied()
+                .filter(|rect| rects_overlap(placed.rect, *rect))
+                .collect();
             if hits.is_empty() {
                 continue;
             }
@@ -4418,7 +4482,11 @@ impl PdfAdapter {
                         // The pixels cannot be read, so the whole image is
                         // replaced by black rather than left with the box
                         // only drawn over it.
-                        let Object::Stream(stream) = self.document.get_object(object_id).map_err(|_| RedactifyError::CorruptedDocument)? else {
+                        let Object::Stream(stream) = self
+                            .document
+                            .get_object(object_id)
+                            .map_err(|_| RedactifyError::CorruptedDocument)?
+                        else {
                             return Err(RedactifyError::CorruptedDocument);
                         };
                         let w = dict_integer(&stream.dict, b"Width").unwrap_or(0).max(0) as u32;
@@ -4430,7 +4498,15 @@ impl PdfAdapter {
                     }
                 };
                 let (width, height) = (decoded.width(), decoded.height());
-                self.scanned_images.insert(key, ScannedImage { image: decoded, width, height, dirty: false });
+                self.scanned_images.insert(
+                    key,
+                    ScannedImage {
+                        image: decoded,
+                        width,
+                        height,
+                        dirty: false,
+                    },
+                );
             }
             if let Some(entry) = self.scanned_images.get_mut(&key) {
                 if let Some(pixels) = entry.image.as_mut_rgb8() {
@@ -4725,7 +4801,9 @@ impl DocumentAdapter for PdfAdapter {
                             baseline.is_none()
                                 || run
                                     .matrix
-                                    .map(|m| baseline.map(|b| (m[5] - b).abs() <= 0.5).unwrap_or(false))
+                                    .map(|m| {
+                                        baseline.map(|b| (m[5] - b).abs() <= 0.5).unwrap_or(false)
+                                    })
                                     .unwrap_or(false)
                         })
                         .and_then(|run| run.clip)
@@ -4914,7 +4992,11 @@ impl DocumentAdapter for PdfAdapter {
             // switch is that text's, not the tag's.
             let inserted =
                 switch.is_some() && !(between.contains(&b'(') || between.contains(&b')'));
-            let from = if inserted { switch_start } else { operand_start };
+            let from = if inserted {
+                switch_start
+            } else {
+                operand_start
+            };
 
             // The fonts the tag and the value were drawn in, so the width the
             // tag added can be recomputed. A switch inserted for the tag carries
@@ -5053,7 +5135,11 @@ impl DocumentAdapter for PdfAdapter {
         let mut by_page: BTreeMap<u32, Vec<[f32; 4]>> = BTreeMap::new();
         for region in regions {
             let page_id = pages[region.page as usize - 1];
-            let rect = super::regions::user_rect(self.page_rotation(page_id), self.page_box(page_id), region);
+            let rect = super::regions::user_rect(
+                self.page_rotation(page_id),
+                self.page_box(page_id),
+                region,
+            );
             by_page.entry(region.page).or_default().push(rect);
         }
         for (page_number, rects) in by_page {
@@ -5160,9 +5246,7 @@ impl DocumentAdapter for PdfAdapter {
     fn low_confidence_ocr_words(&self, threshold: f32) -> Vec<LowConfidenceOcrWord> {
         self.ocr_words
             .iter()
-            .flat_map(|(page, words)| {
-                words.iter().map(move |scanned| (page, scanned))
-            })
+            .flat_map(|(page, words)| words.iter().map(move |scanned| (page, scanned)))
             .filter(|(_, scanned)| scanned.word.confidence < threshold)
             .map(|(page, scanned)| LowConfidenceOcrWord {
                 // The scanned page's text reached the pipeline as segment
@@ -5960,7 +6044,10 @@ mod tests {
         let mut adapter = adapter_with_page(b"BT ET", BTreeMap::new());
         let page_id = *adapter.document.get_pages().get(&1).expect("page 1");
         let number = |dictionary: &lopdf::Dictionary, key: &[u8]| -> f32 {
-            dictionary.get(key).and_then(Object::as_float).expect("a number")
+            dictionary
+                .get(key)
+                .and_then(Object::as_float)
+                .expect("a number")
         };
 
         for system in system_fonts::table().values() {
@@ -5986,10 +6073,16 @@ mod tests {
             for key in [&b"StemV"[..], b"CapHeight", b"ItalicAngle"] {
                 number(descriptor, key);
             }
-            let bbox = descriptor.get(b"FontBBox").and_then(Object::as_array).expect("a box");
+            let bbox = descriptor
+                .get(b"FontBBox")
+                .and_then(Object::as_array)
+                .expect("a box");
             assert_eq!(bbox.len(), 4);
 
-            let flags = descriptor.get(b"Flags").and_then(Object::as_i64).expect("flags");
+            let flags = descriptor
+                .get(b"Flags")
+                .and_then(Object::as_i64)
+                .expect("flags");
             let italic = name.to_ascii_lowercase().contains("italic");
             assert_eq!(flags & 64 != 0, italic, "{name} italic flag");
             assert!(flags & 32 != 0, "{name} uses a Latin encoding");
@@ -6748,10 +6841,7 @@ mod tests {
             right <= margin_limit + 0.05,
             "a legible tag's right edge must be <= page margin ({margin_limit:.1}), got {right:.1}"
         );
-        assert!(
-            size >= 6.0,
-            "a legible tag must be >= 6.0 pt: {size}"
-        );
+        assert!(size >= 6.0, "a legible tag must be >= 6.0 pt: {size}");
     }
 
     /// The legibility floor yields to clip_right: the clip always wins.
@@ -6837,7 +6927,6 @@ mod tests {
             "the right edge must be within the page border (520), got {right:.1}"
         );
     }
-
 
     /// (a) An illegible tag is raised to the 6 pt legibility floor while its
     /// right edge remains inside the page margin.
@@ -7170,7 +7259,10 @@ mod tests {
         // The phantom: invisible space runs, one 9.5 pt above the title's
         // baseline. Several of them, so the page's modal size is the 11 pt
         // body size and the title is display-size, as on the real page.
-        for (index, baseline) in [567.5, 300.0, 450.0, 500.0, 520.0, 540.0].iter().enumerate() {
+        for (index, baseline) in [567.5, 300.0, 450.0, 500.0, 520.0, 540.0]
+            .iter()
+            .enumerate()
+        {
             stream.push_str(&format!(
                 "BT /F1 11 Tf 1 0 0 1 {} {baseline} Tm ( ) Tj ET\r\n",
                 99.0 + index as f32
@@ -7893,7 +7985,10 @@ mod tests {
             Object::String(b"proposal 2026".to_vec(), lopdf::StringFormat::Literal),
         );
         let info_id = adapter.document.add_object(info);
-        adapter.document.trailer.set("Info", Object::Reference(info_id));
+        adapter
+            .document
+            .trailer
+            .set("Info", Object::Reference(info_id));
         adapter.document.save(&info_path).unwrap();
 
         let info_report =
@@ -8019,7 +8114,6 @@ mod tests {
             titles
         );
     }
-
 
     /// The real-document regression (TRD sections 27, 27.1, 35, 57, 58).
     ///
@@ -8308,7 +8402,8 @@ mod tests {
                 continue;
             }
             let mut spans =
-                crate::engine::matcher::find_matches(&segment.content, &rules, &CancelToken::new()).expect("matches");
+                crate::engine::matcher::find_matches(&segment.content, &rules, &CancelToken::new())
+                    .expect("matches");
             // `find_matches` does not promise an order, so sort by offset
             // descending: a replacement changes the length, and an earlier
             // span must not be shifted by one applied after it.
@@ -8443,12 +8538,13 @@ mod tests {
         image_dict.set("ColorSpace", Object::Name(b"DeviceRGB".to_vec()));
         image_dict.set("BitsPerComponent", Object::Integer(8));
         image_dict.set("Filter", Object::Name(b"DCTDecode".to_vec()));
-        let image_id =
-            document.add_object(Object::Stream(lopdf::Stream::new(image_dict, jpeg)));
+        let image_id = document.add_object(Object::Stream(lopdf::Stream::new(image_dict, jpeg)));
 
         let content = format!("q {width} 0 0 {height} 0 0 cm /Im0 Do Q").into_bytes();
-        let content_id = document
-            .add_object(Object::Stream(lopdf::Stream::new(lopdf::Dictionary::new(), content)));
+        let content_id = document.add_object(Object::Stream(lopdf::Stream::new(
+            lopdf::Dictionary::new(),
+            content,
+        )));
 
         let mut xobjects = lopdf::Dictionary::new();
         xobjects.set("Im0", Object::Reference(image_id));
@@ -8651,11 +8747,12 @@ mod tests {
         image_dict.set("ColorSpace", Object::Name(b"DeviceRGB".to_vec()));
         image_dict.set("BitsPerComponent", Object::Integer(8));
         image_dict.set("Filter", Object::Name(b"JBIG2Decode".to_vec()));
-        let image_id =
-            document.add_object(Object::Stream(Stream::new(image_dict, vec![0u8; 4])));
+        let image_id = document.add_object(Object::Stream(Stream::new(image_dict, vec![0u8; 4])));
         let content = b"q 2 0 0 2 0 0 cm /Im0 Do Q".to_vec();
-        let content_id =
-            document.add_object(Object::Stream(Stream::new(lopdf::Dictionary::new(), content)));
+        let content_id = document.add_object(Object::Stream(Stream::new(
+            lopdf::Dictionary::new(),
+            content,
+        )));
         let mut xobjects = lopdf::Dictionary::new();
         xobjects.set("Im0", Object::Reference(image_id));
         let mut resources = lopdf::Dictionary::new();

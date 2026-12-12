@@ -39,12 +39,22 @@ fn rule(pattern: &str) -> RedactionRule {
 fn decoded_text(path: &Path) -> String {
     let mut adapter = select_adapter(path).expect("adapter");
     adapter.open().expect("opens");
-    adapter.segments().into_iter().map(|s| s.content).collect::<Vec<_>>().join("\n")
+    adapter
+        .segments()
+        .into_iter()
+        .map(|s| s.content)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Redact `body` (in a file called `name`) for `value`, let `edit` play the
 /// external tool, restore, and return the redacted and restored files' text.
-fn round_trip(name: &str, body: &str, value: &str, edit: impl Fn(&str) -> String) -> (String, String, std::path::PathBuf, tempfile::TempDir) {
+fn round_trip(
+    name: &str,
+    body: &str,
+    value: &str,
+    edit: impl Fn(&str) -> String,
+) -> (String, String, std::path::PathBuf, tempfile::TempDir) {
     let directory = tempfile::tempdir().expect("temp");
     let root = directory.path();
     let input = root.join(name);
@@ -63,7 +73,9 @@ fn round_trip(name: &str, body: &str, value: &str, edit: impl Fn(&str) -> String
             output_path: output.to_string_lossy().to_string(),
             password: Some(PASSWORD.into()),
             format_options: Default::default(),
-            replacement_mode: Some(ReplacementMode::Labelled { prefix: "RDT".to_string() }),
+            replacement_mode: Some(ReplacementMode::Labelled {
+                prefix: "RDT".to_string(),
+            }),
             ocr_enabled: true,
             placeholder_config: None,
             residual_warnings_enabled: true,
@@ -74,8 +86,13 @@ fn round_trip(name: &str, body: &str, value: &str, edit: impl Fn(&str) -> String
     )
     .expect("the job runs");
     assert!(response.verification.expect("a report").passed, "{name}");
-    let payload = read_recovery_file(&output.with_extension(format!("{ext}.rcpt")), PASSWORD).expect("container");
-    assert_eq!(payload.recovery_mode, RecoveryMode::RehydrationCapable, "{name}");
+    let payload = read_recovery_file(&output.with_extension(format!("{ext}.rcpt")), PASSWORD)
+        .expect("container");
+    assert_eq!(
+        payload.recovery_mode,
+        RecoveryMode::RehydrationCapable,
+        "{name}"
+    );
 
     let redacted = std::fs::read_to_string(&output).expect("output");
     let returned = root.join(format!("returned.{ext}"));
@@ -95,22 +112,38 @@ fn round_trip(name: &str, body: &str, value: &str, edit: impl Fn(&str) -> String
         &restored,
         &payload,
         &[],
-        &RestorationApproval { categories, ..Default::default() },
+        &RestorationApproval {
+            categories,
+            ..Default::default()
+        },
         &CancelToken::new(),
     )
     .expect("restores");
     assert!(report.verification_passed, "{name}: {report:?}");
     assert_eq!(report.restored_entities, 1, "{name}");
-    (redacted, std::fs::read_to_string(&restored).expect("restored"), restored, directory)
+    (
+        redacted,
+        std::fs::read_to_string(&restored).expect("restored"),
+        restored,
+        directory,
+    )
 }
 
 #[test]
 fn a_csv_value_with_a_comma_and_quotes_comes_back_in_its_cell() {
     let value = "Lima, \"Ana\"";
     let body = "owner,city\n\"Lima, \"\"Ana\"\"\",Porto\n";
-    let (redacted, restored, path, _dir) = round_trip("people.csv", body, value, |text| format!("{text}added,row\n"));
-    assert!(!decoded_text_of(&redacted, "csv").contains("Ana"), "the value is gone from the output");
-    assert_eq!(restored, "owner,city\n\"Lima, \"\"Ana\"\"\",Porto\nadded,row\n");
+    let (redacted, restored, path, _dir) = round_trip("people.csv", body, value, |text| {
+        format!("{text}added,row\n")
+    });
+    assert!(
+        !decoded_text_of(&redacted, "csv").contains("Ana"),
+        "the value is gone from the output"
+    );
+    assert_eq!(
+        restored,
+        "owner,city\n\"Lima, \"\"Ana\"\"\",Porto\nadded,row\n"
+    );
     let mut adapter = select_adapter(&path).unwrap();
     adapter.open().unwrap();
     let cells: Vec<String> = adapter.segments().into_iter().map(|s| s.content).collect();
@@ -121,7 +154,9 @@ fn a_csv_value_with_a_comma_and_quotes_comes_back_in_its_cell() {
 fn a_json_value_with_quotes_and_a_backslash_comes_back_as_valid_json() {
     let value = "O\"Neil \\ Co";
     let body = "{\n  \"owner\": \"O\\\"Neil \\\\ Co\",\n  \"city\": \"Porto\"\n}\n";
-    let (_redacted, restored, _path, _dir) = round_trip("record.json", body, value, |text| text.replace("\"Porto\"", "\"Lisbon\""));
+    let (_redacted, restored, _path, _dir) = round_trip("record.json", body, value, |text| {
+        text.replace("\"Porto\"", "\"Lisbon\"")
+    });
     let parsed: serde_json::Value = serde_json::from_str(&restored).expect("valid JSON");
     assert_eq!(parsed["owner"], value);
     assert_eq!(parsed["city"], "Lisbon");
@@ -131,9 +166,17 @@ fn a_json_value_with_quotes_and_a_backslash_comes_back_as_valid_json() {
 fn an_html_value_with_markup_characters_comes_back_encoded_and_the_marker_goes() {
     let value = "Smith & Sons <UK>";
     let body = "<html><body><p>Owner: Smith &amp; Sons &lt;UK&gt; ltd</p></body></html>\n";
-    let (redacted, restored, path, _dir) = round_trip("page.html", body, value, |text| text.replace("<body>", "<body><p>Added</p>"));
-    assert!(redacted.contains("<!-- redactify-job:"), "the job writes its marker");
-    assert_eq!(restored, "<html><body><p>Added</p><p>Owner: Smith &amp; Sons &lt;UK&gt; ltd</p></body></html>\n");
+    let (redacted, restored, path, _dir) = round_trip("page.html", body, value, |text| {
+        text.replace("<body>", "<body><p>Added</p>")
+    });
+    assert!(
+        redacted.contains("<!-- redactify-job:"),
+        "the job writes its marker"
+    );
+    assert_eq!(
+        restored,
+        "<html><body><p>Added</p><p>Owner: Smith &amp; Sons &lt;UK&gt; ltd</p></body></html>\n"
+    );
     assert!(decoded_text(&path).contains("Owner: Smith & Sons <UK> ltd"));
 }
 
@@ -163,7 +206,11 @@ fn member(bytes: &[u8], name: &str) -> String {
     use std::io::Read;
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
     let mut text = String::new();
-    archive.by_name(name).unwrap().read_to_string(&mut text).unwrap();
+    archive
+        .by_name(name)
+        .unwrap()
+        .read_to_string(&mut text)
+        .unwrap();
     text
 }
 
@@ -187,7 +234,9 @@ fn package_round_trip(name: &str, body: Vec<u8>, value: &str) -> Vec<u8> {
             output_path: output.to_string_lossy().to_string(),
             password: Some(PASSWORD.into()),
             format_options: Default::default(),
-            replacement_mode: Some(ReplacementMode::Labelled { prefix: "RDT".to_string() }),
+            replacement_mode: Some(ReplacementMode::Labelled {
+                prefix: "RDT".to_string(),
+            }),
             ocr_enabled: true,
             placeholder_config: None,
             residual_warnings_enabled: true,
@@ -197,16 +246,31 @@ fn package_round_trip(name: &str, body: Vec<u8>, value: &str) -> Vec<u8> {
         &session,
     )
     .expect("the job runs");
-    let payload = read_recovery_file(&output.with_extension(format!("{ext}.rcpt")), PASSWORD).expect("container");
-    assert_eq!(payload.recovery_mode, RecoveryMode::RehydrationCapable, "{name}");
-    let categories = payload.placeholder_mapping.as_ref().unwrap().entities.iter().map(|e| e.category.clone()).collect();
+    let payload = read_recovery_file(&output.with_extension(format!("{ext}.rcpt")), PASSWORD)
+        .expect("container");
+    assert_eq!(
+        payload.recovery_mode,
+        RecoveryMode::RehydrationCapable,
+        "{name}"
+    );
+    let categories = payload
+        .placeholder_mapping
+        .as_ref()
+        .unwrap()
+        .entities
+        .iter()
+        .map(|e| e.category.clone())
+        .collect();
     let restored = root.join(format!("restored.{ext}"));
     let report = ai_assisted_restore(
         &output,
         &restored,
         &payload,
         &[],
-        &RestorationApproval { categories, ..Default::default() },
+        &RestorationApproval {
+            categories,
+            ..Default::default()
+        },
         &CancelToken::new(),
     )
     .expect("restores");
@@ -240,5 +304,8 @@ fn an_xlsx_value_with_an_ampersand_round_trips() {
     let restored = package_round_trip("book.xlsx", body, "Smith & Sons");
     let xml = member(&restored, "xl/sharedStrings.xml");
     assert!(xml.contains("<t>Smith &amp; Sons</t>"), "{xml}");
-    assert!(xml.contains("<t>Porto</t>") && !xml.contains("RDT-"), "{xml}");
+    assert!(
+        xml.contains("<t>Porto</t>") && !xml.contains("RDT-"),
+        "{xml}"
+    );
 }

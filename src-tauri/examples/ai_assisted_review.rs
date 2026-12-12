@@ -48,13 +48,17 @@ fn default_rule(id: &str, pattern: &str, label: &str) -> RedactionRule {
 }
 
 fn main() {
-    let source = std::env::var_os("REDACTIFY_IN").map(PathBuf::from).unwrap_or_else(|| {
-        panic!("REDACTIFY_IN must name the document to redact")
-    });
-    let output = std::env::var_os("REDACTIFY_OUT").map(PathBuf::from).unwrap_or_else(|| {
-        panic!("REDACTIFY_OUT must name the sanitised output; the harness never \
-             writes into the repository root")
-    });
+    let source = std::env::var_os("REDACTIFY_IN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| panic!("REDACTIFY_IN must name the document to redact"));
+    let output = std::env::var_os("REDACTIFY_OUT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            panic!(
+                "REDACTIFY_OUT must name the sanitised output; the harness never \
+             writes into the repository root"
+            )
+        });
     let password =
         std::env::var("REDACTIFY_PASSWORD").unwrap_or_else(|_| "verify-ai-passphrase".to_string());
 
@@ -84,7 +88,7 @@ fn main() {
 
     // 2. Write the encrypted container.
     let container = output.with_extension(format!(
-            "{}.rcpt",
+        "{}.rcpt",
         output
             .extension()
             .and_then(|value| value.to_str())
@@ -101,7 +105,9 @@ fn main() {
         .unwrap_or_else(|e| panic!("reading the container back failed: {e}"));
     let mut adapter = redactify_lib::formats::select_adapter(&output)
         .unwrap_or_else(|e| panic!("no adapter for the output: {e}"));
-    adapter.open().unwrap_or_else(|e| panic!("the output does not open: {e}"));
+    adapter
+        .open()
+        .unwrap_or_else(|e| panic!("the output does not open: {e}"));
     let report = redactify_lib::reconciliation::analyse(
         &adapter.segments(),
         &adapter.unsupported_content(),
@@ -129,10 +135,7 @@ fn main() {
     println!("PLACEHOLDERS={}", outcome.placeholders.len());
     println!("ENTITIES={}", report.total_expected_placeholders);
     println!("RECONCILE_STATUS={:?}", report.status);
-    println!(
-        "CONTAINER={}",
-        container.display()
-    );
+    println!("CONTAINER={}", container.display());
     println!("RESTORED={}", restored.display());
     println!("RESTORE_STATUS={:?}", restore_report.status);
     println!("RESTORED_ENTITIES={}", restore_report.restored_entities);
@@ -140,8 +143,5 @@ fn main() {
         "RESTORED_OCCURRENCES={}",
         restore_report.restored_occurrences
     );
-    println!(
-        "VERIFICATION_PASS={}",
-        restore_report.verification_passed
-    );
+    println!("VERIFICATION_PASS={}", restore_report.verification_passed);
 }

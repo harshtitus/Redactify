@@ -31,11 +31,7 @@ import {
   type Candidate,
   type CandidateKind,
 } from "../../types/candidates";
-import {
-  createRuleDraft,
-  isValidLabel,
-  type RedactionRule,
-} from "../../types/rules";
+import { createRuleDraft, isValidLabel, type RedactionRule } from "../../types/rules";
 
 /**
  * The score floor asked of the backend, as opposed to the one applied to the
@@ -157,9 +153,7 @@ export function CandidateReview(): JSX.Element {
   const links = useMemo(() => groupLinks(candidates), [candidates]);
 
   const ticked = candidates.filter((candidate) => selected.has(candidate.index));
-  const addable = ticked.filter(
-    (candidate) => labelProblemFor(labelOf(candidate)) === null,
-  );
+  const addable = ticked.filter((candidate) => labelProblemFor(labelOf(candidate)) === null);
   const blocked = ticked.length - addable.length;
 
   const toggle = (index: number): void => {

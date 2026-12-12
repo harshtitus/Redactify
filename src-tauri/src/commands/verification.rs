@@ -5,8 +5,8 @@ use tauri::State;
 use crate::commands::document::Session;
 use crate::commands::validate_path;
 use crate::error::{RedactifyError, Result};
-use crate::models::VerificationReport;
 use crate::formats::FormatOptions;
+use crate::models::VerificationReport;
 
 /// Re-open an exported document and re-run the active rules (TRD section 57).
 ///
@@ -29,8 +29,11 @@ pub fn verify_redaction_impl(
     job_id: &str,
     session: &Session,
 ) -> Result<VerificationReport> {
-    let (cancel, job) =
-        crate::commands::JobGuard::register(session, job_id, crate::commands::jobs::JobOperation::Verify)?;
+    let (cancel, job) = crate::commands::JobGuard::register(
+        session,
+        job_id,
+        crate::commands::jobs::JobOperation::Verify,
+    )?;
 
     cancel.check()?;
 
@@ -194,7 +197,10 @@ mod tests {
         path: String,
         tag: &str,
     ) -> std::collections::HashMap<String, crate::verification::WrittenTags> {
-        map.insert(path, crate::verification::WrittenTags::counted(&[tag.to_string()]));
+        map.insert(
+            path,
+            crate::verification::WrittenTags::counted(&[tag.to_string()]),
+        );
         map
     }
 

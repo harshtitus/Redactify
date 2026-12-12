@@ -88,7 +88,8 @@ pub fn create_recovery_file_impl(
         .create_new(true)
         .open(&destination)
         .map_err(|_| RedactifyError::IoError)?;
-    let mut reader = std::fs::File::open(&source).map_err(|_| RedactifyError::InvalidRecoveryFile)?;
+    let mut reader =
+        std::fs::File::open(&source).map_err(|_| RedactifyError::InvalidRecoveryFile)?;
     if std::io::copy(&mut reader, &mut target).is_err() {
         drop(target);
         let _ = std::fs::remove_file(&destination);
@@ -137,8 +138,7 @@ pub fn upgrade_recovery_file_impl(
         .map_err(|_| RedactifyError::CommandNotPermitted)?
         .clone();
     let source = validate_path(recovery_path, allowed_root.as_deref())?;
-    let destination =
-        crate::commands::validate_output_path(output_path, allowed_root.as_deref())?;
+    let destination = crate::commands::validate_output_path(output_path, allowed_root.as_deref())?;
     crate::recovery::upgrade_recovery_file(&source, &destination, password)?;
     Ok(destination.to_string_lossy().to_string())
 }
@@ -226,11 +226,10 @@ pub fn restore_document_impl(
 
     let redacted = validate_path(&request.redacted_path, allowed_root.as_deref())?;
     let container = validate_path(&request.recovery_path, allowed_root.as_deref())?;
-    let destination =
-        crate::commands::validate_output_path(
-            &crate::commands::beside_when_bare(&request.output_path, &redacted),
-            allowed_root.as_deref(),
-        )?;
+    let destination = crate::commands::validate_output_path(
+        &crate::commands::beside_when_bare(&request.output_path, &redacted),
+        allowed_root.as_deref(),
+    )?;
 
     // Authenticate and decrypt. A wrong password or a tampered container fails
     // here, before any document is touched.
@@ -523,7 +522,11 @@ mod tests {
                 redacted_path: redacted.to_string_lossy().to_string(),
                 recovery_path: container.to_string_lossy().to_string(),
                 password: "pw".into(),
-                output_path: dir.path().join("restored.txt").to_string_lossy().to_string(),
+                output_path: dir
+                    .path()
+                    .join("restored.txt")
+                    .to_string_lossy()
+                    .to_string(),
             },
             &Session::default(),
         );
@@ -537,7 +540,10 @@ mod tests {
     /// The interface's capability query reports the real writer gate.
     #[test]
     fn the_v4_capability_query_reports_the_writer_gate() {
-        assert_eq!(super::recovery_v4_writer_enabled(), crate::crypto::v4::writer_enabled());
+        assert_eq!(
+            super::recovery_v4_writer_enabled(),
+            crate::crypto::v4::writer_enabled()
+        );
         #[cfg(not(feature = "recovery-v4"))]
         assert!(!super::recovery_v4_writer_enabled());
     }
@@ -559,7 +565,10 @@ mod tests {
             "pw",
             &Session::default(),
         );
-        assert!(matches!(result, Err(RedactifyError::CommandNotPermitted)), "{result:?}");
+        assert!(
+            matches!(result, Err(RedactifyError::CommandNotPermitted)),
+            "{result:?}"
+        );
         assert!(!destination.exists());
     }
 

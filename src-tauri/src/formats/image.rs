@@ -10,7 +10,6 @@
 //! could not be inspected rather than claiming a scan it never ran.
 use crate::engine::residual::LowConfidenceOcrWord;
 
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -129,7 +128,10 @@ impl ImageAdapter {
     }
 
     /// Run the bundled OCR engine with cancellation support.
-    fn run_ocr_with_cancel(&self, cancel: &crate::engine::pipeline::CancelToken) -> crate::error::Result<Vec<OcrWord>> {
+    fn run_ocr_with_cancel(
+        &self,
+        cancel: &crate::engine::pipeline::CancelToken,
+    ) -> crate::error::Result<Vec<OcrWord>> {
         super::ocr::recognise_with_cancel(&self.image, cancel)
     }
 }
@@ -204,7 +206,9 @@ impl DocumentAdapter for ImageAdapter {
         let mut rgba: RgbaImage = self.image.to_rgba8();
         for region in regions {
             if region.page != 1 {
-                return Err(RedactifyError::InvalidRule("An image has one page.".to_string()));
+                return Err(RedactifyError::InvalidRule(
+                    "An image has one page.".to_string(),
+                ));
             }
             let (x0, y0, x1, y1) = super::regions::pixel_rect(region, width, height);
             for y in y0..y1 {
@@ -308,7 +312,7 @@ mod tests {
         assert!(within_pixel_limit(10_000, 10_000)); // 100 M px, under the limit
         assert!(!within_pixel_limit(MAX_IMAGE_PIXELS as u32 + 1, 1)); // one over
         assert!(!within_pixel_limit(32_000, 32_000)); // ~1.02 G px, far over
-        // Must not overflow to a false pass.
+                                                      // Must not overflow to a false pass.
         assert!(!within_pixel_limit(u32::MAX, u32::MAX));
     }
 

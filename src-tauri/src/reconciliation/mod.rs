@@ -122,8 +122,15 @@ pub struct ReconciliationReport {
 /// nonce (DEF-14, D-115). A marker that names another job blocks the report;
 /// no marker, or no nonce in the container, changes nothing. Returns whether
 /// the marker named a different job.
-pub fn apply_marker(report: &mut ReconciliationReport, returned: &std::path::Path, payload: &RecoveryPayload) -> Result<bool> {
-    let (Some(marker), Some(nonce)) = (crate::recovery::marker::read(returned)?, payload.job_nonce.as_deref()) else {
+pub fn apply_marker(
+    report: &mut ReconciliationReport,
+    returned: &std::path::Path,
+    payload: &RecoveryPayload,
+) -> Result<bool> {
+    let (Some(marker), Some(nonce)) = (
+        crate::recovery::marker::read(returned)?,
+        payload.job_nonce.as_deref(),
+    ) else {
         return Ok(false);
     };
     if marker == nonce {
@@ -234,10 +241,7 @@ pub fn analyse(
     let mut claimed_candidates: HashSet<String> = HashSet::new();
 
     for entity in &mapping.entities {
-        let actual = token_counts
-            .get(&entity.placeholder)
-            .copied()
-            .unwrap_or(0);
+        let actual = token_counts.get(&entity.placeholder).copied().unwrap_or(0);
         let expected_occurrences = entity.occurrences.len();
         let locations = token_locations
             .get(&entity.placeholder)
@@ -276,8 +280,7 @@ pub fn analyse(
                     .collect();
             }
             candidates.sort();
-            let candidates: Vec<String> =
-                candidates.into_iter().map(|(_, token)| token).collect();
+            let candidates: Vec<String> = candidates.into_iter().map(|(_, token)| token).collect();
             if candidates.len() == 1 {
                 (PlaceholderStatus::Altered, candidates, true)
             } else if candidates.len() > 1 {
@@ -287,10 +290,9 @@ pub fn analyse(
                 // replaced by content the adapter cannot inspect; that is a
                 // location problem, not a text problem
                 // (TRD 1.3 section 45.8).
-                let recorded_segments_absent = entity
-                    .occurrences
-                    .iter()
-                    .all(|occurrence| !returned_segment_ids.contains(occurrence.segment_id.as_str()));
+                let recorded_segments_absent = entity.occurrences.iter().all(|occurrence| {
+                    !returned_segment_ids.contains(occurrence.segment_id.as_str())
+                });
                 if recorded_segments_absent && !unsupported.is_empty() {
                     (PlaceholderStatus::UnsupportedLocation, Vec::new(), true)
                 } else {
@@ -474,8 +476,8 @@ fn count_token(content: &str, token: &str, separator: &str) -> usize {
             before,
             Some(byte) if byte.is_ascii_alphanumeric() || byte as char == separator
         );
-        let boundary_after = end == bytes.len()
-            || !(bytes[end].is_ascii_alphanumeric() || separator_continues(end));
+        let boundary_after =
+            end == bytes.len() || !(bytes[end].is_ascii_alphanumeric() || separator_continues(end));
         if boundary_before && boundary_after {
             count += 1;
         }
@@ -551,7 +553,9 @@ fn edit_distance(left: &str, right: &str, max: usize) -> Option<usize> {
 mod tests {
     use super::*;
     use crate::models::DocumentLocation;
-    use crate::placeholder::{PlaceholderConfig, PlaceholderEntity, PlaceholderMapping, PlaceholderOccurrence};
+    use crate::placeholder::{
+        PlaceholderConfig, PlaceholderEntity, PlaceholderMapping, PlaceholderOccurrence,
+    };
     use crate::recovery::{DocumentIdentity, RecoveryMode, RecoveryPayload};
 
     pub(super) fn segment(id: &str, content: &str) -> ContentSegment {
@@ -609,7 +613,11 @@ mod tests {
         }
     }
 
-    pub(super) fn one_entity_payload(placeholder: &str, value: &str, occurrences: usize) -> RecoveryPayload {
+    pub(super) fn one_entity_payload(
+        placeholder: &str,
+        value: &str,
+        occurrences: usize,
+    ) -> RecoveryPayload {
         payload(
             vec![entity(placeholder, value, occurrences)],
             PlaceholderConfig::default(),
@@ -704,7 +712,10 @@ mod tests {
         )];
         let report = analyse(&segments, &[], &payload).unwrap();
         assert_eq!(report.duplicated_occurrences, 1);
-        assert_eq!(report.results[0].status, PlaceholderStatus::DuplicateOccurrence);
+        assert_eq!(
+            report.results[0].status,
+            PlaceholderStatus::DuplicateOccurrence
+        );
         assert_eq!(report.results[0].actual_occurrences, 3);
         assert_eq!(report.status, ReconciliationStatus::ReadyWithWarnings);
     }
@@ -815,18 +826,29 @@ mod tests {
 
     #[test]
     fn a_separator_continued_run_is_not_an_exact_occurrence() {
-        assert_eq!(count_token("see RDT-PERSON-0001-9 now", "RDT-PERSON-0001", "-"), 0);
-        assert_eq!(count_token("see RDT-PERSON-0001 now", "RDT-PERSON-0001", "-"), 1);
+        assert_eq!(
+            count_token("see RDT-PERSON-0001-9 now", "RDT-PERSON-0001", "-"),
+            0
+        );
+        assert_eq!(
+            count_token("see RDT-PERSON-0001 now", "RDT-PERSON-0001", "-"),
+            1
+        );
         // An embedded word continuation is not an occurrence either.
-        assert_eq!(count_token("wordRDT-PERSON-0001 tail", "RDT-PERSON-0001", "-"), 0);
+        assert_eq!(
+            count_token("wordRDT-PERSON-0001 tail", "RDT-PERSON-0001", "-"),
+            0
+        );
     }
 
     #[test]
     fn edit_distance_is_bounded() {
         assert_eq!(edit_distance("RDT-ORG-001", "RDT-ORG-0001", 2), Some(1));
-        assert_eq!(edit_distance("completely-different", "RDT-ORG-0001", 2), None);
+        assert_eq!(
+            edit_distance("completely-different", "RDT-ORG-0001", 2),
+            None
+        );
     }
-
 }
 
 #[cfg(test)]
@@ -843,40 +865,66 @@ mod dev27_named_cases {
 
     fn status_of(segments: &[ContentSegment]) -> PlaceholderStatus {
         let report = analyse(segments, &[], &one_entity_payload(TAG, "Ana", 1)).unwrap();
-        report.results.iter().find(|r| r.placeholder == TAG).unwrap().status
+        report
+            .results
+            .iter()
+            .find(|r| r.placeholder == TAG)
+            .unwrap()
+            .status
     }
 
     fn restorable(status: PlaceholderStatus) -> bool {
-        matches!(status, PlaceholderStatus::ExactMatch | PlaceholderStatus::DuplicateOccurrence)
+        matches!(
+            status,
+            PlaceholderStatus::ExactMatch | PlaceholderStatus::DuplicateOccurrence
+        )
     }
 
     #[test]
     fn case_12_a_tag_split_across_paragraphs_is_not_an_exact_match() {
-        let status = status_of(&[segment("p1", "Meet [RDT-PERSON-"), segment("p2", "0001] today")]);
+        let status = status_of(&[
+            segment("p1", "Meet [RDT-PERSON-"),
+            segment("p2", "0001] today"),
+        ]);
         assert!(!restorable(status), "{status:?}");
     }
 
     #[test]
     fn case_13_a_tag_moved_to_another_section_is_still_an_exact_match() {
-        let status = status_of(&[segment("intro", "Opening."), segment("annex", &format!("Signed {TAG}."))]);
+        let status = status_of(&[
+            segment("intro", "Opening."),
+            segment("annex", &format!("Signed {TAG}.")),
+        ]);
         assert_eq!(status, PlaceholderStatus::ExactMatch);
     }
 
     #[test]
     fn case_18_punctuation_around_a_tag_is_fine_but_inside_it_is_a_change() {
-        assert_eq!(status_of(&[segment("s1", &format!("({TAG}), then {TAG}."))]), PlaceholderStatus::DuplicateOccurrence);
-        assert_eq!(status_of(&[segment("s1", &format!("Signed: {TAG}!"))]), PlaceholderStatus::ExactMatch);
+        assert_eq!(
+            status_of(&[segment("s1", &format!("({TAG}), then {TAG}."))]),
+            PlaceholderStatus::DuplicateOccurrence
+        );
+        assert_eq!(
+            status_of(&[segment("s1", &format!("Signed: {TAG}!"))]),
+            PlaceholderStatus::ExactMatch
+        );
         let status = status_of(&[segment("s1", "Signed [RDT-PERSON.0001].")]);
         assert!(!restorable(status), "{status:?}");
     }
 
     #[test]
     fn case_19_whitespace_around_a_tag_is_fine_but_inside_it_is_a_change() {
-        assert_eq!(status_of(&[segment("s1", &format!("  {TAG}  \n"))]), PlaceholderStatus::ExactMatch);
-        for changed in ["[RDT-PERSON- 0001]", "[RDT -PERSON-0001]", "[ RDT-PERSON-0001 ]"] {
+        assert_eq!(
+            status_of(&[segment("s1", &format!("  {TAG}  \n"))]),
+            PlaceholderStatus::ExactMatch
+        );
+        for changed in [
+            "[RDT-PERSON- 0001]",
+            "[RDT -PERSON-0001]",
+            "[ RDT-PERSON-0001 ]",
+        ] {
             let status = status_of(&[segment("s1", &format!("Signed {changed}."))]);
             assert!(!restorable(status), "{changed}: {status:?}");
         }
     }
 }
-

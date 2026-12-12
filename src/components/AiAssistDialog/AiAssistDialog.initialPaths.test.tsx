@@ -10,17 +10,17 @@
  * presses Reconcile, then reviews every placeholder.
  */
 
-import { render, screen } from '@testing-library/react';
-import { AiAssistDialog } from './AiAssistDialog';
-import * as aiAssistedService from '../../services/aiAssistedService';
+import { render, screen } from "@testing-library/react";
+import { AiAssistDialog } from "./AiAssistDialog";
+import * as aiAssistedService from "../../services/aiAssistedService";
 
-vi.mock('../../services/aiAssistedService', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/aiAssistedService')>();
+vi.mock("../../services/aiAssistedService", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../services/aiAssistedService")>();
   return { ...actual, reconcileDocument: vi.fn(), aiAssistedRestore: vi.fn() };
 });
 
-describe('AiAssistDialog initial paths', () => {
-  test('the handed-over paths are filled in and nothing runs by itself', () => {
+describe("AiAssistDialog initial paths", () => {
+  test("the handed-over paths are filled in and nothing runs by itself", () => {
     render(
       <AiAssistDialog
         onClose={vi.fn()}
@@ -29,16 +29,16 @@ describe('AiAssistDialog initial paths', () => {
       />,
     );
 
-    expect(screen.getByLabelText('Returned document')).toHaveValue('C:/synthetic/returned.docx');
-    expect(screen.getByLabelText('Recovery file')).toHaveValue('C:/synthetic/job.rcpt');
-    expect(screen.getByLabelText('Password')).toHaveValue('');
+    expect(screen.getByLabelText("Returned document")).toHaveValue("C:/synthetic/returned.docx");
+    expect(screen.getByLabelText("Recovery file")).toHaveValue("C:/synthetic/job.rcpt");
+    expect(screen.getByLabelText("Password")).toHaveValue("");
     expect(aiAssistedService.reconcileDocument).not.toHaveBeenCalled();
     expect(aiAssistedService.aiAssistedRestore).not.toHaveBeenCalled();
   });
 
-  test('without initial paths the fields start empty, as before', () => {
+  test("without initial paths the fields start empty, as before", () => {
     render(<AiAssistDialog onClose={vi.fn()} />);
-    expect(screen.getByLabelText('Returned document')).toHaveValue('');
-    expect(screen.getByLabelText('Recovery file')).toHaveValue('');
+    expect(screen.getByLabelText("Returned document")).toHaveValue("");
+    expect(screen.getByLabelText("Recovery file")).toHaveValue("");
   });
 });

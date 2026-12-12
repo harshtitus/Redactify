@@ -6,18 +6,23 @@
  * Synthetic data: synthetic codes and messages only
  */
 
-import { IpcError } from './tauriClient';
+import { IpcError } from "./tauriClient";
 
-describe('IpcError diagnostic (D-124)', () => {
-  test('kept when sent', () => {
-    expect(new IpcError('AUTHENTICATION_FAILED', 'Wrong password.', 'REC-003').toAppError()).toEqual({
-      code: 'AUTHENTICATION_FAILED',
-      message: 'Wrong password.',
-      diagnostic: 'REC-003',
+describe("IpcError diagnostic (D-124)", () => {
+  test("kept when sent", () => {
+    expect(
+      new IpcError("AUTHENTICATION_FAILED", "Wrong password.", "REC-003").toAppError(),
+    ).toEqual({
+      code: "AUTHENTICATION_FAILED",
+      message: "Wrong password.",
+      diagnostic: "REC-003",
     });
   });
 
-  test('absent when not sent', () => {
-    expect(new IpcError('IO_ERROR', 'Disk.').toAppError()).toEqual({ code: 'IO_ERROR', message: 'Disk.' });
+  test("absent when not sent", () => {
+    expect(new IpcError("IO_ERROR", "Disk.").toAppError()).toEqual({
+      code: "IO_ERROR",
+      message: "Disk.",
+    });
   });
 });

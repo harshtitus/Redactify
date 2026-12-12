@@ -83,7 +83,11 @@ pub fn identifier_tokens(
         let begin = start + position;
         // The match must start at a token boundary: the character before it
         // must not continue an identifier-ish run.
-        let previous = if begin == 0 { None } else { Some(bytes[begin - 1]) };
+        let previous = if begin == 0 {
+            None
+        } else {
+            Some(bytes[begin - 1])
+        };
         let boundary_before = !matches!(
             previous,
             Some(byte) if byte.is_ascii_alphanumeric() || byte as char == separator

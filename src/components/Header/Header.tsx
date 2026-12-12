@@ -12,7 +12,10 @@
  */
 
 import { useApplicationStore } from "../../stores/applicationStore";
-import { effectiveTheme as resolveEffectiveTheme, useSettingsStore } from "../../stores/settingsStore";
+import {
+  effectiveTheme as resolveEffectiveTheme,
+  useSettingsStore,
+} from "../../stores/settingsStore";
 import type { ApplicationStatus } from "../../types/common";
 import { APP_VERSION } from "../../types/common";
 
@@ -39,7 +42,10 @@ function themeIcon(effectiveTheme: "light" | "dark"): string {
 }
 
 /** Tooltip for the quick theme toggle. */
-function themeToggleTooltip(theme: "light" | "dark" | "system", effectiveTheme: "light" | "dark"): string {
+function themeToggleTooltip(
+  theme: "light" | "dark" | "system",
+  effectiveTheme: "light" | "dark",
+): string {
   if (theme === "system") {
     return `Theme: System (currently ${effectiveTheme}). Click to switch to ${effectiveTheme === "light" ? "dark" : "light"}.`;
   }

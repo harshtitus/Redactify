@@ -138,7 +138,10 @@ fn segment_tag_ranges(
     if let Some(record) = written.segments.get(segment_id) {
         if record.text_sha256 == sha256_hex(content) {
             for (start, end) in &record.ranges {
-                if let Some(left) = content.get(*start..*end).and_then(|tag| budget.get_mut(tag)) {
+                if let Some(left) = content
+                    .get(*start..*end)
+                    .and_then(|tag| budget.get_mut(tag))
+                {
                     *left = left.saturating_sub(1);
                 }
             }
@@ -253,21 +256,20 @@ pub fn verify_output_with(
         }
     };
 
-    let mut adapter =
-        match select_adapter_with(path, options, ocr_enabled) {
-            Ok(adapter) => adapter,
-            Err(_) => {
-                return Ok(failed(
-                    0,
-                    false,
-                    false,
-                    VerificationWarning::general(
-                        "The output document could not be re-opened for verification, so it is \
+    let mut adapter = match select_adapter_with(path, options, ocr_enabled) {
+        Ok(adapter) => adapter,
+        Err(_) => {
+            return Ok(failed(
+                0,
+                false,
+                false,
+                VerificationWarning::general(
+                    "The output document could not be re-opened for verification, so it is \
                          not marked as verified.",
-                    ),
-                ))
-            }
-        };
+                ),
+            ))
+        }
+    };
 
     adapter.set_cancel_token(cancel);
 
@@ -286,8 +288,9 @@ pub fn verify_output_with(
         ));
     }
     let output_reopened = true;
-    let output_sha256 =
-        std::fs::read(path).ok().map(|bytes| format!("{:x}", sha2::Sha256::digest(&bytes)));
+    let output_sha256 = std::fs::read(path)
+        .ok()
+        .map(|bytes| format!("{:x}", sha2::Sha256::digest(&bytes)));
     let annotations_checked = adapter.annotations_inspectable();
 
     let mut remaining = 0usize;
@@ -298,7 +301,12 @@ pub fn verify_output_with(
     // share it, so a tag exempted by position cannot be exempted again.
     let mut segment_budget = written.counts.clone();
     for segment in adapter.segments() {
-        let ranges = segment_tag_ranges(&segment.segment_id, &segment.content, written, &mut segment_budget);
+        let ranges = segment_tag_ranges(
+            &segment.segment_id,
+            &segment.content,
+            written,
+            &mut segment_budget,
+        );
         match residual_matches_in(&segment.content, &owned, &ranges, cancel) {
             Some(found) => remaining += found,
             None => {
@@ -620,21 +628,49 @@ mod tests {
 
         let positioned = |ranges: Vec<(usize, usize)>, hash: String| {
             let mut written = WrittenTags::counted(&["[RDT-CARD-0001]".to_string()]);
-            written.segments.insert(segment_id.clone(), SegmentTags { text_sha256: hash, ranges });
+            written.segments.insert(
+                segment_id.clone(),
+                SegmentTags {
+                    text_sha256: hash,
+                    ranges,
+                },
+            );
             written
         };
 
         // The SECOND occurrence is the written one; the first is original text.
         let second = content.rfind("[RDT-CARD-0001]").unwrap();
         let written = positioned(vec![(second, second + 15)], sha256_hex(&content));
-        let report = super::verify_output_with(&path, &[card.clone()], &written, FormatOptions::default(), true, &CancelToken::new()).unwrap();
-        assert_eq!(report.remaining_matches, 1, "only the written range is exempt");
+        let report = super::verify_output_with(
+            &path,
+            &[card.clone()],
+            &written,
+            FormatOptions::default(),
+            true,
+            &CancelToken::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            report.remaining_matches, 1,
+            "only the written range is exempt"
+        );
 
         // A hash that does not match the re-extracted text: positions are
         // ignored, and the counted fallback exempts exactly one occurrence.
         let stale = positioned(vec![(0, 15), (second, second + 15)], "0".repeat(64));
-        let report = super::verify_output_with(&path, &[card], &stale, FormatOptions::default(), true, &CancelToken::new()).unwrap();
-        assert_eq!(report.remaining_matches, 1, "fallback: one written, one residual");
+        let report = super::verify_output_with(
+            &path,
+            &[card],
+            &stale,
+            FormatOptions::default(),
+            true,
+            &CancelToken::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            report.remaining_matches, 1,
+            "fallback: one written, one residual"
+        );
     }
 
     /// The prefix is not what identifies a tag.

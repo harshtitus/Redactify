@@ -24,16 +24,32 @@ fn rule(id: &str) -> RedactionRule {
 #[test]
 fn malformed_optional_fields_are_refused_on_every_path() {
     let cases: Vec<RedactionRule> = vec![
-        RedactionRule { rule_version: Some(0), ..rule("v0") },
-        RedactionRule { validator: Some("lunh".to_string()), ..rule("typo") },
-        RedactionRule { reference_list: Some("staff list!".to_string()), ..rule("list") },
-        RedactionRule { context: Some(ContextRule::default()), ..rule("ctx") },
+        RedactionRule {
+            rule_version: Some(0),
+            ..rule("v0")
+        },
+        RedactionRule {
+            validator: Some("lunh".to_string()),
+            ..rule("typo")
+        },
+        RedactionRule {
+            reference_list: Some("staff list!".to_string()),
+            ..rule("list")
+        },
+        RedactionRule {
+            context: Some(ContextRule::default()),
+            ..rule("ctx")
+        },
     ];
     for bad in cases {
         assert!(!validate_rule_impl(&bad).valid, "{}", bad.id);
         let session = Session::default();
         assert!(add_rule_impl(bad.clone(), &session).is_err(), "{}", bad.id);
-        assert!(set_rules_impl(vec![bad.clone()], &session).is_err(), "{}", bad.id);
+        assert!(
+            set_rules_impl(vec![bad.clone()], &session).is_err(),
+            "{}",
+            bad.id
+        );
     }
     let good = RedactionRule {
         rule_version: Some(2),
@@ -49,13 +65,28 @@ fn a_custom_rules_validator_sets_the_match_confidence() {
     let directory = tempfile::tempdir().expect("temp");
     let input = directory.path().join("cards.txt");
     // 4111 1111 1111 1111 passes Luhn; 4111 1111 1111 1112 does not.
-    std::fs::write(&input, "Card 4111 1111 1111 1111 and 4111 1111 1111 1112.\n").expect("input");
+    std::fs::write(
+        &input,
+        "Card 4111 1111 1111 1111 and 4111 1111 1111 1112.\n",
+    )
+    .expect("input");
     let session = Session::default();
     *session.allowed_root.lock().expect("root") = Some(directory.path().to_path_buf());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
-    set_rules_impl(vec![RedactionRule { validator: Some("luhn".to_string()), ..rule("card") }], &session).expect("rules");
+    set_rules_impl(
+        vec![RedactionRule {
+            validator: Some("luhn".to_string()),
+            ..rule("card")
+        }],
+        &session,
+    )
+    .expect("rules");
     let result = scan_document_impl(input.to_str().unwrap(), "job-def5", &session).expect("scan");
-    let mut confidences: Vec<f32> = result.matches.iter().map(|m| m.confidence.expect("a confidence")).collect();
+    let mut confidences: Vec<f32> = result
+        .matches
+        .iter()
+        .map(|m| m.confidence.expect("a confidence"))
+        .collect();
     confidences.sort_by(|a, b| a.partial_cmp(b).unwrap());
     assert_eq!(confidences, [0.75, 0.95]);
 }

@@ -96,76 +96,76 @@ export function RuleList({ filters = {} }: RuleListProps = {}): JSX.Element {
         </button>
       </div>
       <ul className="rules__list" aria-label="Configured redaction rules">
-      {visible.map((rule) => {
-        const found = matchCounts.get(rule.id) ?? 0;
-        const partial = partialWordMatches(rule, previewTexts);
-        return (
-          <li key={rule.id} className="rule rule--with-note">
-            <input
-              type="checkbox"
-              className="switch"
-              checked={rule.enabled}
-              onChange={() => void toggleRule(rule.id)}
-              aria-label={`Enable ${shownPattern(rule)}`}
-            />
-            <span className="rule__info">
-              <span
-                className={`rule__pattern${rule.enabled ? "" : " rule__pattern--disabled"}`}
-                title={shownPattern(rule)}
-              >
-                {shownPattern(rule)}
+        {visible.map((rule) => {
+          const found = matchCounts.get(rule.id) ?? 0;
+          const partial = partialWordMatches(rule, previewTexts);
+          return (
+            <li key={rule.id} className="rule rule--with-note">
+              <input
+                type="checkbox"
+                className="switch"
+                checked={rule.enabled}
+                onChange={() => void toggleRule(rule.id)}
+                aria-label={`Enable ${shownPattern(rule)}`}
+              />
+              <span className="rule__info">
+                <span
+                  className={`rule__pattern${rule.enabled ? "" : " rule__pattern--disabled"}`}
+                  title={shownPattern(rule)}
+                >
+                  {shownPattern(rule)}
+                </span>
+                <span className="rule__sub">
+                  {rule.match_type} • {rule.category}
+                </span>
               </span>
-              <span className="rule__sub">
-                {rule.match_type} • {rule.category}
-              </span>
-            </span>
-            {rule.match_type === "preset" && <span className="rule__badge">preset</span>}
-            {rule.case_sensitive && <span className="rule__badge">Aa</span>}
-            {rule.whole_word && <span className="rule__badge">word</span>}
-            {/*
+              {rule.match_type === "preset" && <span className="rule__badge">preset</span>}
+              {rule.case_sensitive && <span className="rule__badge">Aa</span>}
+              {rule.whole_word && <span className="rule__badge">word</span>}
+              {/*
               The label is what a reader will see in the output, so it is shown
               here rather than only in the editor. A rule with no label writes a
               bare `[RDT]`, and the absence is worth making visible.
             */}
-            {rule.label !== null && rule.label !== "" && (
-              <span
-                className="rule__badge rule__badge--label"
-                title={`Written as [RDT-${rule.label}-0001] (with the default prefix)`}
-              >
-                {rule.label}
-              </span>
-            )}
-            <span className="rule__count" title="Matches found in the last scan">
-              {found}
-            </span>
-            <button
-              type="button"
-              className="ghost danger"
-              onClick={() => setPendingRemoval(rule)}
-              aria-label={`Remove ${shownPattern(rule)}`}
-            >
-              🗑
-            </button>
-            {partial.count > 0 && (
-              <div className="rule__note" role="note" data-testid={`partial-words-${rule.id}`}>
-                <span>
-                  Also matches inside {partial.count} other word{partial.count === 1 ? "" : "s"}:{" "}
-                  {partial.examples.join(", ")}
-                  {partial.count > partial.examples.length ? "…" : ""}
-                </span>
-                <button
-                  type="button"
-                  className="ghost rule__note-action"
-                  onClick={() => void setWholeWord(rule.id)}
-                  aria-label={`Match whole words only for ${shownPattern(rule)}`}
+              {rule.label !== null && rule.label !== "" && (
+                <span
+                  className="rule__badge rule__badge--label"
+                  title={`Written as [RDT-${rule.label}-0001] (with the default prefix)`}
                 >
-                  Match whole words only
-                </button>
-              </div>
-            )}
-          </li>
-        );
-      })}
+                  {rule.label}
+                </span>
+              )}
+              <span className="rule__count" title="Matches found in the last scan">
+                {found}
+              </span>
+              <button
+                type="button"
+                className="ghost danger"
+                onClick={() => setPendingRemoval(rule)}
+                aria-label={`Remove ${shownPattern(rule)}`}
+              >
+                🗑
+              </button>
+              {partial.count > 0 && (
+                <div className="rule__note" role="note" data-testid={`partial-words-${rule.id}`}>
+                  <span>
+                    Also matches inside {partial.count} other word{partial.count === 1 ? "" : "s"}:{" "}
+                    {partial.examples.join(", ")}
+                    {partial.count > partial.examples.length ? "…" : ""}
+                  </span>
+                  <button
+                    type="button"
+                    className="ghost rule__note-action"
+                    onClick={() => void setWholeWord(rule.id)}
+                    aria-label={`Match whole words only for ${shownPattern(rule)}`}
+                  >
+                    Match whole words only
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {pendingRemoval !== null && (
         <ConfirmDialog

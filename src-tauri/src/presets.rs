@@ -927,7 +927,10 @@ mod def1_project {
 
     #[test]
     fn role_and_document_words_and_bare_codes_are_not_projects() {
-        assert!(found("The Project Manager sent the Project Plan; project alpha; PRJ-12; XPRJ-1234.").is_empty());
+        assert!(found(
+            "The Project Manager sent the Project Plan; project alpha; PRJ-12; XPRJ-1234."
+        )
+        .is_empty());
     }
 
     #[test]
@@ -951,7 +954,13 @@ mod dev14_legal {
         let mut labels: Vec<String> = spans
             .iter()
             .map(|span| {
-                rules.iter().find(|rule| rule.id == span.rule_id).unwrap().label.clone().unwrap()
+                rules
+                    .iter()
+                    .find(|rule| rule.id == span.rule_id)
+                    .unwrap()
+                    .label
+                    .clone()
+                    .unwrap()
             })
             .collect();
         labels.sort();
@@ -966,7 +975,14 @@ mod dev14_legal {
                     privileged and confidential; attorney work product.";
         assert_eq!(
             labels_found(text),
-            ["CASE-NO", "CITATION", "COURT", "DOCKET", "PRIVILEGE", "WORK-PRODUCT"]
+            [
+                "CASE-NO",
+                "CITATION",
+                "COURT",
+                "DOCKET",
+                "PRIVILEGE",
+                "WORK-PRODUCT"
+            ]
         );
     }
 
@@ -1011,7 +1027,13 @@ mod dev26_parity {
 
     #[test]
     fn a_token_assignment_redacts_only_the_value() {
-        assert_eq!(found("token=abc123xyz", &rule("credential", "cred-token-assignment")), ["abc123xyz"]);
+        assert_eq!(
+            found(
+                "token=abc123xyz",
+                &rule("credential", "cred-token-assignment")
+            ),
+            ["abc123xyz"]
+        );
     }
 
     #[test]
@@ -1019,7 +1041,11 @@ mod dev26_parity {
         let password = rule("credential", "cred-password-assignment");
         assert_eq!(found("password=hunter2", &password), ["hunter2"]);
         assert!(found("mypassword=hunter2", &password).is_empty());
-        assert!(found("myapikey=abc", &rule("credential", "cred-api-key-assignment")).is_empty());
+        assert!(found(
+            "myapikey=abc",
+            &rule("credential", "cred-api-key-assignment")
+        )
+        .is_empty());
     }
 
     #[test]
@@ -1032,11 +1058,16 @@ mod dev26_parity {
 
     #[test]
     fn the_python_only_rules_now_exist_in_rust() {
-        assert_eq!(found("pay to CTBAAU2SXXX now", &rule("financial", "fin-swift")), ["CTBAAU2SXXX"]);
         assert_eq!(
-            found("key sk_test_abcdefghijkl1 here", &rule("credential", "cred-stripe-test")),
+            found("pay to CTBAAU2SXXX now", &rule("financial", "fin-swift")),
+            ["CTBAAU2SXXX"]
+        );
+        assert_eq!(
+            found(
+                "key sk_test_abcdefghijkl1 here",
+                &rule("credential", "cred-stripe-test")
+            ),
             ["sk_test_abcdefghijkl1"]
         );
     }
 }
-

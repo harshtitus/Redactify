@@ -88,8 +88,8 @@ pub fn fitted_half_points(source_half_points: u32, value: &str, tag: &str) -> Op
     }
     let scaled = (source_half_points as f32 * scale).round() as u32;
     let fitted = scaled.clamp(1, source_half_points);
-        let fitted = fitted.max(MIN_TAG_HALF_POINTS.min(source_half_points));
-        if fitted >= source_half_points {
+    let fitted = fitted.max(MIN_TAG_HALF_POINTS.min(source_half_points));
+    if fitted >= source_half_points {
         None
     } else {
         Some(fitted)
@@ -106,10 +106,7 @@ mod tests {
     #[test]
     fn the_ratio_is_size_independent() {
         let one = fit_scale("Proposal", "[REDACTED-NOUN-0001]");
-        let ten = fit_scale(
-            &"Proposal".repeat(10),
-            &"[REDACTED-NOUN-0001]".repeat(10),
-        );
+        let ten = fit_scale(&"Proposal".repeat(10), &"[REDACTED-NOUN-0001]".repeat(10));
         assert!(
             (one - ten).abs() < 1e-6,
             "a longer pair of strings with the same ratio must fit the same: {one} vs {ten}"
@@ -135,45 +132,57 @@ mod tests {
     #[test]
     fn the_floor_binds() {
         let scale = fit_scale("i", "[REDACTED-SOMETHING-VERY-LONG-0001]");
-        assert_eq!(scale, MIN_SCALE, "a tiny value must not shrink the tag past the floor");
-        assert_eq!(fitted_half_points(72, "i", "[REDACTED-SOMETHING-VERY-LONG-0001]"), Some(18));
+        assert_eq!(
+            scale, MIN_SCALE,
+            "a tiny value must not shrink the tag past the floor"
+        );
+        assert_eq!(
+            fitted_half_points(72, "i", "[REDACTED-SOMETHING-VERY-LONG-0001]"),
+            Some(18)
+        );
     }
 
-        /// An absolute floor on tag size prevents tags from being written at
-        /// unreadably small absolute heights. A 12 pt body run (24 half-points)
-        /// with a tag three times wider than its value would otherwise be fitted
-        /// at 6 or 7 half-points; with the floor it is written at 18 half-points
-        /// (9 pt). Runs at or below the floor size are left unfitted (None).
-        #[test]
-        fn the_absolute_floor_binds() {
-            // A body-scale run with a wide tag: currently 6–7 hp, floored to 18 hp.
-            assert_eq!(
-                fitted_half_points(24, "proposal", "[REDACTED-NOUN-0001]"),
-                Some(18),
-                "a 12 pt body run must not yield a tag smaller than the floor"
-            );
-            // A Total-scale run with a wide tag: currently 6 hp (below MIN_SCALE clamps to 0.25 → 6), floored to 18 hp.
-            assert_eq!(
-                fitted_half_points(24, "Total", "[REDACTED-NOUN-0003]"),
-                Some(18),
-                "a 12 pt body run must not yield a tag smaller than the floor"
-            );
-            // Runs at or below the floor size are left unfitted.
-            assert_eq!(
-                fitted_half_points(18, "Proposal", "[REDACTED-NOUN-0001]"),
-                None,
-                "a run at the floor size must not be fitted smaller"
-            );
-        }
+    /// An absolute floor on tag size prevents tags from being written at
+    /// unreadably small absolute heights. A 12 pt body run (24 half-points)
+    /// with a tag three times wider than its value would otherwise be fitted
+    /// at 6 or 7 half-points; with the floor it is written at 18 half-points
+    /// (9 pt). Runs at or below the floor size are left unfitted (None).
+    #[test]
+    fn the_absolute_floor_binds() {
+        // A body-scale run with a wide tag: currently 6–7 hp, floored to 18 hp.
+        assert_eq!(
+            fitted_half_points(24, "proposal", "[REDACTED-NOUN-0001]"),
+            Some(18),
+            "a 12 pt body run must not yield a tag smaller than the floor"
+        );
+        // A Total-scale run with a wide tag: currently 6 hp (below MIN_SCALE clamps to 0.25 → 6), floored to 18 hp.
+        assert_eq!(
+            fitted_half_points(24, "Total", "[REDACTED-NOUN-0003]"),
+            Some(18),
+            "a 12 pt body run must not yield a tag smaller than the floor"
+        );
+        // Runs at or below the floor size are left unfitted.
+        assert_eq!(
+            fitted_half_points(18, "Proposal", "[REDACTED-NOUN-0001]"),
+            None,
+            "a run at the floor size must not be fitted smaller"
+        );
+    }
 
     /// The ceiling binds: a tag only just wider than its value is written at
     /// very nearly the run's own size, and never larger.
     #[test]
     fn the_ceiling_binds() {
         let scale = fit_scale("proposal", "proposa1");
-        assert!(scale < 1.0 && scale > 0.9, "expected a near-1.0 scale, got {scale}");
+        assert!(
+            scale < 1.0 && scale > 0.9,
+            "expected a near-1.0 scale, got {scale}"
+        );
         let fitted = fitted_half_points(72, "proposal", "proposa1").expect("a fit");
-        assert!(fitted < 72 && fitted > 64, "expected a size just below 72, got {fitted}");
+        assert!(
+            fitted < 72 && fitted > 64,
+            "expected a size just below 72, got {fitted}"
+        );
     }
 
     /// A size that rounds back up to the run's own size is not a fit: the run
@@ -209,7 +218,10 @@ mod tests {
         assert!(advance_width("na\u{ef}ve \u{2014} \u{2713}") > 0);
         assert!(advance_width("") == 0);
         let scale = fit_scale("na\u{ef}ve", "[\u{2014}\u{2713}-0001]");
-        assert!((MIN_SCALE..=1.0).contains(&scale), "scale out of range: {scale}");
+        assert!(
+            (MIN_SCALE..=1.0).contains(&scale),
+            "scale out of range: {scale}"
+        );
         let _ = fitted_half_points(24, "na\u{ef}ve", "[\u{2014}\u{2713}-0001]");
     }
 

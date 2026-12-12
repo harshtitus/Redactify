@@ -50,7 +50,8 @@ fn write_pdf_with_bookmarks(path: &PathBuf, body: &str, titles: &[&str]) {
     let mut document = Document::with_version("1.7");
 
     let stream = format!("BT /F1 12 Tf 1 0 0 1 40 750 Tm ({body}) Tj ET");
-    let content_id = document.add_object(lopdf::Stream::new(Dictionary::new(), stream.into_bytes()));
+    let content_id =
+        document.add_object(lopdf::Stream::new(Dictionary::new(), stream.into_bytes()));
 
     let mut page = Dictionary::new();
     page.set("Type", Object::Name(b"Page".to_vec()));
@@ -195,12 +196,20 @@ fn a_bookmark_title_is_redacted_by_the_job() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let input = dir.path().join("in.pdf");
     let output = dir.path().join("out.pdf");
-    write_pdf_with_bookmarks(&input, "nothing sensitive here", &["proposal 2026", "total spend"]);
+    write_pdf_with_bookmarks(
+        &input,
+        "nothing sensitive here",
+        &["proposal 2026", "total spend"],
+    );
 
     run_job(&input, &output);
 
     let titles = outline_titles(&output);
-    assert_eq!(titles.len(), 2, "both bookmarks must survive as bookmarks: {titles:?}");
+    assert_eq!(
+        titles.len(),
+        2,
+        "both bookmarks must survive as bookmarks: {titles:?}"
+    );
     for title in &titles {
         assert!(
             !title.to_lowercase().contains("proposal") && !title.to_lowercase().contains("total"),
@@ -258,7 +267,11 @@ fn a_bookmark_with_no_matched_value_is_left_alone() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let input = dir.path().join("in.pdf");
     let output = dir.path().join("out.pdf");
-    write_pdf_with_bookmarks(&input, "nothing sensitive here", &["chapter one", "appendix b"]);
+    write_pdf_with_bookmarks(
+        &input,
+        "nothing sensitive here",
+        &["chapter one", "appendix b"],
+    );
 
     run_job(&input, &output);
 

@@ -130,7 +130,10 @@ impl super::RunFit for PptxRunFit {
         if let Some(close) = fitted.find("</a:extLst>") {
             let record = fit_record(
                 original_half_points * 50,
-                &FitRecord { own_size, ..declared },
+                &FitRecord {
+                    own_size,
+                    ..declared
+                },
             );
             let mut out = String::from(&fitted[..close]);
             out.push_str(&record);
@@ -160,7 +163,10 @@ impl super::RunFit for PptxRunFit {
         }
         let record = fit_record(
             original_half_points * 50,
-            &FitRecord { own_size, ..declared },
+            &FitRecord {
+                own_size,
+                ..declared
+            },
         );
         let at = fitted.rfind("</a:rPr>")?;
         let mut out = String::from(&fitted[..at]);
@@ -282,7 +288,9 @@ fn marked_split(record: &str) -> super::Split {
 /// point: the size the runs in the paragraph are drawn at when they declare
 /// none of their own.
 fn paragraph_default_hundredths(paragraph_props: &str) -> Option<u32> {
-    attribute_value(paragraph_props, "a:defRPr", "sz")?.parse().ok()
+    attribute_value(paragraph_props, "a:defRPr", "sz")?
+        .parse()
+        .ok()
 }
 
 /// The `a:defRPr/@sz` a presentation's `p:defaultTextStyle` declares, in
@@ -369,12 +377,15 @@ fn remove_attribute(props: &str, attribute: &str) -> Option<String> {
     let open = format!("{attribute}=\"");
     let at = props[..gt].find(&open)?;
     let close = props[at + open.len()..].find('"')? + at + open.len() + 1;
-    let start = if props[..at].ends_with(' ') { at - 1 } else { at };
+    let start = if props[..at].ends_with(' ') {
+        at - 1
+    } else {
+        at
+    };
     let mut out = String::from(&props[..start]);
     out.push_str(&props[close..]);
     Some(out)
 }
-
 
 /// Adapter for `.pptx` files.
 pub struct PptxAdapter {
@@ -481,8 +492,7 @@ impl DocumentAdapter for PptxAdapter {
             // Bounded read: a part whose decompressed size exceeds the
             // resource limit is a decompression attack, not a document.
             let bytes = super::read_member_bounded(&mut entry)?;
-            let buffer = String::from_utf8(bytes)
-                .map_err(|_| RedactifyError::CorruptedDocument)?;
+            let buffer = String::from_utf8(bytes).map_err(|_| RedactifyError::CorruptedDocument)?;
 
             let text = Self::logical_text(&buffer);
             if text.is_empty() {
@@ -1274,8 +1284,7 @@ mod tests {
                 )
                 .unwrap();
             assert!(
-                adapter.parts["ppt/slides/slide1.xml"]
-                    .contains(&format!("sz=\"{fitted}\"")),
+                adapter.parts["ppt/slides/slide1.xml"].contains(&format!("sz=\"{fitted}\"")),
                 "{value} must be fitted from the paragraph's 3600 hundredths"
             );
             content = replaced;
@@ -1379,14 +1388,24 @@ mod d127_entities {
         crate::formats::test_support::write_pptx(&path, slide, &[]);
         let mut adapter = PptxAdapter::new(&path).unwrap();
         adapter.open().unwrap();
-        let text = adapter.segments().into_iter().find(|s| s.content.contains("Sons")).unwrap();
+        let text = adapter
+            .segments()
+            .into_iter()
+            .find(|s| s.content.contains("Sons"))
+            .unwrap();
         assert_eq!(text.content, "Smith & Sons 123");
-        adapter.replace_segment(&text.segment_id, "Smith & Sons [RDT-ID-0001]").unwrap();
+        adapter
+            .replace_segment(&text.segment_id, "Smith & Sons [RDT-ID-0001]")
+            .unwrap();
         let out = dir.path().join("b.pptx");
         adapter.save(&out).unwrap();
         let mut archive = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
         let mut xml = String::new();
-        archive.by_name("ppt/slides/slide1.xml").unwrap().read_to_string(&mut xml).unwrap();
+        archive
+            .by_name("ppt/slides/slide1.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
         // The tag may be written in its own fitted run (tag fit), so the
         // kept text and the tag are checked separately.
         assert!(xml.contains("<a:t>Smith &amp; Sons </a:t>"), "{xml}");

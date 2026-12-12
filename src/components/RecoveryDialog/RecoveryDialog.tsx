@@ -148,8 +148,8 @@ export function RecoveryDialog({ mode, onClose, onRehydrate }: RecoveryDialogPro
     mode === "create"
       ? createProblem === null
       : mode === "upgrade"
-      ? upgradeReady
-      : password !== "" && pathsChosen && !targetMissingType && !containerMissingType;
+        ? upgradeReady
+        : password !== "" && pathsChosen && !targetMissingType && !containerMissingType;
 
   const browseRedacted = async (): Promise<void> => {
     const chosen = await pickDocument();
@@ -335,8 +335,8 @@ export function RecoveryDialog({ mode, onClose, onRehydrate }: RecoveryDialogPro
     mode === "create"
       ? "Save Recovery File"
       : mode === "upgrade"
-      ? "Upgrade Recovery File"
-      : "Restore Document";
+        ? "Upgrade Recovery File"
+        : "Restore Document";
 
   return (
     <>
@@ -427,7 +427,9 @@ export function RecoveryDialog({ mode, onClose, onRehydrate }: RecoveryDialogPro
               <>
                 <p>
                   The recovery file holds the original values in encrypted form, so the redacted
-                  document can be restored later. Keep it separate from the redacted document. This saves a copy of the recovery file the job wrote: enter the password you used for the job (TRD 53, D-91).
+                  document can be restored later. Keep it separate from the redacted document. This
+                  saves a copy of the recovery file the job wrote: enter the password you used for
+                  the job (TRD 53, D-91).
                 </p>
 
                 <div className="field">
@@ -536,7 +538,6 @@ export function RecoveryDialog({ mode, onClose, onRehydrate }: RecoveryDialogPro
                     </span>
                   )}
                 </div>
-
               </>
             )}
 
@@ -598,9 +599,9 @@ export function RecoveryDialog({ mode, onClose, onRehydrate }: RecoveryDialogPro
                   <p>
                     This document has changed since the recovery file was made, so it cannot be
                     restored exactly. Restore Document will open the rehydration review: you choose
-                    which categories to restore, high-risk ones need a second approval, and you decide
-                    any placeholder that was altered or is ambiguous. Nothing is restored until you
-                    approve it.
+                    which categories to restore, high-risk ones need a second approval, and you
+                    decide any placeholder that was altered or is ambiguous. Nothing is restored
+                    until you approve it.
                   </p>
                 ) : (
                   <p>

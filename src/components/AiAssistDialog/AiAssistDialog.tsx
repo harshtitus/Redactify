@@ -130,7 +130,9 @@ export function AiAssistDialog({
   const [approvedHighRisk, setApprovedHighRisk] = useState<ReadonlySet<string>>(() => new Set());
   const [markedHighRisk, setMarkedHighRisk] = useState<ReadonlySet<string>>(() => new Set());
   /** Token-group approval (D-95): placeholders unticked inside an approved category. */
-  const [excludedPlaceholders, setExcludedPlaceholders] = useState<ReadonlySet<string>>(() => new Set());
+  const [excludedPlaceholders, setExcludedPlaceholders] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   // D-126 (DEF-13): single occurrences kept as tags, keyed `placeholder#index`.
   const [keptOccurrences, setKeptOccurrences] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -256,7 +258,7 @@ export function AiAssistDialog({
       if (!restoredReady) {
         setRestoreError({
           code: "OUTPUT_NOT_NAMED",
-          message: "Name a new file under \"Save restored document as\", then restore.",
+          message: 'Name a new file under "Save restored document as", then restore.',
         });
       }
       return;
@@ -283,10 +285,7 @@ export function AiAssistDialog({
     }
   }
 
-  const recordDecision = (
-    result: PlaceholderReconciliationResult,
-    decision: ConflictDecision,
-  ) => {
+  const recordDecision = (result: PlaceholderReconciliationResult, decision: ConflictDecision) => {
     const candidate: string | null =
       decision === "confirm_association" && result.candidate_matches.length === 1
         ? (result.candidate_matches[0] ?? null)
@@ -325,13 +324,19 @@ export function AiAssistDialog({
     group.placeholders.some((item) => !excludedPlaceholders.has(item.placeholder));
 
   function buildApproval(): RestorationApproval {
-    const categories = eligibleGroups.filter((g) => approved.has(g.category)).map((g) => g.category);
+    const categories = eligibleGroups
+      .filter((g) => approved.has(g.category))
+      .map((g) => g.category);
     const approval: RestorationApproval = {
       categories,
       high_risk_categories: categories.filter(
-        (category) => approvedHighRisk.has(category) && groups.some((g) => g.category === category && isHighRisk(g)),
+        (category) =>
+          approvedHighRisk.has(category) &&
+          groups.some((g) => g.category === category && isHighRisk(g)),
       ),
-      marked_high_risk: [...markedHighRisk].filter((category) => groups.some((g) => g.category === category)),
+      marked_high_risk: [...markedHighRisk].filter((category) =>
+        groups.some((g) => g.category === category),
+      ),
     };
     const excluded = eligibleGroups
       .filter((g) => approved.has(g.category))
@@ -456,7 +461,7 @@ export function AiAssistDialog({
               value={password}
               autoComplete="new-password"
               onChange={(event) => setPassword(event.target.value)}
-                onBlur={requestCheck}
+              onBlur={requestCheck}
               required
             />
             <span className="field__hint">
@@ -551,8 +556,8 @@ export function AiAssistDialog({
             <fieldset className="ai-approval" aria-label="Approve categories to restore">
               <legend>Approve what may be restored</legend>
               <p className="field__hint">
-                Nothing is restored until you approve its category. Values are shown masked: the first
-                character and the length only. High-risk categories need a second approval.
+                Nothing is restored until you approve its category. Values are shown masked: the
+                first character and the length only. High-risk categories need a second approval.
               </p>
               <div className="ai-approval__bulk">
                 <button
@@ -568,12 +573,12 @@ export function AiAssistDialog({
                       setApproved(new Set());
                       setApprovedHighRisk(new Set());
                       setExcludedPlaceholders(new Set());
-    setKeptOccurrences(new Set());
+                      setKeptOccurrences(new Set());
                       return;
                     }
                     setApproved(new Set(eligibleGroups.map((group) => group.category)));
                     setExcludedPlaceholders(new Set());
-    setKeptOccurrences(new Set());
+                    setKeptOccurrences(new Set());
                   }}
                 >
                   Restore all
@@ -589,7 +594,8 @@ export function AiAssistDialog({
                       const unmarked = new Set(markedHighRisk);
                       setMarkedHighRisk(new Set());
                       setApprovedHighRisk(
-                        (current) => new Set([...current].filter((category) => !unmarked.has(category))),
+                        (current) =>
+                          new Set([...current].filter((category) => !unmarked.has(category))),
                       );
                       return;
                     }
@@ -628,10 +634,14 @@ export function AiAssistDialog({
                 const highRisk = isHighRisk(group);
                 if (!isEligible(group)) {
                   return (
-                    <div key={group.category} className="ai-approval__group" data-testid={`group-${group.category}`}>
+                    <div
+                      key={group.category}
+                      className="ai-approval__group"
+                      data-testid={`group-${group.category}`}
+                    >
                       <p>
-                        <strong>{group.category}</strong>: not restorable. Credentials always stay as
-                        tags (D-95).
+                        <strong>{group.category}</strong>: not restorable. Credentials always stay
+                        as tags (D-95).
                       </p>
                       <ul>
                         {group.placeholders.map((item) => (
@@ -644,16 +654,21 @@ export function AiAssistDialog({
                   );
                 }
                 return (
-                  <div key={group.category} className="ai-approval__group" data-testid={`group-${group.category}`}>
+                  <div
+                    key={group.category}
+                    className="ai-approval__group"
+                    data-testid={`group-${group.category}`}
+                  >
                     <label>
                       <input
                         type="checkbox"
                         checked={approved.has(group.category)}
-                        onChange={(event) => toggle(setApproved, group.category, event.target.checked)}
+                        onChange={(event) =>
+                          toggle(setApproved, group.category, event.target.checked)
+                        }
                       />{" "}
                       Restore {group.category} ({group.placeholders.length} tag
-                      {group.placeholders.length === 1 ? "" : "s"})
-                      {highRisk ? " — high-risk" : ""}
+                      {group.placeholders.length === 1 ? "" : "s"}){highRisk ? " — high-risk" : ""}
                     </label>
                     {highRisk ? (
                       <label>
@@ -673,7 +688,9 @@ export function AiAssistDialog({
                         <input
                           type="checkbox"
                           checked={markedHighRisk.has(group.category)}
-                          onChange={(event) => toggle(setMarkedHighRisk, group.category, event.target.checked)}
+                          onChange={(event) =>
+                            toggle(setMarkedHighRisk, group.category, event.target.checked)
+                          }
                         />{" "}
                         Mark as high-risk
                       </label>
@@ -685,13 +702,21 @@ export function AiAssistDialog({
                             type="checkbox"
                             aria-label={`Include ${item.placeholder}`}
                             disabled={!approved.has(group.category)}
-                            checked={approved.has(group.category) && !excludedPlaceholders.has(item.placeholder)}
+                            checked={
+                              approved.has(group.category) &&
+                              !excludedPlaceholders.has(item.placeholder)
+                            }
                             onChange={(event) =>
-                              toggle(setExcludedPlaceholders, item.placeholder, !event.target.checked)
+                              toggle(
+                                setExcludedPlaceholders,
+                                item.placeholder,
+                                !event.target.checked,
+                              )
                             }
                           />{" "}
-                          <code>{item.placeholder}</code> → <span aria-label="masked value">{item.masked_value}</span>{" "}
-                          ({item.value_length} characters, {placeholderStatusLabel(item.status)})
+                          <code>{item.placeholder}</code> →{" "}
+                          <span aria-label="masked value">{item.masked_value}</span> (
+                          {item.value_length} characters, {placeholderStatusLabel(item.status)})
                           {item.excerpts.map((text, index) => (
                             <div key={index} className="ai-approval__excerpt">
                               {item.excerpts.length > 1 && (
@@ -699,14 +724,21 @@ export function AiAssistDialog({
                                   <input
                                     type="checkbox"
                                     aria-label={`Restore ${item.placeholder} here (occurrence ${index + 1})`}
-                                    disabled={!approved.has(group.category) || excludedPlaceholders.has(item.placeholder)}
+                                    disabled={
+                                      !approved.has(group.category) ||
+                                      excludedPlaceholders.has(item.placeholder)
+                                    }
                                     checked={
                                       approved.has(group.category) &&
                                       !excludedPlaceholders.has(item.placeholder) &&
                                       !keptOccurrences.has(`${item.placeholder}#${index}`)
                                     }
                                     onChange={(event) =>
-                                      toggle(setKeptOccurrences, `${item.placeholder}#${index}`, !event.target.checked)
+                                      toggle(
+                                        setKeptOccurrences,
+                                        `${item.placeholder}#${index}`,
+                                        !event.target.checked,
+                                      )
                                     }
                                   />{" "}
                                 </>
@@ -792,14 +824,15 @@ export function AiAssistDialog({
               {restoreReport.restored_entities} of {restoreReport.expected_placeholders} entities
               restored ({restoreReport.restored_occurrences} occurrences),{" "}
               {restoreReport.unresolved_entities} left unresolved
-              {restoreReport.unapproved_entities !== undefined && restoreReport.unapproved_entities > 0
+              {restoreReport.unapproved_entities !== undefined &&
+              restoreReport.unapproved_entities > 0
                 ? ` (${restoreReport.unapproved_entities} not approved)`
                 : ""}
-              {restoreReport.ineligible_entities !== undefined && restoreReport.ineligible_entities > 0
+              {restoreReport.ineligible_entities !== undefined &&
+              restoreReport.ineligible_entities > 0
                 ? ` (${restoreReport.ineligible_entities} not restorable)`
                 : ""}
-              . Verification{" "}
-              {restoreReport.verification_passed ? "passed" : "failed"}.
+              . Verification {restoreReport.verification_passed ? "passed" : "failed"}.
               {describeParts(restoreReport.parts)}
             </div>
 
@@ -807,7 +840,10 @@ export function AiAssistDialog({
               <div className="notice notice--warning" role="status" aria-label="Extra occurrences">
                 Found more often than recorded:{" "}
                 {(restoreReport.extra_occurrences ?? [])
-                  .map((extra) => `${extra.placeholder} (${extra.actual} found, ${extra.expected} recorded)`)
+                  .map(
+                    (extra) =>
+                      `${extra.placeholder} (${extra.actual} found, ${extra.expected} recorded)`,
+                  )
                   .join("; ")}
               </div>
             )}

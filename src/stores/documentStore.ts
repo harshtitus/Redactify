@@ -105,7 +105,10 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
 
   loadPreview: async (path) => {
     try {
-      set({ preview: await documentService.getDocumentPreview(path), previewIsSource: path === null });
+      set({
+        preview: await documentService.getDocumentPreview(path),
+        previewIsSource: path === null,
+      });
     } catch {
       // A preview is a convenience; failing to fetch one is not an error the
       // user needs to see, and an empty preview is the honest result.

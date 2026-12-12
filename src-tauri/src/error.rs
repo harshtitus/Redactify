@@ -188,7 +188,9 @@ impl RedactifyError {
         match self {
             Self::InvalidRecoveryFile => Some("REC-001"),
             Self::AuthenticationFailed => Some("REC-003"),
-            Self::RecoveryModeMismatch | Self::RecoveryFormatMismatch | Self::RecoveryHashMismatch => Some("REC-004"),
+            Self::RecoveryModeMismatch
+            | Self::RecoveryFormatMismatch
+            | Self::RecoveryHashMismatch => Some("REC-004"),
             Self::InvalidRestorationRequest(_) => Some("RST-001"),
             Self::VerificationFailed(_) => Some("RST-003"),
             _ => None,

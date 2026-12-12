@@ -30,9 +30,13 @@ const REPORT = {
   ],
 };
 
-test("restore opens the review; nothing is restored until a category is approved", async ({ page }) => {
+test("restore opens the review; nothing is restored until a category is approved", async ({
+  page,
+}) => {
   await installFakeBackend(page, {
-    restore_document: { __error: { code: "RECOVERY_HASH_MISMATCH", message: "The document changed." } },
+    restore_document: {
+      __error: { code: "RECOVERY_HASH_MISMATCH", message: "The document changed." },
+    },
     check_restore_match: { matches: false },
     reconcile_document: { report: REPORT },
     preview_rehydration: {
@@ -91,7 +95,6 @@ test("restore opens the review; nothing is restored until a category is approved
   await restore.click();
   await expect(page.getByLabel("Restoration report")).toBeVisible();
   const sent = (await calls(page)).find((call) => call.command === "ai_assisted_restore")?.args as
-    | { request: { approval: { categories: string[] } } }
-    | undefined;
+    { request: { approval: { categories: string[] } } } | undefined;
   expect(sent?.request.approval.categories).toEqual(["EMAIL"]);
 });

@@ -18,7 +18,9 @@ test("open, add a rule, convert after consent, and see the output", async ({ pag
 
   await page.getByLabel("Word, phrase or regular expression to obscure").fill("Aurora");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect.poll(async () => (await calls(page)).some((call) => call.command === "set_rules")).toBe(true);
+  await expect
+    .poll(async () => (await calls(page)).some((call) => call.command === "set_rules"))
+    .toBe(true);
 
   await page.getByRole("button", { name: /Convert File/ }).click();
   // An irreversible job asks for explicit consent first (TRD 38.2).
@@ -26,10 +28,11 @@ test("open, add a rule, convert after consent, and see the output", async ({ pag
   await expect(consent).toBeVisible();
   await consent.getByRole("button", { name: /continue|convert/i }).click();
 
-  await expect.poll(async () => (await calls(page)).some((call) => call.command === "apply_redactions")).toBe(true);
+  await expect
+    .poll(async () => (await calls(page)).some((call) => call.command === "apply_redactions"))
+    .toBe(true);
   const request = (await calls(page)).find((call) => call.command === "apply_redactions")?.args as
-    | { request: { mode: string; output_path: string } }
-    | undefined;
+    { request: { mode: string; output_path: string } } | undefined;
   expect(request?.request.mode).toBe("irreversible");
   expect(request?.request.output_path).toBe("C:/synthetic/notes-redacted.txt");
 });

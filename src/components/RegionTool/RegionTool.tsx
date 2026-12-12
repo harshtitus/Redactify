@@ -218,7 +218,12 @@ export function RegionTool({ documentId, onClose }: RegionToolProps): JSX.Elemen
             <button type="button" className="ghost" onClick={cancel}>
               Cancel
             </button>
-            <button type="button" className="primary" disabled={saving} onClick={() => void apply()}>
+            <button
+              type="button"
+              className="primary"
+              disabled={saving}
+              onClick={() => void apply()}
+            >
               Apply boxes
             </button>
           </div>

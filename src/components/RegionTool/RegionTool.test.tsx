@@ -25,7 +25,8 @@ function preview(page: number) {
 
 function answer(command: string, args?: { page?: number }) {
   if (command === "render_page_preview") return Promise.resolve(preview(args?.page ?? 1));
-  if (command === "set_manual_regions") return Promise.resolve((args as never as { regions: unknown[] }).regions.length);
+  if (command === "set_manual_regions")
+    return Promise.resolve((args as never as { regions: unknown[] }).regions.length);
   return Promise.resolve(null);
 }
 
@@ -41,7 +42,15 @@ describe("RegionTool", () => {
     call.mockReset();
     call.mockImplementation(answer);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-      x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 100, width: 200, height: 100, toJSON: () => ({}),
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 200,
+      bottom: 100,
+      width: 200,
+      height: 100,
+      toJSON: () => ({}),
     });
   });
 
@@ -112,7 +121,11 @@ describe("RegionTool", () => {
     const user = userEvent.setup();
     const onClose = await open();
     await user.click(screen.getByRole("button", { name: /apply boxes/i }));
-    await waitFor(() => expect(call).toHaveBeenCalledWith("clear_manual_regions", { documentId: "C:/synthetic/a.pdf" }));
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith("clear_manual_regions", {
+        documentId: "C:/synthetic/a.pdf",
+      }),
+    );
     expect(onClose).toHaveBeenCalledWith(0);
   });
 

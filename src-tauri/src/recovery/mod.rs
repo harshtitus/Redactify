@@ -376,10 +376,14 @@ impl RecoveryMapping {
         // D-142: a match painted out of a scanned PDF page leaves no tag to
         // restore from, so the whole original travels in the encrypted payload.
         let painted = self.entries.iter().any(|entry| {
-            entry.segment_id.as_deref().is_some_and(|id| id.starts_with("ocrpage"))
+            entry
+                .segment_id
+                .as_deref()
+                .is_some_and(|id| id.starts_with("ocrpage"))
         });
         if painted {
-            self.original_parts.push(parts::whole_document(input, output)?);
+            self.original_parts
+                .push(parts::whole_document(input, output)?);
         }
         Ok(())
     }
@@ -446,7 +450,8 @@ pub fn create_recovery_file(
 
 /// The `rehydration` record a payload gets in format 4.
 pub(crate) fn rehydration_support_for(payload: &RecoveryPayload) -> RehydrationSupport {
-    if payload.format_version < REHYDRATION_PAYLOAD_VERSION && payload.placeholder_mapping.is_none() {
+    if payload.format_version < REHYDRATION_PAYLOAD_VERSION && payload.placeholder_mapping.is_none()
+    {
         return RehydrationSupport {
             supported: false,
             reason: Some("legacy_container".to_string()),
@@ -462,12 +467,20 @@ pub(crate) fn rehydration_support_for(payload: &RecoveryPayload) -> RehydrationS
         // blank job. A labelled job is one whose entries carry a label.
         RecoveryMode::Standard => {
             let labelled = payload.redactions.iter().any(|entry| entry.label.is_some());
-            let rated = crate::formats::format_name_for_extension(&payload.document.original_format)
-                .map(|format| crate::restoration::ensure_rehydration_format(format).is_ok())
-                .unwrap_or(false);
+            let rated =
+                crate::formats::format_name_for_extension(&payload.document.original_format)
+                    .map(|format| crate::restoration::ensure_rehydration_format(format).is_ok())
+                    .unwrap_or(false);
             RehydrationSupport {
                 supported: false,
-                reason: Some(if labelled && !rated { "format_not_rated" } else { "standard_job" }.to_string()),
+                reason: Some(
+                    if labelled && !rated {
+                        "format_not_rated"
+                    } else {
+                        "standard_job"
+                    }
+                    .to_string(),
+                ),
             }
         }
     }
@@ -533,8 +546,10 @@ pub fn upgrade_recovery_file_unchecked(
         std::fs::write(&temporary, &container)?;
         let check = read_recovery_file(&temporary, password)?;
         let same = check.format_version == V4_PAYLOAD_VERSION
-            && serde_json::to_value(&check.document).ok() == serde_json::to_value(&original.document).ok()
-            && serde_json::to_value(&check.redactions).ok() == serde_json::to_value(&original.redactions).ok()
+            && serde_json::to_value(&check.document).ok()
+                == serde_json::to_value(&original.document).ok()
+            && serde_json::to_value(&check.redactions).ok()
+                == serde_json::to_value(&original.redactions).ok()
             && check.recovery_mode == upgraded.recovery_mode
             && serde_json::to_value(&check.placeholder_mapping).ok()
                 == serde_json::to_value(&original.placeholder_mapping).ok()
@@ -621,13 +636,19 @@ pub fn read_recovery_file(path: &Path, password: &str) -> Result<RecoveryPayload
 /// A stable document identifier derived from the original document's hash
 /// (TRD 1.3 section 48.2).
 pub fn document_id_for(original_sha256: &str) -> String {
-    format!("document-{}", &original_sha256[..original_sha256.len().min(16)])
+    format!(
+        "document-{}",
+        &original_sha256[..original_sha256.len().min(16)]
+    )
 }
 
 /// A stable recovery-package identifier derived from the original document's
 /// hash (TRD 1.3 section 48.2).
 pub fn recovery_id_for(original_sha256: &str) -> String {
-    format!("recovery-{}", &original_sha256[..original_sha256.len().min(16)])
+    format!(
+        "recovery-{}",
+        &original_sha256[..original_sha256.len().min(16)]
+    )
 }
 
 /// Validate an rehydration-capable payload's schema before its contents are trusted
@@ -661,8 +682,10 @@ pub fn check_counts(payload: &RecoveryPayload) -> Result<()> {
 }
 
 pub fn validate_rehydration_payload(payload: &RecoveryPayload) -> Result<()> {
-    if !matches!(payload.format_version, REHYDRATION_PAYLOAD_VERSION | V4_PAYLOAD_VERSION)
-        || payload.recovery_mode != RecoveryMode::RehydrationCapable
+    if !matches!(
+        payload.format_version,
+        REHYDRATION_PAYLOAD_VERSION | V4_PAYLOAD_VERSION
+    ) || payload.recovery_mode != RecoveryMode::RehydrationCapable
     {
         return Err(RedactifyError::InvalidRecoveryFile);
     }
@@ -811,11 +834,11 @@ mod tests {
             &input,
             &output,
         );
-                    let container = dir.path().join("out.rcpt");
+        let container = dir.path().join("out.rcpt");
         create_recovery_file(&container, &mapping, "right").unwrap();
 
         assert!(matches!(
-                        read_recovery_file(&container, "wrong"),  
+            read_recovery_file(&container, "wrong"),
             Err(RedactifyError::AuthenticationFailed)
         ));
     }
@@ -857,7 +880,7 @@ mod tests {
             &input,
             &output,
         );
-                    let container = dir.path().join("out.rcpt");
+        let container = dir.path().join("out.rcpt");
         create_recovery_file(&container, &mapping, "StrongPassword123!").unwrap();
 
         let raw = std::fs::read(&container).unwrap();
@@ -918,8 +941,11 @@ mod tests {
         });
         let json = serde_json::to_vec(&payload).unwrap();
         let container = dir.path().join("forged.rcpt");
-        std::fs::write(&container, crate::crypto::encrypt(&json, "pw", KdfParams::default()).unwrap())
-            .unwrap();
+        std::fs::write(
+            &container,
+            crate::crypto::encrypt(&json, "pw", KdfParams::default()).unwrap(),
+        )
+        .unwrap();
         assert!(matches!(
             read_recovery_file(&container, "pw"),
             Err(RedactifyError::InvalidRecoveryFile)
@@ -1044,7 +1070,7 @@ mod tests {
                 original_sha256: "0".repeat(64),
                 redacted_sha256: "0".repeat(64),
             },
-                original_parts: None,
+            original_parts: None,
             redactions: vec![RecoveryEntry {
                 id: "redaction-001".to_string(),
                 rule_id: "rule-1".to_string(),
@@ -1064,7 +1090,7 @@ mod tests {
             rehydration: None,
         };
         let json = serde_json::to_vec(&payload).unwrap();
-                let container = dir.path().join("v1.rcpt");
+        let container = dir.path().join("v1.rcpt");
         let encrypted = crate::crypto::encrypt(&json, "pw", KdfParams::default()).unwrap();
         std::fs::write(&container, encrypted).unwrap();
 
@@ -1102,7 +1128,7 @@ mod tests {
                 redacted_sha256: "b".repeat(64),
             },
             recovery_mode: RecoveryMode::RehydrationCapable,
-                original_parts: Vec::new(),
+            original_parts: Vec::new(),
             placeholder_mapping: Some(crate::placeholder::PlaceholderMapping {
                 mapping_id: "mapping-1".to_string(),
                 document_id: "document-abc".to_string(),
@@ -1136,7 +1162,11 @@ mod tests {
         let v4 = dir.path().join("ai.v4.rcpt");
         upgrade_recovery_file_unchecked(&v3, &v4, "pw").unwrap();
 
-        assert_eq!(std::fs::read(&v3).unwrap(), before, "the original is untouched");
+        assert_eq!(
+            std::fs::read(&v3).unwrap(),
+            before,
+            "the original is untouched"
+        );
         assert!(crate::crypto::v4::is_v4(&std::fs::read(&v4).unwrap()));
         let read = read_recovery_file(&v4, "pw").unwrap();
         assert_eq!(read.format_version, V4_PAYLOAD_VERSION);
@@ -1146,7 +1176,13 @@ mod tests {
             read.placeholder_mapping.unwrap().entities[0].placeholder,
             "[RDT-PERSON-0001]"
         );
-        assert_eq!(read.rehydration, Some(RehydrationSupport { supported: true, reason: None }));
+        assert_eq!(
+            read.rehydration,
+            Some(RehydrationSupport {
+                supported: true,
+                reason: None
+            })
+        );
         assert!(!dir.path().join("ai.v4.rcpt.partial").exists());
     }
 
@@ -1169,7 +1205,11 @@ mod tests {
         payload.format_version = PAYLOAD_VERSION; // a format 2 payload
         let json = serde_json::to_vec(&payload).unwrap();
         let v2 = dir.path().join("old.rcpt");
-        std::fs::write(&v2, crate::crypto::encrypt(&json, "pw", KdfParams::default()).unwrap()).unwrap();
+        std::fs::write(
+            &v2,
+            crate::crypto::encrypt(&json, "pw", KdfParams::default()).unwrap(),
+        )
+        .unwrap();
 
         let v4 = dir.path().join("old.v4.rcpt");
         upgrade_recovery_file_unchecked(&v2, &v4, "pw").unwrap();
@@ -1228,8 +1268,11 @@ mod tests {
         payload.format_version = V4_PAYLOAD_VERSION;
         let json = serde_json::to_vec(&payload).unwrap();
         let forged = dir.path().join("forged.rcpt");
-        std::fs::write(&forged, crate::crypto::encrypt(&json, "pw", KdfParams::default()).unwrap())
-            .unwrap();
+        std::fs::write(
+            &forged,
+            crate::crypto::encrypt(&json, "pw", KdfParams::default()).unwrap(),
+        )
+        .unwrap();
         assert!(matches!(
             read_recovery_file(&forged, "pw"),
             Err(RedactifyError::InvalidRecoveryFile)
@@ -1248,7 +1291,7 @@ mod tests {
                 redacted_sha256: "b".repeat(64),
             },
             recovery_mode: RecoveryMode::RehydrationCapable,
-                original_parts: Vec::new(),
+            original_parts: Vec::new(),
             placeholder_mapping: Some(crate::placeholder::PlaceholderMapping {
                 mapping_id: "mapping-1".to_string(),
                 document_id: "document-abc".to_string(),
@@ -1276,7 +1319,7 @@ mod tests {
         assert!(payload.recovery_id.is_some());
 
         let dir = tempfile::tempdir().unwrap();
-                let container = dir.path().join("ai.rcpt");
+        let container = dir.path().join("ai.rcpt");
         create_recovery_file(&container, &mapping, "pw").unwrap();
         let read = read_recovery_file(&container, "pw").unwrap();
         assert_eq!(read.recovery_mode, RecoveryMode::RehydrationCapable);
@@ -1463,7 +1506,7 @@ mod tests {
                 redacted_sha256: "b".repeat(64),
             },
             recovery_mode: RecoveryMode::RehydrationCapable,
-                original_parts: Vec::new(),
+            original_parts: Vec::new(),
             placeholder_mapping: Some(crate::placeholder::PlaceholderMapping {
                 mapping_id: "mapping-1".to_string(),
                 document_id: "document-abc".to_string(),
@@ -1475,10 +1518,13 @@ mod tests {
             job_nonce: Some("nonce-1234567890abcdef".to_string()),
             residual_warnings: None,
         };
-        assert_eq!(mapping.to_payload().job_nonce.as_deref(), Some("nonce-1234567890abcdef"));
+        assert_eq!(
+            mapping.to_payload().job_nonce.as_deref(),
+            Some("nonce-1234567890abcdef")
+        );
 
         let dir = tempfile::tempdir().unwrap();
-                let container = dir.path().join("n.rcpt");
+        let container = dir.path().join("n.rcpt");
         create_recovery_file(&container, &mapping, "pw").unwrap();
         let read = read_recovery_file(&container, "pw").unwrap();
         assert_eq!(read.job_nonce.as_deref(), Some("nonce-1234567890abcdef"));
@@ -1486,7 +1532,7 @@ mod tests {
 
     fn write_and_reject(dir: &tempfile::TempDir, payload: &RecoveryPayload) {
         let json = serde_json::to_vec(payload).unwrap();
-                let container = dir.path().join("bad.rcpt");
+        let container = dir.path().join("bad.rcpt");
         let encrypted = crate::crypto::encrypt(&json, "pw", KdfParams::default()).unwrap();
         std::fs::write(&container, encrypted).unwrap();
         assert!(matches!(
@@ -1551,7 +1597,9 @@ mod dev25_counts {
         }))
         .expect("an entry");
         payload.redactions = vec![entry; MAX_REDACTION_ENTRIES + 1];
-        assert!(matches!(check_counts(&payload), Err(RedactifyError::ResourceLimitExceeded)));
+        assert!(matches!(
+            check_counts(&payload),
+            Err(RedactifyError::ResourceLimitExceeded)
+        ));
     }
 }
-

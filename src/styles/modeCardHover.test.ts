@@ -12,16 +12,16 @@
 
 // Vitest replaces CSS imports with empty strings, so load the real stylesheet
 // (the same approach as RedactionPanel.contrast.test.tsx).
-const fileSystemModule = 'node:fs';
+const fileSystemModule = "node:fs";
 const { readFileSync } = (await import(fileSystemModule)) as {
   readFileSync: (path: string, encoding: string) => string;
 };
-const css = readFileSync('src/styles/app.css', 'utf8');
+const css = readFileSync("src/styles/app.css", "utf8");
 
 function rule(selector: string): string {
   const at = css.indexOf(`${selector} {`);
   expect(at, `rule ${selector} must exist`).toBeGreaterThanOrEqual(0);
-  return css.slice(at, css.indexOf('}', at));
+  return css.slice(at, css.indexOf("}", at));
 }
 
 function token(name: string): string {
@@ -44,18 +44,18 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-describe('selected Redaction Mode card on hover (light theme)', () => {
-  test('has its own hover rule with a dark fill and white text at WCAG AA contrast', () => {
-    const hover = rule('.mode-card--selected:hover:not(:disabled)');
+describe("selected Redaction Mode card on hover (light theme)", () => {
+  test("has its own hover rule with a dark fill and white text at WCAG AA contrast", () => {
+    const hover = rule(".mode-card--selected:hover:not(:disabled)");
     const background = /background:\s*var\((--[\w-]+)\)/.exec(hover);
     expect(background).not.toBeNull();
     expect(hover).toMatch(/color:\s*#ffffff/);
-    expect(contrast('#ffffff', token(background![1]!))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast("#ffffff", token(background![1]!))).toBeGreaterThanOrEqual(4.5);
   });
 
-  test('comes after the generic hover rule, so it wins at equal specificity', () => {
-    expect(css.indexOf('.mode-card--selected:hover:not(:disabled)')).toBeGreaterThan(
-      css.indexOf('.mode-card:hover:not(:disabled)'),
+  test("comes after the generic hover rule, so it wins at equal specificity", () => {
+    expect(css.indexOf(".mode-card--selected:hover:not(:disabled)")).toBeGreaterThan(
+      css.indexOf(".mode-card:hover:not(:disabled)"),
     );
   });
 });

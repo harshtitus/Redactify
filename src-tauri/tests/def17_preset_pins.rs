@@ -3,7 +3,9 @@
 //! temporary configuration directory. Synthetic files only.
 
 use redactify_lib::commands::document::Session;
-use redactify_lib::commands::rules::{inspect_preset_file_impl, trust_preset_file_impl, untrust_preset_hash_impl};
+use redactify_lib::commands::rules::{
+    inspect_preset_file_impl, trust_preset_file_impl, untrust_preset_hash_impl,
+};
 use redactify_lib::commands::settings::{update_application_settings_impl, validate_settings};
 use redactify_lib::models::Settings;
 
@@ -25,7 +27,10 @@ fn a_pinned_file_is_trusted_until_it_changes_or_is_unpinned() {
 
     // A settings write that does not carry the pins cannot drop them.
     update_application_settings_impl(Settings::default(), &Session::default()).expect("settings");
-    assert!(inspect_preset_file_impl(path).unwrap().trusted, "the pin survives a settings write");
+    assert!(
+        inspect_preset_file_impl(path).unwrap().trusted,
+        "the pin survives a settings write"
+    );
 
     // One changed byte is a different file.
     std::fs::write(&pack, r#"{"schema":1,"name":"Pack!","rules":[]}"#).expect("edit");
@@ -36,8 +41,14 @@ fn a_pinned_file_is_trusted_until_it_changes_or_is_unpinned() {
     assert!(!inspect_preset_file_impl(path).unwrap().trusted, "unpinned");
 
     // Malformed pins are refused.
-    let bad = Settings { trusted_preset_hashes: vec!["ABC".to_string()], ..Default::default() };
-    assert_eq!(validate_settings(&bad).unwrap_err().code(), "INVALID_SETTINGS");
+    let bad = Settings {
+        trusted_preset_hashes: vec!["ABC".to_string()],
+        ..Default::default()
+    };
+    assert_eq!(
+        validate_settings(&bad).unwrap_err().code(),
+        "INVALID_SETTINGS"
+    );
 
     std::env::remove_var("REDACTIFY_CONFIG_DIR");
 }

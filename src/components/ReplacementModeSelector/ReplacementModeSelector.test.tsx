@@ -4,8 +4,8 @@
  * Oracle: Independent - verifies output via independent text comparison
  */
 
-import { render, screen, fireEvent } from '@testing-library/react';
-import { ReplacementModeSelector } from './ReplacementModeSelector';
+import { render, screen, fireEvent } from "@testing-library/react";
+import { ReplacementModeSelector } from "./ReplacementModeSelector";
 // Technique: decision_table_testing
 // Oracle: Independent - verifies output via independent text comparison
 // Technique: equivalence_partitioning
@@ -18,26 +18,26 @@ import { ReplacementModeSelector } from './ReplacementModeSelector';
 
 // Oracle: Independent - verifies behavior via DOM state
 
-describe('ReplacementModeSelector', () => {
+describe("ReplacementModeSelector", () => {
   // Requirement: FR-020
   // Technique: requirements_based_testing
   // Oracle: Independent - verifies radio buttons via screen query
-  test('REPLACEMENT: FR-020: renders all replacement modes', () => {
+  test("REPLACEMENT: FR-020: renders all replacement modes", () => {
     render(<ReplacementModeSelector />);
 
-    expect(screen.getByRole('radio', { name: /fixed tag/i })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /label naming the kind/i })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /blank out/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /fixed tag/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /label naming the kind/i })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /blank out/i })).toBeInTheDocument();
   });
 
   // Requirement: FR-020
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies input presence via screen query
-  test('REPLACEMENT: FR-020: shows prefix input for labelled mode', () => {
+  test("REPLACEMENT: FR-020: shows prefix input for labelled mode", () => {
     render(<ReplacementModeSelector />);
 
     // Select the labelled mode to show the prefix input
-    const labelledRadio = screen.getByRole('radio', { name: /label naming the kind/i });
+    const labelledRadio = screen.getByRole("radio", { name: /label naming the kind/i });
     fireEvent.click(labelledRadio);
 
     // The component uses settingsStore internally

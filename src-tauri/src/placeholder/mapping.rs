@@ -136,7 +136,10 @@ mod tests {
         assert_eq!(config.prefix, "RDT");
         assert_eq!(config.separator, "-");
         assert_eq!(config.sequence_width, 4);
-        assert_eq!(config.categories.get("default").map(String::as_str), Some("ENTITY"));
+        assert_eq!(
+            config.categories.get("default").map(String::as_str),
+            Some("ENTITY")
+        );
     }
 
     /// A summary never carries the original value: the struct has nowhere to

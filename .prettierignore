@@ -12,3 +12,5 @@ package-lock.json
 .*.log
 tests/fixtures/
 Agents/
+out_review/
+src-tauri/vendor/

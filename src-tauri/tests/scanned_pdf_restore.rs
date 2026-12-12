@@ -16,10 +16,19 @@ fn write_scanned_pdf(destination: &std::path::Path, text: &str) {
     let font = source.fonts_mut().helvetica();
     let mut page = source
         .pages_mut()
-        .create_page_at_end(PdfPagePaperSize::Custom(PdfPoints::new(400.0), PdfPoints::new(80.0)))
+        .create_page_at_end(PdfPagePaperSize::Custom(
+            PdfPoints::new(400.0),
+            PdfPoints::new(80.0),
+        ))
         .expect("page");
     page.objects_mut()
-        .create_text_object(PdfPoints::new(20.0), PdfPoints::new(28.0), text, font, PdfPoints::new(30.0))
+        .create_text_object(
+            PdfPoints::new(20.0),
+            PdfPoints::new(28.0),
+            text,
+            font,
+            PdfPoints::new(30.0),
+        )
         .expect("text");
     let bitmap = page
         .render_with_config(&PdfRenderConfig::new().set_target_width(1600))
@@ -40,7 +49,10 @@ fn write_scanned_pdf(destination: &std::path::Path, text: &str) {
         },
         rgb,
     ));
-    let content = pdf.add_object(Stream::new(dictionary! {}, b"q 400 0 0 80 0 0 cm /Im0 Do Q".to_vec()));
+    let content = pdf.add_object(Stream::new(
+        dictionary! {},
+        b"q 400 0 0 80 0 0 cm /Im0 Do Q".to_vec(),
+    ));
     let page = pdf.add_object(dictionary! {
         "Type" => "Page", "Parent" => pages_id, "Contents" => content,
         "MediaBox" => vec![0.into(), 0.into(), 400.into(), 80.into()],
@@ -48,7 +60,9 @@ fn write_scanned_pdf(destination: &std::path::Path, text: &str) {
     });
     pdf.objects.insert(
         pages_id,
-        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 }),
+        Object::Dictionary(
+            dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
+        ),
     );
     let catalog = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
     pdf.trailer.set("Root", catalog);

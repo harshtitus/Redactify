@@ -78,8 +78,20 @@ beforeEach(() => {
         description: "Personal Identifiable Information",
         protected: true,
         rules: [
-          { id: "rule-pii-1", name: "SSN", pattern: "\\b\\d{3}-\\d{2}-\\d{4}\\b", category: "pii", label: "SSN" },
-          { id: "rule-pii-2", name: "Email", pattern: "\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", category: "pii", label: "email" },
+          {
+            id: "rule-pii-1",
+            name: "SSN",
+            pattern: "\\b\\d{3}-\\d{2}-\\d{4}\\b",
+            category: "pii",
+            label: "SSN",
+          },
+          {
+            id: "rule-pii-2",
+            name: "Email",
+            pattern: "\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b",
+            category: "pii",
+            label: "email",
+          },
         ],
       },
       {
@@ -88,7 +100,13 @@ beforeEach(() => {
         description: "Financial information",
         protected: true,
         rules: [
-          { id: "rule-fin-1", name: "Credit Card", pattern: "\\b\\d{4}[- ]?\\d{4}[- ]?\\d{4}[- ]?\\d{4}\\b", category: "financial", label: "credit card" },
+          {
+            id: "rule-fin-1",
+            name: "Credit Card",
+            pattern: "\\b\\d{4}[- ]?\\d{4}[- ]?\\d{4}[- ]?\\d{4}\\b",
+            category: "financial",
+            label: "credit card",
+          },
         ],
       },
       {
@@ -97,7 +115,13 @@ beforeEach(() => {
         description: "Login credentials",
         protected: true,
         rules: [
-          { id: "rule-cred-1", name: "Password", pattern: "\\b(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)[A-Za-z\\d]{8,}\\b", category: "credential", label: "password" },
+          {
+            id: "rule-cred-1",
+            name: "Password",
+            pattern: "\\b(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)[A-Za-z\\d]{8,}\\b",
+            category: "credential",
+            label: "password",
+          },
         ],
       },
     ],

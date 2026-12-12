@@ -241,13 +241,20 @@ impl TokenSink for SpanSink<'_> {
                 // character reference; it is one searchable run.
                 let mut runs = self.runs.borrow_mut();
                 let joined = *self.text_open.borrow()
-                    && runs.last().is_some_and(|last| last.kind == kind && last.end == start);
+                    && runs
+                        .last()
+                        .is_some_and(|last| last.kind == kind && last.end == start);
                 if joined {
                     let last = runs.last_mut().expect("checked above");
                     last.content.push_str(&content);
                     last.end = end;
                 } else {
-                    runs.push(Run { start, end, content, kind });
+                    runs.push(Run {
+                        start,
+                        end,
+                        content,
+                        kind,
+                    });
                 }
                 *self.text_open.borrow_mut() = true;
             }
@@ -464,7 +471,11 @@ fn reference_at(source: &str, wanted: &[char]) -> Option<(usize, usize)> {
         let digits = if hex { 3 } else { 2 };
         let mut end = digits;
         while end < bytes.len()
-            && if hex { bytes[end].is_ascii_hexdigit() } else { bytes[end].is_ascii_digit() }
+            && if hex {
+                bytes[end].is_ascii_hexdigit()
+            } else {
+                bytes[end].is_ascii_digit()
+            }
         {
             end += 1;
         }
@@ -478,13 +489,17 @@ fn reference_at(source: &str, wanted: &[char]) -> Option<(usize, usize)> {
         // An out-of-range or C1 number decodes to a replacement the
         // tokeniser chooses; any one character is accepted for it.
         let exact = number.and_then(char::from_u32) == Some(first);
-        let replaced = number.is_none_or(|n| n == 0 || (0x80..=0x9F).contains(&n) || char::from_u32(n).is_none());
+        let replaced = number
+            .is_none_or(|n| n == 0 || (0x80..=0x9F).contains(&n) || char::from_u32(n).is_none());
         return (exact || replaced).then_some((end, 1));
     }
     // Named: the longest name in the table, as the tokeniser matches it.
     let mut best = None;
     let mut end = 1usize;
-    while end < bytes.len() && end <= 40 && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b';') {
+    while end < bytes.len()
+        && end <= 40
+        && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b';')
+    {
         end += 1;
         if let Some(&(one, two)) = html5ever::data::NAMED_ENTITIES.get(&source[1..end]) {
             if one != 0 {
@@ -764,16 +779,29 @@ mod tests {
     fn an_entity_in_a_text_run_survives_replacement_unchanged() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.html");
-        std::fs::write(&path, "<html><body><p>A &amp; B &lt;i&gt; SSN 123-45-6789</p><p>tail</p></body></html>").unwrap();
+        std::fs::write(
+            &path,
+            "<html><body><p>A &amp; B &lt;i&gt; SSN 123-45-6789</p><p>tail</p></body></html>",
+        )
+        .unwrap();
         let mut adapter = HtmlAdapter::new(&path).unwrap();
         adapter.open().unwrap();
-        let target = adapter.segments().into_iter().find(|s| s.content.contains("123-45-6789")).unwrap();
+        let target = adapter
+            .segments()
+            .into_iter()
+            .find(|s| s.content.contains("123-45-6789"))
+            .unwrap();
         let replaced = target.content.replace("123-45-6789", "[RDT-SSN-0001]");
-        adapter.replace_segment(&target.segment_id, &replaced).unwrap();
+        adapter
+            .replace_segment(&target.segment_id, &replaced)
+            .unwrap();
         let out = dir.path().join("b.html");
         adapter.save(&out).unwrap();
         let written = std::fs::read_to_string(&out).unwrap();
-        assert_eq!(written, "<html><body><p>A &amp; B &lt;i&gt; SSN [RDT-SSN-0001]</p><p>tail</p></body></html>");
+        assert_eq!(
+            written,
+            "<html><body><p>A &amp; B &lt;i&gt; SSN [RDT-SSN-0001]</p><p>tail</p></body></html>"
+        );
     }
 
     fn replace_in(html: &str, find: &str, with: &str) -> String {
@@ -782,8 +810,14 @@ mod tests {
         std::fs::write(&path, html).unwrap();
         let mut adapter = HtmlAdapter::new(&path).unwrap();
         adapter.open().unwrap();
-        let target = adapter.segments().into_iter().find(|s| s.content.contains(find)).unwrap();
-        adapter.replace_segment(&target.segment_id, &target.content.replace(find, with)).unwrap();
+        let target = adapter
+            .segments()
+            .into_iter()
+            .find(|s| s.content.contains(find))
+            .unwrap();
+        adapter
+            .replace_segment(&target.segment_id, &target.content.replace(find, with))
+            .unwrap();
         let out = dir.path().join("b.html");
         adapter.save(&out).unwrap();
         std::fs::read_to_string(&out).unwrap()
@@ -793,25 +827,49 @@ mod tests {
     /// the whole value.
     #[test]
     fn crlf_line_endings_do_not_shift_a_span() {
-        let out = replace_in("<html><body><p>one\r\ntwo\r\nSSN 123-45-6789</p></body></html>", "123-45-6789", "[RDT-SSN-0001]");
-        assert_eq!(out, "<html><body><p>one\r\ntwo\r\nSSN [RDT-SSN-0001]</p></body></html>");
+        let out = replace_in(
+            "<html><body><p>one\r\ntwo\r\nSSN 123-45-6789</p></body></html>",
+            "123-45-6789",
+            "[RDT-SSN-0001]",
+        );
+        assert_eq!(
+            out,
+            "<html><body><p>one\r\ntwo\r\nSSN [RDT-SSN-0001]</p></body></html>"
+        );
     }
 
     /// D-116: an upper-case attribute name is found (the tokeniser lowercases
     /// it), and an entity inside the value does not shift its span.
     #[test]
     fn an_upper_case_attribute_with_an_entity_is_replaced_exactly() {
-        let out = replace_in("<html><body><div DATA-SECRET=\"a&amp;b key123\">x</div></body></html>", "key123", "[RDT-KEY-0001]");
-        assert_eq!(out, "<html><body><div DATA-SECRET=\"a&amp;b [RDT-KEY-0001]\">x</div></body></html>");
+        let out = replace_in(
+            "<html><body><div DATA-SECRET=\"a&amp;b key123\">x</div></body></html>",
+            "key123",
+            "[RDT-KEY-0001]",
+        );
+        assert_eq!(
+            out,
+            "<html><body><div DATA-SECRET=\"a&amp;b [RDT-KEY-0001]\">x</div></body></html>"
+        );
     }
 
     /// D-116: a restored value is written encoded, so it cannot become markup.
     #[test]
     fn a_restored_value_with_markup_characters_is_encoded() {
-        let out = replace_in("<html><body><p>Hi [RDT-NAME-0001]</p></body></html>", "[RDT-NAME-0001]", "<b>A & B</b>");
-        assert_eq!(out, "<html><body><p>Hi &lt;b&gt;A &amp; B&lt;/b&gt;</p></body></html>");
+        let out = replace_in(
+            "<html><body><p>Hi [RDT-NAME-0001]</p></body></html>",
+            "[RDT-NAME-0001]",
+            "<b>A & B</b>",
+        );
+        assert_eq!(
+            out,
+            "<html><body><p>Hi &lt;b&gt;A &amp; B&lt;/b&gt;</p></body></html>"
+        );
         let reopened = content_of(&out);
-        assert!(reopened.contains("Hi <b>A & B</b>"), "the decoded text is the value");
+        assert!(
+            reopened.contains("Hi <b>A & B</b>"),
+            "the decoded text is the value"
+        );
     }
 
     /// Collect the searchable content of a document held in memory.

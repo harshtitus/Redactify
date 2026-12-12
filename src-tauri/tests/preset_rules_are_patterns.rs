@@ -14,8 +14,18 @@ use serde_json::json;
 /// frontend does it.
 fn ssn_rule_as_the_frontend_sends_it() -> RedactionRule {
     let presets = redactify_lib::presets::as_json();
-    let pii = presets["presets"].as_array().unwrap().iter().find(|p| p["id"] == "pii").unwrap();
-    let rule = pii["rules"].as_array().unwrap().iter().find(|r| r["id"] == "preset:pii:pii-ssn").unwrap();
+    let pii = presets["presets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "pii")
+        .unwrap();
+    let rule = pii["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "preset:pii:pii-ssn")
+        .unwrap();
     serde_json::from_value(json!({
         "id": rule["id"], "name": rule["name"], "pattern": rule["pattern"],
         "match_type": "preset", "case_sensitive": false, "whole_word": false, "enabled": true,
@@ -35,7 +45,11 @@ fn a_built_in_preset_rule_matches_as_a_pattern() {
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
     set_rules_impl(vec![ssn_rule_as_the_frontend_sends_it()], &session).expect("rules");
     let result = scan_document_impl(input.to_str().unwrap(), "job-preset", &session).expect("scan");
-    assert_eq!(result.matches.len(), 2, "both SSN-shaped values match, the short number does not");
+    assert_eq!(
+        result.matches.len(),
+        2,
+        "both SSN-shaped values match, the short number does not"
+    );
 }
 
 /// Every built-in preset rule, expanded as the frontend does it (case-sensitive,
@@ -62,7 +76,11 @@ fn built_in_preset_rules_leave_ordinary_prose_alone() {
         .collect();
     let directory = tempfile::tempdir().expect("temp");
     let input = directory.path().join("prose.txt");
-    std::fs::write(&input, "Everyone enjoyed the building tour yesterday. We project steady growth next year.").expect("input");
+    std::fs::write(
+        &input,
+        "Everyone enjoyed the building tour yesterday. We project steady growth next year.",
+    )
+    .expect("input");
     let session = Session::default();
     *session.allowed_root.lock().expect("root") = Some(directory.path().to_path_buf());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
@@ -79,9 +97,12 @@ fn every_built_in_preset_can_be_enabled_and_only_unchanged_rules_are_excused() {
     let presets = redactify_lib::presets::as_json();
     for preset in presets["presets"].as_array().unwrap() {
         let rules = redactify_lib::presets::rules_for(preset["id"].as_str().unwrap()).unwrap();
-        set_rules_impl(rules, &Session::default()).unwrap_or_else(|e| panic!("{}: {e}", preset["id"]));
+        set_rules_impl(rules, &Session::default())
+            .unwrap_or_else(|e| panic!("{}: {e}", preset["id"]));
     }
-    let mut forged = redactify_lib::presets::rules_for("financial").unwrap().remove(0);
+    let mut forged = redactify_lib::presets::rules_for("financial")
+        .unwrap()
+        .remove(0);
     forged.id = "preset:financial:fin-invoice".to_string();
     forged.pattern = "secretvalue".to_string();
     forged.label = Some("secretvalue".to_string());

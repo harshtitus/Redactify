@@ -6,14 +6,14 @@
  * Synthetic data: none
  */
 // Read from disk, as `types/appVersion.test.ts` does.
-const fileSystemModule = 'node:fs';
+const fileSystemModule = "node:fs";
 const { readFileSync } = (await import(fileSystemModule)) as {
   readFileSync: (path: string, encoding: string) => string;
 };
 
-test('the installers embed the WebView2 offline installer', () => {
-  const config = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));
-  expect(config.bundle.windows.webviewInstallMode.type).toBe('offlineInstaller');
+test("the installers embed the WebView2 offline installer", () => {
+  const config = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
+  expect(config.bundle.windows.webviewInstallMode.type).toBe("offlineInstaller");
 });
 
 export {};

@@ -19,9 +19,7 @@ const APP_DIR: &str = "Redactify";
 /// reads and writes out of the developer's real configuration. An empty value
 /// is ignored.
 pub fn config_dir() -> Result<PathBuf> {
-    if let Some(dir) = std::env::var_os("REDACTIFY_CONFIG_DIR")
-        .filter(|value| !value.is_empty())
-    {
+    if let Some(dir) = std::env::var_os("REDACTIFY_CONFIG_DIR").filter(|value| !value.is_empty()) {
         return Ok(PathBuf::from(dir));
     }
     let base = dirs_config_dir().ok_or(RedactifyError::IoError)?;

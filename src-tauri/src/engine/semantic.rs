@@ -343,7 +343,8 @@ fn context_vote_label(keyword: &str, document: &str) -> Option<String> {
     }
     let tokens = words_of(document);
 
-    let mut counts: [(&'static str, usize); 4] = [("NOUN", 0), ("ACTION", 0), ("TIME", 0), ("ORG", 0)];
+    let mut counts: [(&'static str, usize); 4] =
+        [("NOUN", 0), ("ACTION", 0), ("TIME", 0), ("ORG", 0)];
     for (index, token) in tokens.iter().enumerate() {
         if token != keyword {
             continue;
@@ -421,12 +422,22 @@ fn shape_label(keyword: &str) -> Option<String> {
     }
 
     // A capitalised word, where a capital in mid-sentence means a proper noun.
-    if keyword.chars().next().is_some_and(|c| c.is_ascii_uppercase()) && has_lower {
+    if keyword
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_uppercase())
+        && has_lower
+    {
         return Some("ORG".to_string());
     }
 
     let lower = keyword.to_lowercase();
-    if ends_with_any(&lower, &["tion", "sion", "ment", "ance", "ence", "ship", "hood", "ity", "ness"]) {
+    if ends_with_any(
+        &lower,
+        &[
+            "tion", "sion", "ment", "ance", "ence", "ship", "hood", "ity", "ness",
+        ],
+    ) {
         return Some("NOUN".to_string());
     }
     if ends_with_any(&lower, &["ize", "ise", "ate", "ify"]) {
@@ -593,13 +604,66 @@ fn content_words(text: &str) -> HashSet<String> {
 fn is_stopword(word: &str) -> bool {
     matches!(
         word,
-        "that" | "this" | "these" | "those" | "there" | "then" | "than" | "they" | "them"
-            | "their" | "with" | "from" | "when" | "were" | "have" | "has" | "had" | "will"
-            | "would" | "should" | "could" | "might" | "must" | "shall" | "been" | "being"
-            | "about" | "above" | "after" | "again" | "against" | "because" | "before" | "below"
-            | "between" | "during" | "under" | "until" | "upon" | "within" | "without" | "into"
-            | "onto" | "over" | "such" | "some" | "only" | "also" | "more" | "most" | "very"
-            | "each" | "other" | "which" | "while" | "where" | "what" | "your" | "yours" | "ours"
+        "that"
+            | "this"
+            | "these"
+            | "those"
+            | "there"
+            | "then"
+            | "than"
+            | "they"
+            | "them"
+            | "their"
+            | "with"
+            | "from"
+            | "when"
+            | "were"
+            | "have"
+            | "has"
+            | "had"
+            | "will"
+            | "would"
+            | "should"
+            | "could"
+            | "might"
+            | "must"
+            | "shall"
+            | "been"
+            | "being"
+            | "about"
+            | "above"
+            | "after"
+            | "again"
+            | "against"
+            | "because"
+            | "before"
+            | "below"
+            | "between"
+            | "during"
+            | "under"
+            | "until"
+            | "upon"
+            | "within"
+            | "without"
+            | "into"
+            | "onto"
+            | "over"
+            | "such"
+            | "some"
+            | "only"
+            | "also"
+            | "more"
+            | "most"
+            | "very"
+            | "each"
+            | "other"
+            | "which"
+            | "while"
+            | "where"
+            | "what"
+            | "your"
+            | "yours"
+            | "ours"
     )
 }
 
@@ -723,15 +787,15 @@ mod tests {
     #[test]
     fn the_supersense_stage_reports_the_lexicon_entries_it_reads() {
         // The placeholder words, checked against the generated TSV directly:
-            // `guideline` has a secondary lexfile (9), so it is ambiguous.
+        // `guideline` has a secondary lexfile (9), so it is ambiguous.
         assert_eq!(lexicon_entry("proposal", 'n'), Some((10, false)));
         assert_eq!(lexicon_entry("total", 'n'), Some((6, true)));
         assert_eq!(lexicon_entry("guideline", 'n'), Some((10, true)));
         assert_eq!(lexicon_entry("contract", 'n'), Some((10, true)));
-                assert_eq!(lexicon_entry("payment", 'n'), Some((21, true)));
+        assert_eq!(lexicon_entry("payment", 'n'), Some((21, true)));
 
-                    // The head keyword is the lowercased last alphabetic token, without stemming.
-                }
+        // The head keyword is the lowercased last alphabetic token, without stemming.
+    }
 
     #[test]
     fn a_supersense_label_is_always_in_the_vocabulary() {
@@ -858,7 +922,9 @@ mod tests {
         // The shape stage reads the `-tion` ending as NOUN, and the pattern
         // contains that word, so writing the label would print part of the
         // value it hides. The guard must withhold it.
-        assert!(crate::engine::replacement::label_discloses_pattern("NOUN", "nountion"));
+        assert!(crate::engine::replacement::label_discloses_pattern(
+            "NOUN", "nountion"
+        ));
         assert_eq!(derive_semantic_label("nountion", ""), None);
 
         // The same ending on a pattern that does not contain the label is kept.

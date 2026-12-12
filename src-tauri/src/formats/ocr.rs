@@ -288,7 +288,10 @@ mod tests {
             word.confidence
         );
         assert_eq!(word.band(), "high");
-        assert_ne!(word.confidence, 0.80, "the score must not be the old constant");
+        assert_ne!(
+            word.confidence, 0.80,
+            "the score must not be the old constant"
+        );
     }
 
     /// A washed-out, blurred copy of the same word makes the recogniser emit
@@ -368,12 +371,9 @@ mod tests {
     fn a_directory_holding_only_one_model_is_not_the_model_directory() {
         // A half-copied install must not be accepted: the engine cannot run
         // with one of its two models missing.
-        let dir = resolve_model_dir(
-            Some(Path::new("override")),
-            None,
-            None,
-            |path| path.ends_with(DETECTION_MODEL),
-        );
+        let dir = resolve_model_dir(Some(Path::new("override")), None, None, |path| {
+            path.ends_with(DETECTION_MODEL)
+        });
         assert_eq!(dir, None);
     }
 
@@ -435,21 +435,21 @@ mod tests {
         assert!(recognise(&blank).is_empty());
     }
 
-        #[test]
-        #[cfg(feature = "ocr")]
-        fn recognise_with_cancel_returns_cancelled_when_token_pre_cancelled() {
-            // A pre-cancelled token must make the OCR call return Err(Cancelled),
-            // not an empty vector (which callers treat as "no text found").
-            let cancel = crate::engine::pipeline::CancelToken::new();
-            cancel.cancel();
-            let image = test_support::text_image("SECRET");
-            let result = recognise_with_cancel(&image, &cancel);
-            assert!(
-                matches!(result, Err(crate::error::RedactifyError::Cancelled)),
-                "expected Err(Cancelled), got {:?}",
-                result
-            );
-        }
+    #[test]
+    #[cfg(feature = "ocr")]
+    fn recognise_with_cancel_returns_cancelled_when_token_pre_cancelled() {
+        // A pre-cancelled token must make the OCR call return Err(Cancelled),
+        // not an empty vector (which callers treat as "no text found").
+        let cancel = crate::engine::pipeline::CancelToken::new();
+        cancel.cancel();
+        let image = test_support::text_image("SECRET");
+        let result = recognise_with_cancel(&image, &cancel);
+        assert!(
+            matches!(result, Err(crate::error::RedactifyError::Cancelled)),
+            "expected Err(Cancelled), got {:?}",
+            result
+        );
+    }
 }
 
 /// Test-only image builders.
@@ -531,11 +531,7 @@ pub(crate) mod test_support {
                     if cell != '#' {
                         continue;
                     }
-                    small.put_pixel(
-                        left + column as u32,
-                        row as u32,
-                        Luma([0]),
-                    );
+                    small.put_pixel(left + column as u32, row as u32, Luma([0]));
                 }
             }
         }
@@ -547,11 +543,8 @@ pub(crate) mod test_support {
             image::imageops::FilterType::Triangle,
         );
         let softened = image::imageops::blur(&scaled, 1.0);
-        let mut canvas = ImageBuffer::from_pixel(
-            softened.width() + 16,
-            softened.height() + 16,
-            Luma([255]),
-        );
+        let mut canvas =
+            ImageBuffer::from_pixel(softened.width() + 16, softened.height() + 16, Luma([255]));
         image::imageops::replace(&mut canvas, &softened, 8, 8);
         DynamicImage::ImageLuma8(canvas)
     }

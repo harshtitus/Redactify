@@ -48,7 +48,14 @@ export async function installFakeBackend(page: Page, overrides: Responses = {}):
       },
       get_document_preview: {
         filename: "notes.txt",
-        segments: [{ segment_id: "s1", segment_type: "text", page: 1, content: "Meet \u2022\u2022\u2022 today." }],
+        segments: [
+          {
+            segment_id: "s1",
+            segment_type: "text",
+            page: 1,
+            content: "Meet \u2022\u2022\u2022 today.",
+          },
+        ],
       },
       validate_rule: { valid: true, error: null },
       set_rules: ["rule-1"],
@@ -76,7 +83,9 @@ export async function installFakeBackend(page: Page, overrides: Responses = {}):
     (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
       invoke: (command: string, args?: unknown) => {
         calls.push({ command, args });
-        const answer = Object.prototype.hasOwnProperty.call(responses, command) ? responses[command] : null;
+        const answer = Object.prototype.hasOwnProperty.call(responses, command)
+          ? responses[command]
+          : null;
         // `{ __error: { code, message } }` makes the command fail the way
         // the Rust side does (an `ErrorPayload`).
         if (answer !== null && typeof answer === "object" && "__error" in (answer as object)) {

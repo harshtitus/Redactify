@@ -155,76 +155,76 @@ export function RulesPanel(): JSX.Element {
       {/* `display: contents` (see app.css) keeps the column layout exactly as it
           was while giving the tab list the tabpanel it points at. */}
       <div role="tabpanel" id={PANEL_ID} aria-labelledby={tabElementId(tab)} className="tabpanel">
-      {tab === "custom" ? (
-        <>
-          <RuleEditor />
-          <ReferenceLists />
+        {tab === "custom" ? (
+          <>
+            <RuleEditor />
+            <ReferenceLists />
 
-          <div className="search-box">
-            <span aria-hidden="true">🔍</span>
-            <label className="visually-hidden" htmlFor="rule-search">
-              Search rules
-            </label>
-            <input
-              id="rule-search"
-              type="search"
-              value={query}
-              placeholder="Search rules…"
-              autoComplete="off"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </div>
+            <div className="search-box">
+              <span aria-hidden="true">🔍</span>
+              <label className="visually-hidden" htmlFor="rule-search">
+                Search rules
+              </label>
+              <input
+                id="rule-search"
+                type="search"
+                value={query}
+                placeholder="Search rules…"
+                autoComplete="off"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </div>
 
-          {/* These narrow the list below; they do not change what a rule
+            {/* These narrow the list below; they do not change what a rule
               matches. A filter that looked like an edit control would be a lie. */}
-          <div className="toggle-row">
-            <span>Filter:</span>
-            <label htmlFor="filter-case">
-              <input
-                id="filter-case"
-                type="checkbox"
-                className="switch"
-                checked={caseOnly}
-                onChange={(event) => setCaseOnly(event.target.checked)}
-              />
-              Case Sensitive
-            </label>
-            <label htmlFor="filter-word">
-              <input
-                id="filter-word"
-                type="checkbox"
-                className="switch"
-                checked={wholeWordOnly}
-                onChange={(event) => setWholeWordOnly(event.target.checked)}
-              />
-              Whole Word
-            </label>
-            <label htmlFor="filter-regex">
-              <input
-                id="filter-regex"
-                type="checkbox"
-                className="switch"
-                checked={regexOnly}
-                onChange={(event) => setRegexOnly(event.target.checked)}
-              />
-              Regex
-            </label>
-          </div>
+            <div className="toggle-row">
+              <span>Filter:</span>
+              <label htmlFor="filter-case">
+                <input
+                  id="filter-case"
+                  type="checkbox"
+                  className="switch"
+                  checked={caseOnly}
+                  onChange={(event) => setCaseOnly(event.target.checked)}
+                />
+                Case Sensitive
+              </label>
+              <label htmlFor="filter-word">
+                <input
+                  id="filter-word"
+                  type="checkbox"
+                  className="switch"
+                  checked={wholeWordOnly}
+                  onChange={(event) => setWholeWordOnly(event.target.checked)}
+                />
+                Whole Word
+              </label>
+              <label htmlFor="filter-regex">
+                <input
+                  id="filter-regex"
+                  type="checkbox"
+                  className="switch"
+                  checked={regexOnly}
+                  onChange={(event) => setRegexOnly(event.target.checked)}
+                />
+                Regex
+              </label>
+            </div>
 
-          <RuleList
-            filters={{
-              query,
-              caseSensitive: caseOnly,
-              wholeWord: wholeWordOnly,
-              regex: regexOnly,
-            }}
-          />
-        </>
-      ) : tab === "suggestions" ? (
-        <CandidateReview />
-      ) : (
-        <PresetSelector filter={PRESET_FILTERS[tab]} allowImport={tab === "saved"} />
-      )}
+            <RuleList
+              filters={{
+                query,
+                caseSensitive: caseOnly,
+                wholeWord: wholeWordOnly,
+                regex: regexOnly,
+              }}
+            />
+          </>
+        ) : tab === "suggestions" ? (
+          <CandidateReview />
+        ) : (
+          <PresetSelector filter={PRESET_FILTERS[tab]} allowImport={tab === "saved"} />
+        )}
       </div>
     </>
   );

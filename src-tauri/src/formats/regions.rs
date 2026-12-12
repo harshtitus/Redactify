@@ -74,7 +74,8 @@ pub fn page_count(path: &Path, kind: Kind) -> Result<u32> {
     match kind {
         Kind::Image => Ok(1),
         Kind::Pdf => {
-            let document = lopdf::Document::load(path).map_err(|_| RedactifyError::CorruptedDocument)?;
+            let document =
+                lopdf::Document::load(path).map_err(|_| RedactifyError::CorruptedDocument)?;
             Ok(document.get_pages().len() as u32)
         }
     }
@@ -84,7 +85,9 @@ pub fn page_count(path: &Path, kind: Kind) -> Result<u32> {
 /// Nothing is stored by this function; a caller stores only after it returns Ok.
 pub fn validate(regions: &[Region], page_count: u32) -> Result<()> {
     if regions.len() > MAX_REGIONS {
-        return Err(refuse(format!("At most {MAX_REGIONS} boxes can be held for one document.")));
+        return Err(refuse(format!(
+            "At most {MAX_REGIONS} boxes can be held for one document."
+        )));
     }
     for region in regions {
         let numbers = [region.x, region.y, region.width, region.height];
@@ -127,7 +130,12 @@ pub fn display_to_user(rotate: i32, page_box: [f32; 4], fx: f64, fy: f64) -> (f6
 /// A region as `[left, bottom, right, top]` in the page's unrotated user space.
 pub fn user_rect(rotate: i32, page_box: [f32; 4], region: &Region) -> [f32; 4] {
     let (x0, y0) = display_to_user(rotate, page_box, region.x, region.y);
-    let (x1, y1) = display_to_user(rotate, page_box, region.x + region.width, region.y + region.height);
+    let (x1, y1) = display_to_user(
+        rotate,
+        page_box,
+        region.x + region.width,
+        region.y + region.height,
+    );
     [
         x0.min(x1) as f32,
         y0.min(y1) as f32,
@@ -142,7 +150,11 @@ pub fn user_rect(rotate: i32, page_box: [f32; 4], region: &Region) -> [f32; 4] {
 pub fn pixel_rect(region: &Region, width: u32, height: u32) -> (u32, u32, u32, u32) {
     let edge = |fraction: f64, size: u32, up: bool| -> u32 {
         let value = fraction * f64::from(size);
-        let rounded = if up { (value - 1e-6).ceil() } else { (value + 1e-6).floor() };
+        let rounded = if up {
+            (value - 1e-6).ceil()
+        } else {
+            (value + 1e-6).floor()
+        };
         rounded.clamp(0.0, f64::from(size)) as u32
     };
     (
@@ -167,7 +179,9 @@ pub fn render_preview(path: &Path, page: u32, max_width_px: u32) -> Result<PageP
     let kind = kind_of(path)?;
     let count = page_count(path, kind)?;
     if page == 0 || page > count {
-        return Err(refuse(format!("Page {page} is outside the document (pages 1 to {count}).")));
+        return Err(refuse(format!(
+            "Page {page} is outside the document (pages 1 to {count})."
+        )));
     }
     let target = max_width_px.clamp(MIN_PREVIEW_WIDTH, MAX_PREVIEW_WIDTH);
     let rendered = match kind {
@@ -181,12 +195,21 @@ pub fn render_preview(path: &Path, page: u32, max_width_px: u32) -> Result<PageP
             if !super::image::within_pixel_limit(width, height) {
                 return Err(RedactifyError::ResourceLimitExceeded);
             }
-            let decoded = image::open(path).map_err(|_| RedactifyError::CorruptedDocument)?.to_rgba8();
+            let decoded = image::open(path)
+                .map_err(|_| RedactifyError::CorruptedDocument)?
+                .to_rgba8();
             if width <= target {
                 decoded
             } else {
-                let scaled_height = ((f64::from(height) * f64::from(target)) / f64::from(width)).round().max(1.0) as u32;
-                image::imageops::resize(&decoded, target, scaled_height, image::imageops::FilterType::Triangle)
+                let scaled_height = ((f64::from(height) * f64::from(target)) / f64::from(width))
+                    .round()
+                    .max(1.0) as u32;
+                image::imageops::resize(
+                    &decoded,
+                    target,
+                    scaled_height,
+                    image::imageops::FilterType::Triangle,
+                )
             }
         }
         Kind::Pdf => render_pdf_page(path, page - 1, target)?,
@@ -216,7 +239,8 @@ fn render_pdf_page(path: &Path, index: u32, width: u32) -> Result<image::RgbaIma
         .render_with_config(&PdfRenderConfig::new().set_target_width(width as i32))
         .map_err(|_| RedactifyError::CorruptedDocument)?;
     let (w, h) = (bitmap.width() as u32, bitmap.height() as u32);
-    image::RgbaImage::from_raw(w, h, bitmap.as_rgba_bytes()).ok_or(RedactifyError::CorruptedDocument)
+    image::RgbaImage::from_raw(w, h, bitmap.as_rgba_bytes())
+        .ok_or(RedactifyError::CorruptedDocument)
 }
 
 /// What the check of a written output found.
@@ -257,7 +281,9 @@ pub fn check_output(output: &Path, regions: &[Region]) -> Result<RegionCheck> {
     let mut result = RegionCheck::default();
     match kind_of(output)? {
         Kind::Image => {
-            let pixels = image::open(output).map_err(|_| RedactifyError::CorruptedDocument)?.to_rgba8();
+            let pixels = image::open(output)
+                .map_err(|_| RedactifyError::CorruptedDocument)?
+                .to_rgba8();
             for (index, region) in regions.iter().enumerate() {
                 let rect = pixel_rect(region, pixels.width(), pixels.height());
                 if !all_dark(&pixels, inset(rect.0, rect.1, rect.2, rect.3)) {
@@ -302,7 +328,11 @@ pub fn check_output(output: &Path, regions: &[Region]) -> Result<RegionCheck> {
                 let rotate = page.rotation().map(|r| r.as_degrees() as i32).unwrap_or(0);
                 let [l, b, r, t] = user_rect(rotate, page_box, region);
                 let text = page.text().map_err(|_| RedactifyError::CorruptedDocument)?;
-                if text.inside_rect(PdfRect::new_from_values(b, l, t, r)).chars().any(|c| !c.is_whitespace()) {
+                if text
+                    .inside_rect(PdfRect::new_from_values(b, l, t, r))
+                    .chars()
+                    .any(|c| !c.is_whitespace())
+                {
                     clear = false;
                 }
                 if !clear {
@@ -319,7 +349,13 @@ mod tests {
     use super::*;
 
     fn region(x: f64, y: f64, width: f64, height: f64) -> Region {
-        Region { page: 1, x, y, width, height }
+        Region {
+            page: 1,
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     const LETTER: [f32; 4] = [0.0, 0.0, 600.0, 800.0];
@@ -340,8 +376,14 @@ mod tests {
         assert_eq!(display_to_user(90, LETTER, 0.0, 1.0), (600.0, 0.0));
         assert_eq!(display_to_user(270, LETTER, 0.0, 1.0), (0.0, 800.0));
         // A negative or large /Rotate means the same as its remainder.
-        assert_eq!(display_to_user(-90, LETTER, 0.3, 0.6), display_to_user(270, LETTER, 0.3, 0.6));
-        assert_eq!(display_to_user(450, LETTER, 0.3, 0.6), display_to_user(90, LETTER, 0.3, 0.6));
+        assert_eq!(
+            display_to_user(-90, LETTER, 0.3, 0.6),
+            display_to_user(270, LETTER, 0.3, 0.6)
+        );
+        assert_eq!(
+            display_to_user(450, LETTER, 0.3, 0.6),
+            display_to_user(90, LETTER, 0.3, 0.6)
+        );
     }
 
     #[test]
@@ -352,16 +394,25 @@ mod tests {
 
     #[test]
     fn pixel_rect_rounds_outward_and_stays_on_the_image() {
-        assert_eq!(pixel_rect(&region(0.15, 0.15, 0.30, 0.30), 100, 100), (15, 15, 45, 45));
+        assert_eq!(
+            pixel_rect(&region(0.15, 0.15, 0.30, 0.30), 100, 100),
+            (15, 15, 45, 45)
+        );
         assert_eq!(pixel_rect(&region(0.0, 0.0, 1.0, 1.0), 7, 9), (0, 0, 7, 9));
         // 0.333 of 10 px is 3.33, so the box covers pixels 0 through 3.
-        assert_eq!(pixel_rect(&region(0.0, 0.0, 0.333, 0.333), 10, 10), (0, 0, 4, 4));
+        assert_eq!(
+            pixel_rect(&region(0.0, 0.0, 0.333, 0.333), 10, 10),
+            (0, 0, 4, 4)
+        );
     }
 
     #[test]
     fn validate_applies_every_rule() {
         assert!(validate(&[region(0.0, 0.0, 1.0, 1.0)], 1).is_ok());
-        assert!(validate(&[region(0.5, 0.5, 0.5 + 5e-7, 0.5)], 1).is_ok(), "tolerance at the edge");
+        assert!(
+            validate(&[region(0.5, 0.5, 0.5 + 5e-7, 0.5)], 1).is_ok(),
+            "tolerance at the edge"
+        );
         for bad in [
             region(f64::NAN, 0.0, 0.1, 0.1),
             region(0.0, 0.0, f64::INFINITY, 0.1),

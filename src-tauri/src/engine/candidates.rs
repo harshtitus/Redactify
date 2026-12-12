@@ -63,11 +63,42 @@ pub const MAX_EXTRA_KEYWORDS: usize = 100;
 /// Built-in keywords that make a nearby value more likely to be sensitive.
 /// Fixed and lower-case; matched as whole words.
 pub const WINDOW_KEYWORDS: &[&str] = &[
-    "dob", "date of birth", "born", "passport", "licence", "license", "medicare",
-    "employee id", "employee no", "staff id", "staff no", "student id", "customer id",
-    "customer no", "member id", "member no", "account", "acct", "patient", "mrn",
-    "policy", "claim", "tax file", "tfn", "abn", "case", "file no", "reference", "ref",
-    "phone", "mobile", "email", "address", "project", "code name", "codename",
+    "dob",
+    "date of birth",
+    "born",
+    "passport",
+    "licence",
+    "license",
+    "medicare",
+    "employee id",
+    "employee no",
+    "staff id",
+    "staff no",
+    "student id",
+    "customer id",
+    "customer no",
+    "member id",
+    "member no",
+    "account",
+    "acct",
+    "patient",
+    "mrn",
+    "policy",
+    "claim",
+    "tax file",
+    "tfn",
+    "abn",
+    "case",
+    "file no",
+    "reference",
+    "ref",
+    "phone",
+    "mobile",
+    "email",
+    "address",
+    "project",
+    "code name",
+    "codename",
 ];
 
 /// The highest score a candidate can carry.
@@ -468,7 +499,10 @@ impl Patterns {
                 r"\b\d{1,5}[A-Za-z]?(?:/\d{1,5})?[ \t]+(?:[A-Z][a-z]+[ \t]+){1,3}(?:Street|St|Road|Rd|Avenue|Ave|Drive|Dr|Lane|Ln|Court|Ct|Place|Pl|Crescent|Cres|Boulevard|Blvd|Way|Parade|Pde|Terrace|Tce|Highway|Hwy|Close|Grove|Square)\b\.?",
                 "street-address",
             ),
-            name_sequence: compile(r"\b[A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+){1,3}\b", "name-sequence"),
+            name_sequence: compile(
+                r"\b[A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+){1,3}\b",
+                "name-sequence",
+            ),
         }
     }
 }
@@ -518,7 +552,12 @@ pub fn find_candidates(segments: &[&str], opts: &CandidateOptions) -> Vec<Candid
         hits.extend(shape_hits(patterns, text, &structured_spans));
         hits.extend(context_hits(patterns, text, &mut group_counter));
         hits.extend(acronym_definition_hits(patterns, text, &mut group_counter));
-        hits.extend(name_and_address_hits(patterns, text, &structured_spans, opts.name_sequences));
+        hits.extend(name_and_address_hits(
+            patterns,
+            text,
+            &structured_spans,
+            opts.name_sequences,
+        ));
 
         // An email's local part is evidence for a name the document also
         // writes elsewhere. It is added after the other detectors so it boosts
@@ -1022,7 +1061,10 @@ fn window_keywords(extra: &[String]) -> Vec<String> {
 /// Lower-case words with surrounding punctuation removed (`ID:` is `id`).
 fn window_words(text: &str) -> Vec<String> {
     text.split_whitespace()
-        .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase())
+        .map(|word| {
+            word.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase()
+        })
         .filter(|word| !word.is_empty())
         .collect()
 }
@@ -1039,10 +1081,16 @@ fn keyword_window_boosts(text: &str, hits: &[Hit], keywords: &[String], window: 
         // Only a shape-only signal is boosted: a structured match is already
         // scored by its shape and checksum, and a context detector (title,
         // label, trigger) has already counted the words before it.
-        if !matches!(hit.reason, "all-caps" | "hyphen-caps" | "camel-case" | "hyphen-code" | "alnum-code") {
+        if !matches!(
+            hit.reason,
+            "all-caps" | "hyphen-caps" | "camel-case" | "hyphen-code" | "alnum-code"
+        ) {
             continue;
         }
-        if boosts.iter().any(|boost| boost.start == hit.start && boost.end == hit.end) {
+        if boosts
+            .iter()
+            .any(|boost| boost.start == hit.start && boost.end == hit.end)
+        {
             continue;
         }
         let before = text.get(..hit.start).unwrap_or("");
@@ -1054,7 +1102,10 @@ fn keyword_window_boosts(text: &str, hits: &[Hit], keywords: &[String], window: 
         let words = window_words(&before[sentence_start..]);
         let tail = &words[words.len().saturating_sub(window)..];
         let joined = format!(" {} ", tail.join(" "));
-        if keywords.iter().any(|keyword| joined.contains(&format!(" {keyword} "))) {
+        if keywords
+            .iter()
+            .any(|keyword| joined.contains(&format!(" {keyword} ")))
+        {
             boosts.push(Hit {
                 start: hit.start,
                 end: hit.end,
@@ -1083,7 +1134,8 @@ fn name_and_address_hits(
     structured: &[(usize, usize)],
     name_sequences: bool,
 ) -> Vec<Hit> {
-    let overlaps = |start: usize, end: usize| structured.iter().any(|(s, e)| start < *e && *s < end);
+    let overlaps =
+        |start: usize, end: usize| structured.iter().any(|(s, e)| start < *e && *s < end);
     let mut hits = Vec::new();
     for found in patterns.street_address.find_iter(text) {
         if overlaps(found.start(), found.end()) {
@@ -1107,9 +1159,15 @@ fn name_and_address_hits(
         // Drop leading words that are grammar or a title, not the name.
         let mut start = found.start();
         let mut words: Vec<&str> = found.as_str().split_whitespace().collect();
-        while words.first().is_some_and(|word| SEQUENCE_LEADERS.contains(word)) {
+        while words
+            .first()
+            .is_some_and(|word| SEQUENCE_LEADERS.contains(word))
+        {
             let first = words.remove(0);
-            start = text[start..].find(first).map(|at| start + at + first.len()).unwrap_or(start);
+            start = text[start..]
+                .find(first)
+                .map(|at| start + at + first.len())
+                .unwrap_or(start);
             start += text[start..].len() - text[start..].trim_start().len();
         }
         if words.len() < 2 || at_sentence_start(text, start) {
@@ -1836,8 +1894,15 @@ mod def2_keyword_window {
     //! TRD 1.4 sections 3.3.1 and 59.5 (DEF-2 option A, D-119).
     use super::*;
 
-    fn score_of(text: &str, value: &str, opts: &CandidateOptions) -> Option<(f32, Vec<&'static str>)> {
-        let opts = CandidateOptions { min_score: 0.0, ..opts.clone() };
+    fn score_of(
+        text: &str,
+        value: &str,
+        opts: &CandidateOptions,
+    ) -> Option<(f32, Vec<&'static str>)> {
+        let opts = CandidateOptions {
+            min_score: 0.0,
+            ..opts.clone()
+        };
         find_candidates(&[text], &opts)
             .into_iter()
             .find(|c| c.value == value)
@@ -1846,27 +1911,62 @@ mod def2_keyword_window {
 
     #[test]
     fn a_keyword_in_the_window_lifts_a_shape_candidate_over_the_default_threshold() {
-        let plain = score_of("The value XK48213 was noted.", "XK48213", &CandidateOptions::default()).unwrap();
-        assert!(plain.0 < 0.5, "shape alone stays below the threshold: {plain:?}");
-        let near = score_of("Staff ID: XK48213 was noted.", "XK48213", &CandidateOptions::default()).unwrap();
+        let plain = score_of(
+            "The value XK48213 was noted.",
+            "XK48213",
+            &CandidateOptions::default(),
+        )
+        .unwrap();
+        assert!(
+            plain.0 < 0.5,
+            "shape alone stays below the threshold: {plain:?}"
+        );
+        let near = score_of(
+            "Staff ID: XK48213 was noted.",
+            "XK48213",
+            &CandidateOptions::default(),
+        )
+        .unwrap();
         assert!(near.0 >= 0.5, "{near:?}");
         assert!(near.1.contains(&"keyword-window"));
     }
 
     #[test]
     fn a_keyword_outside_the_window_or_in_another_sentence_does_not_count() {
-        let far = score_of("Staff ID is listed in the annex for XK48213 today.", "XK48213", &CandidateOptions::default()).unwrap();
+        let far = score_of(
+            "Staff ID is listed in the annex for XK48213 today.",
+            "XK48213",
+            &CandidateOptions::default(),
+        )
+        .unwrap();
         assert!(!far.1.contains(&"keyword-window"), "{far:?}");
-        let other = score_of("See the passport. Then XK48213 was noted.", "XK48213", &CandidateOptions::default()).unwrap();
+        let other = score_of(
+            "See the passport. Then XK48213 was noted.",
+            "XK48213",
+            &CandidateOptions::default(),
+        )
+        .unwrap();
         assert!(!other.1.contains(&"keyword-window"), "{other:?}");
     }
 
     #[test]
     fn the_window_and_extra_keywords_are_configurable_and_never_create_a_candidate() {
-        let opts = CandidateOptions { extra_keywords: vec!["Vault Key".to_string()], ..Default::default() };
-        assert!(score_of("vault key XK48213", "XK48213", &opts).unwrap().1.contains(&"keyword-window"));
-        let off = CandidateOptions { keyword_window: 0, ..Default::default() };
-        assert!(!score_of("Staff ID: XK48213", "XK48213", &off).unwrap().1.contains(&"keyword-window"));
+        let opts = CandidateOptions {
+            extra_keywords: vec!["Vault Key".to_string()],
+            ..Default::default()
+        };
+        assert!(score_of("vault key XK48213", "XK48213", &opts)
+            .unwrap()
+            .1
+            .contains(&"keyword-window"));
+        let off = CandidateOptions {
+            keyword_window: 0,
+            ..Default::default()
+        };
+        assert!(!score_of("Staff ID: XK48213", "XK48213", &off)
+            .unwrap()
+            .1
+            .contains(&"keyword-window"));
         // A keyword never makes a candidate of an ordinary word.
         assert!(score_of("DOB: unknown", "unknown", &CandidateOptions::default()).is_none());
     }
@@ -1878,13 +1978,22 @@ mod def6_names_and_addresses {
     use super::*;
 
     fn found(text: &str, opts: &CandidateOptions) -> Vec<(String, CandidateKind, f32)> {
-        find_candidates(&[text], opts).into_iter().map(|c| (c.value, c.kind, c.score)).collect()
+        find_candidates(&[text], opts)
+            .into_iter()
+            .map(|c| (c.value, c.kind, c.score))
+            .collect()
     }
 
     #[test]
     fn a_street_address_is_a_candidate_below_the_pre_tick_score() {
-        let all = found("Send it to 42 Wattle Grove Street today.", &CandidateOptions::default());
-        let address = all.iter().find(|c| c.1 == CandidateKind::Address).expect("an address");
+        let all = found(
+            "Send it to 42 Wattle Grove Street today.",
+            &CandidateOptions::default(),
+        );
+        let address = all
+            .iter()
+            .find(|c| c.1 == CandidateKind::Address)
+            .expect("an address");
         assert_eq!(address.0, "42 Wattle Grove Street");
         assert!(address.2 >= 0.5 && address.2 < 0.8, "{address:?}");
         assert_eq!(CandidateKind::Address.suggested_label(), "ADDRESS");
@@ -1893,8 +2002,13 @@ mod def6_names_and_addresses {
     #[test]
     fn name_sequences_are_off_by_default_and_found_when_asked() {
         let text = "Yesterday we met Ana Lima and The Board in town.";
-        assert!(!found(text, &CandidateOptions::default()).iter().any(|c| c.0 == "Ana Lima"));
-        let on = CandidateOptions { name_sequences: true, ..Default::default() };
+        assert!(!found(text, &CandidateOptions::default())
+            .iter()
+            .any(|c| c.0 == "Ana Lima"));
+        let on = CandidateOptions {
+            name_sequences: true,
+            ..Default::default()
+        };
         let all = found(text, &on);
         let name = all.iter().find(|c| c.0 == "Ana Lima").expect("the name");
         assert_eq!(name.1, CandidateKind::Person);
@@ -1904,7 +2018,10 @@ mod def6_names_and_addresses {
 
     #[test]
     fn a_single_capitalised_word_or_a_sentence_opener_is_not_a_name() {
-        let on = CandidateOptions { name_sequences: true, ..Default::default() };
+        let on = CandidateOptions {
+            name_sequences: true,
+            ..Default::default()
+        };
         let all = found("Monday was quiet. Ana spoke.", &on);
         assert!(!all.iter().any(|c| c.2 == NAME_SEQUENCE_SCORE), "{all:?}");
     }

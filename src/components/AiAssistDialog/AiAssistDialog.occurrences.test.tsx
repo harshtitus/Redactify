@@ -7,18 +7,23 @@
  * Synthetic data: synthetic paths under C:/synthetic/, synthetic tag text
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
-import { AiAssistDialog } from './AiAssistDialog';
-import * as aiService from '../../services/aiAssistedService';
+import { fireEvent, render, screen } from "@testing-library/react";
+import { AiAssistDialog } from "./AiAssistDialog";
+import * as aiService from "../../services/aiAssistedService";
 
-vi.mock('../../services/aiAssistedService', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/aiAssistedService')>();
-  return { ...actual, reconcileDocument: vi.fn(), previewRehydration: vi.fn(), aiAssistedRestore: vi.fn() };
+vi.mock("../../services/aiAssistedService", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../services/aiAssistedService")>();
+  return {
+    ...actual,
+    reconcileDocument: vi.fn(),
+    previewRehydration: vi.fn(),
+    aiAssistedRestore: vi.fn(),
+  };
 });
 
-const TAG = '[RDT-NAME-0001]';
+const TAG = "[RDT-NAME-0001]";
 const REPORT = {
-  status: 'ready',
+  status: "ready",
   exact_matches: 1,
   missing_placeholders: 0,
   unknown_placeholders: 0,
@@ -26,22 +31,30 @@ const REPORT = {
   duplicated_occurrences: 0,
   ambiguous_placeholders: 0,
   warnings: [],
-  results: [{ placeholder: TAG, status: 'exact_match', expected_occurrences: 2, actual_occurrences: 2, candidate_matches: [] }],
+  results: [
+    {
+      placeholder: TAG,
+      status: "exact_match",
+      expected_occurrences: 2,
+      actual_occurrences: 2,
+      candidate_matches: [],
+    },
+  ],
 };
 const PREVIEW = {
   preview: {
     reconciliation: {},
     groups: [
       {
-        category: 'NAME',
+        category: "NAME",
         high_risk: false,
         placeholders: [
           {
             placeholder: TAG,
-            status: 'exact_match',
+            status: "exact_match",
             expected_occurrences: 2,
             actual_occurrences: 2,
-            masked_value: 'A\u2022\u2022',
+            masked_value: "A\u2022\u2022",
             value_length: 3,
             excerpts: [`Signed ${TAG};`, `the ${TAG} team`],
           },
@@ -51,13 +64,13 @@ const PREVIEW = {
   },
 };
 
-describe('AiAssistDialog per-occurrence restore (D-126)', () => {
+describe("AiAssistDialog per-occurrence restore (D-126)", () => {
   beforeEach(() => {
     vi.mocked(aiService.reconcileDocument).mockResolvedValue({ report: REPORT } as never);
     vi.mocked(aiService.previewRehydration).mockResolvedValue(PREVIEW as never);
   });
 
-  test('unticking one occurrence sends it as kept', async () => {
+  test("unticking one occurrence sends it as kept", async () => {
     render(
       <AiAssistDialog
         onClose={vi.fn()}
@@ -68,19 +81,28 @@ describe('AiAssistDialog per-occurrence restore (D-126)', () => {
         rehydrateOnOpen
       />,
     );
-    const restore = await screen.findByRole('button', { name: 'Restore approved placeholders' });
-    fireEvent.click(screen.getByRole('checkbox', { name: /Restore NAME/ }));
-    const second = screen.getByRole('checkbox', { name: `Restore ${TAG} here (occurrence 2)` });
+    const restore = await screen.findByRole("button", { name: "Restore approved placeholders" });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Restore NAME/ }));
+    const second = screen.getByRole("checkbox", { name: `Restore ${TAG} here (occurrence 2)` });
     expect(second).toBeChecked();
     fireEvent.click(second);
     vi.mocked(aiService.aiAssistedRestore).mockResolvedValueOnce({
-      output_path: 'C:/synthetic/r.txt',
-      report: { status: 'complete', verification_passed: true, restored_entities: 1, expected_placeholders: 1, restored_occurrences: 1, unresolved_entities: 0, warnings: [], decisions: [] },
+      output_path: "C:/synthetic/r.txt",
+      report: {
+        status: "complete",
+        verification_passed: true,
+        restored_entities: 1,
+        expected_placeholders: 1,
+        restored_occurrences: 1,
+        unresolved_entities: 0,
+        warnings: [],
+        decisions: [],
+      },
     } as never);
     fireEvent.click(restore);
-    await screen.findByLabelText('Restoration report');
-    expect(vi.mocked(aiService.aiAssistedRestore).mock.calls[0]?.[0].approval.excluded_occurrences).toEqual([
-      { placeholder: TAG, index: 1 },
-    ]);
+    await screen.findByLabelText("Restoration report");
+    expect(
+      vi.mocked(aiService.aiAssistedRestore).mock.calls[0]?.[0].approval.excluded_occurrences,
+    ).toEqual([{ placeholder: TAG, index: 1 }]);
   });
 });

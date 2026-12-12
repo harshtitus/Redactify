@@ -67,13 +67,13 @@ fn main() {
             replacement_mode: Some(ReplacementMode::Labelled {
                 prefix: "REDACTED".to_string(),
             }),
-                ocr_enabled: true,
-                placeholder_config: None,
+            ocr_enabled: true,
+            placeholder_config: None,
             residual_warnings_enabled: true,
             residual_name_threshold: 2,
         },
-            "job-1",
-            &session,
+        "job-1",
+        &session,
     )
     .expect("the job runs");
 

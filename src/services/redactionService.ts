@@ -42,6 +42,8 @@ export function verifyRedaction(path: string, jobId: string): Promise<Verificati
 }
 
 /** Evidence for one match of the last scan (TRD 17.1, DEF-4, D-115). */
-export function getMatchEvidence(matchId: string): Promise<import("../types/redaction").MatchEvidence> {
+export function getMatchEvidence(
+  matchId: string,
+): Promise<import("../types/redaction").MatchEvidence> {
   return call("get_match_evidence", { matchId });
 }

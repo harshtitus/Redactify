@@ -8,22 +8,27 @@
  * Synthetic data: synthetic paths under C:/synthetic/
  */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { AiAssistDialog } from './AiAssistDialog';
-import * as aiService from '../../services/aiAssistedService';
-import { useApplicationStore } from '../../stores/applicationStore';
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { AiAssistDialog } from "./AiAssistDialog";
+import * as aiService from "../../services/aiAssistedService";
+import { useApplicationStore } from "../../stores/applicationStore";
 
-vi.mock('../../services/aiAssistedService', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/aiAssistedService')>();
-  return { ...actual, reconcileDocument: vi.fn(), previewRehydration: vi.fn(), aiAssistedRestore: vi.fn() };
+vi.mock("../../services/aiAssistedService", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../services/aiAssistedService")>();
+  return {
+    ...actual,
+    reconcileDocument: vi.fn(),
+    previewRehydration: vi.fn(),
+    aiAssistedRestore: vi.fn(),
+  };
 });
 
-const RETURNED = 'C:/synthetic/job-ai.docx';
-const RECOVERY = 'C:/synthetic/job.docx.rcpt';
-const TARGET = 'C:/synthetic/job-restored.docx';
+const RETURNED = "C:/synthetic/job-ai.docx";
+const RECOVERY = "C:/synthetic/job.docx.rcpt";
+const TARGET = "C:/synthetic/job-restored.docx";
 
 const REPORT = {
-  status: 'complete',
+  status: "complete",
   exact_matches: 1,
   missing_placeholders: 0,
   unknown_placeholders: 0,
@@ -33,8 +38,8 @@ const REPORT = {
   warnings: [],
   results: [
     {
-      placeholder: '[RDT-TEXT-0001]',
-      status: 'exact_match',
+      placeholder: "[RDT-TEXT-0001]",
+      status: "exact_match",
       expected_occurrences: 1,
       actual_occurrences: 1,
       candidate_matches: [],
@@ -47,17 +52,17 @@ const PREVIEW = {
     reconciliation: {},
     groups: [
       {
-        category: 'TEXT',
+        category: "TEXT",
         high_risk: false,
         placeholders: [
           {
-            placeholder: '[RDT-TEXT-0001]',
-            status: 'exact_match',
+            placeholder: "[RDT-TEXT-0001]",
+            status: "exact_match",
             expected_occurrences: 1,
             actual_occurrences: 1,
-            masked_value: 'S\u2022\u2022\u2022\u2022',
+            masked_value: "S\u2022\u2022\u2022\u2022",
             value_length: 5,
-            excerpts: ['see [RDT-TEXT-0001] here'],
+            excerpts: ["see [RDT-TEXT-0001] here"],
           },
         ],
       },
@@ -78,9 +83,9 @@ function renderAndReconcile(): void {
       initialRestoredPath={TARGET}
     />,
   );
-  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'correct-horse' } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct-horse" } });
   // No Reconcile button: leaving the completed field runs the check.
-  fireEvent.blur(screen.getByLabelText('Password'));
+  fireEvent.blur(screen.getByLabelText("Password"));
 }
 
 /** True when `later` comes after `earlier` in document order. */
@@ -88,7 +93,7 @@ function follows(earlier: Element, later: Element): boolean {
   return Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
-describe('AiAssistDialog errors are shown in its own window', () => {
+describe("AiAssistDialog errors are shown in its own window", () => {
   beforeEach(() => {
     useApplicationStore.setState({ error: null });
     // DEV-2: the review window builds its masked approval preview after reconciling.
@@ -99,50 +104,50 @@ describe('AiAssistDialog errors are shown in its own window', () => {
     vi.mocked(aiService.aiAssistedRestore).mockReset();
   });
 
-  test('a reconcile error appears beneath the fields, not in the main window', async () => {
+  test("a reconcile error appears beneath the fields, not in the main window", async () => {
     vi.mocked(aiService.reconcileDocument).mockRejectedValueOnce(
-      failure('AUTHENTICATION_FAILED', 'The password is wrong.'),
+      failure("AUTHENTICATION_FAILED", "The password is wrong."),
     );
     renderAndReconcile();
 
-    const shown = await screen.findByTestId('reconcile-error');
-    expect(within(screen.getByRole('dialog')).getByTestId('reconcile-error')).toBe(shown);
-    expect(shown).toHaveTextContent('AUTHENTICATION_FAILED');
-    expect(shown).toHaveTextContent('The password is wrong.');
-    expect(follows(screen.getByLabelText('Password'), shown)).toBe(true);
+    const shown = await screen.findByTestId("reconcile-error");
+    expect(within(screen.getByRole("dialog")).getByTestId("reconcile-error")).toBe(shown);
+    expect(shown).toHaveTextContent("AUTHENTICATION_FAILED");
+    expect(shown).toHaveTextContent("The password is wrong.");
+    expect(follows(screen.getByLabelText("Password"), shown)).toBe(true);
     expect(useApplicationStore.getState().error).toBeNull();
   });
 
-  test('a restore error appears beneath the Restore button, not in the main window', async () => {
+  test("a restore error appears beneath the Restore button, not in the main window", async () => {
     vi.mocked(aiService.reconcileDocument).mockResolvedValueOnce({ report: REPORT } as never);
     vi.mocked(aiService.aiAssistedRestore).mockRejectedValueOnce(
-      failure('OUTPUT_EXISTS', 'The destination already exists.'),
+      failure("OUTPUT_EXISTS", "The destination already exists."),
     );
     renderAndReconcile();
 
-    const restore = await screen.findByRole('button', { name: 'Restore approved placeholders' });
+    const restore = await screen.findByRole("button", { name: "Restore approved placeholders" });
     // DEV-2: nothing is restored without a category approval.
-    fireEvent.click(screen.getByRole('checkbox', { name: /Restore TEXT/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Restore TEXT/ }));
     fireEvent.click(restore);
 
-    const shown = await screen.findByTestId('restore-error');
-    expect(shown).toHaveTextContent('OUTPUT_EXISTS');
-    expect(shown).toHaveTextContent('The destination already exists.');
+    const shown = await screen.findByTestId("restore-error");
+    expect(shown).toHaveTextContent("OUTPUT_EXISTS");
+    expect(shown).toHaveTextContent("The destination already exists.");
     expect(follows(restore, shown)).toBe(true);
-    expect(screen.queryByTestId('reconcile-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId("reconcile-error")).not.toBeInTheDocument();
     expect(useApplicationStore.getState().error).toBeNull();
   });
 
-  test('reconciling again clears the earlier error', async () => {
+  test("reconciling again clears the earlier error", async () => {
     vi.mocked(aiService.reconcileDocument)
-      .mockRejectedValueOnce(failure('AUTHENTICATION_FAILED', 'The password is wrong.'))
+      .mockRejectedValueOnce(failure("AUTHENTICATION_FAILED", "The password is wrong."))
       .mockResolvedValueOnce({ report: REPORT } as never);
     renderAndReconcile();
-    await screen.findByTestId('reconcile-error');
+    await screen.findByTestId("reconcile-error");
 
     // Enter re-runs the check even when nothing changed.
-    fireEvent.submit(screen.getByLabelText('Password').closest('form')!);
-    await screen.findByRole('button', { name: 'Restore approved placeholders' });
-    expect(screen.queryByTestId('reconcile-error')).not.toBeInTheDocument();
+    fireEvent.submit(screen.getByLabelText("Password").closest("form")!);
+    await screen.findByRole("button", { name: "Restore approved placeholders" });
+    expect(screen.queryByTestId("reconcile-error")).not.toBeInTheDocument();
   });
 });

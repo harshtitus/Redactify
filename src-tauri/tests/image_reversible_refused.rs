@@ -53,5 +53,9 @@ fn a_reversible_image_job_is_refused_and_writes_nothing() {
         assert!(error.to_string().contains("cannot be restored"), "{error}");
         assert!(!output.exists());
     }
-    assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 2, "inputs only");
+    assert_eq!(
+        std::fs::read_dir(dir.path()).expect("dir").count(),
+        2,
+        "inputs only"
+    );
 }

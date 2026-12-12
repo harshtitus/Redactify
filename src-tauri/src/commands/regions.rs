@@ -35,7 +35,11 @@ pub fn set_manual_regions(
     set_manual_regions_impl(&document_id, regions, &session).map_err(Into::into)
 }
 
-pub fn set_manual_regions_impl(document_id: &str, boxes: Vec<Region>, session: &Session) -> Result<usize> {
+pub fn set_manual_regions_impl(
+    document_id: &str,
+    boxes: Vec<Region>,
+    session: &Session,
+) -> Result<usize> {
     let path = resolve(document_id, session)?;
     let kind = regions::kind_of(&path)?;
     regions::validate(&boxes, regions::page_count(&path, kind)?)?;

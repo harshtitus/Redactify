@@ -421,7 +421,10 @@ mod tests {
             &['\u{fb05}', '\u{fb06}'],
         ];
         for class in classes {
-            let folded: Vec<String> = class.iter().map(|c| simple_case_fold(&c.to_string())).collect();
+            let folded: Vec<String> = class
+                .iter()
+                .map(|c| simple_case_fold(&c.to_string()))
+                .collect();
             assert!(
                 folded.iter().all(|value| value == &folded[0]),
                 "class {class:?} folded inconsistently: {folded:?}"
@@ -462,7 +465,10 @@ mod tests {
                 broken.push(format!("{source:?} -> {target:?}"));
             }
         }
-        assert!(broken.is_empty(), "targets that are not fixed points: {broken:?}");
+        assert!(
+            broken.is_empty(),
+            "targets that are not fixed points: {broken:?}"
+        );
     }
 
     /// Gap 5 fixture test: verify every C and S entry in Unicode CaseFolding.txt
@@ -476,7 +482,10 @@ mod tests {
     #[test]
     fn case_folding_txt_matches_simple_case_fold() {
         let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let path = Path::new(manifest_dir).join("..").join("docs").join("CaseFolding.txt");
+        let path = Path::new(manifest_dir)
+            .join("..")
+            .join("docs")
+            .join("CaseFolding.txt");
         if !path.exists() {
             eprintln!("Skipping: CaseFolding.txt not found at {} (place Unicode CaseFolding.txt at repo root/docs/ to run this test)", path.display());
             return;
@@ -503,7 +512,8 @@ mod tests {
             let source_char = char::from_u32(source_code).expect("valid char");
             // Mapping may be multiple code points for full folding (F), but for C and S
             // it should be a single code point.
-            let target_code = u32::from_str_radix(parts[2].split_whitespace().next().unwrap(), 16).expect("valid hex code");
+            let target_code = u32::from_str_radix(parts[2].split_whitespace().next().unwrap(), 16)
+                .expect("valid hex code");
             let target_char = char::from_u32(target_code).expect("valid char");
 
             // The numbering key (TRD section 35.2.1 rule 4) needs the fold to be a
@@ -520,7 +530,11 @@ mod tests {
         }
 
         if !mismatches.is_empty() {
-            panic!("{} CaseFolding.txt entries mismatch simple_case_fold:\n{}", mismatches.len(), mismatches.join("\n"));
+            panic!(
+                "{} CaseFolding.txt entries mismatch simple_case_fold:\n{}",
+                mismatches.len(),
+                mismatches.join("\n")
+            );
         }
     }
 }

@@ -224,15 +224,17 @@ pub fn assess(
         for segment in segments {
             cancel.check()?;
             for sentence in sentences(segment.replaced_text) {
-                let has_tag = written_tags.iter().any(|tag| sentence.contains(tag.as_str()));
+                let has_tag = written_tags
+                    .iter()
+                    .any(|tag| sentence.contains(tag.as_str()));
                 if !has_tag {
                     continue;
                 }
-                let has_date = dates
-                    .iter()
-                    .any(|rule| !find_matches(sentence, std::slice::from_ref(*rule), cancel)
+                let has_date = dates.iter().any(|rule| {
+                    !find_matches(sentence, std::slice::from_ref(*rule), cancel)
                         .map(|matches| matches.is_empty())
-                        .unwrap_or(true));
+                        .unwrap_or(true)
+                });
                 if has_date {
                     warnings.push(ResidualWarning {
                         kind: ResidualWarningKind::DateNearRedaction,
@@ -428,11 +430,7 @@ mod tests {
     fn a_date_in_the_same_sentence_as_a_tag_is_flagged() {
         // TRD 1.4 section 59.7 W2, owner Q7: only dates matched by enabled
         // date rules count.
-        let rules = vec![rule(
-            "r-date",
-            r"\b\d{2}/\d{2}/\d{4}\b",
-            "Invoice date",
-        )];
+        let rules = vec![rule("r-date", r"\b\d{2}/\d{2}/\d{4}\b", "Invoice date")];
         let text = "On 12/03/2024 the [RDT-SSN-0001] was filed.";
         let warnings = assess(
             &[segment(text)],

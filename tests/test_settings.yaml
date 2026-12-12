@@ -43,27 +43,27 @@ engine:
 performance:
   # Wall-clock ceilings. Lower = tighter. 0 disables a ceiling test entirely
   # (reported as skipped-by-configuration, never as a pass).
-  redos_max_seconds: 2.0        # pathological-regex execution ceiling
-  zip_bomb_max_seconds: 30.0    # decompression-bomb processing ceiling
-  cli_timeout_seconds: 60.0     # subprocess timeout for the CLI backend
-  thread_join_seconds: 5.0      # how long a worker thread may linger
+  redos_max_seconds: 2.0 # pathological-regex execution ceiling
+  zip_bomb_max_seconds: 30.0 # decompression-bomb processing ceiling
+  cli_timeout_seconds: 60.0 # subprocess timeout for the CLI backend
+  thread_join_seconds: 5.0 # how long a worker thread may linger
 
 resource_limits:
   # Sizes of adversarial inputs the resource tests generate.
-  zip_bomb_expansion_mb: 50    # the bomb'"'"'s uncompressed payload
-  large_document_mb: 2          # the "large document" probe
-  limit_probe_kb: 1024          # document size for the limit probe
-  limit_probe_overrun_kb: 50    # the 50KB limit applied to it
+  zip_bomb_expansion_mb: 50 # the bomb'"'"'s uncompressed payload
+  large_document_mb: 2 # the "large document" probe
+  limit_probe_kb: 1024 # document size for the limit probe
+  limit_probe_overrun_kb: 50 # the 50KB limit applied to it
 
 sample_sizes:
   # Repetition counts. Higher = more statistical confidence, slower run.
-  nonce_uniqueness_runs: 10     # distinct nonces required (CRY-002)
-  salt_uniqueness_runs: 10      # distinct salts required (CRY-003)
-  concurrent_workers: 20        # thread-pool width (CONCURRENCY)
-  concurrent_documents: 20      # documents processed concurrently
-  isolation_instances: 10       # independent engine instances (ISOLATION)
-  cancellation_samples: 5       # cancellation repetitions (CANCEL)
-  determinism_runs: 3           # repeat runs asserted identical (DETERM)
+  nonce_uniqueness_runs: 10 # distinct nonces required (CRY-002)
+  salt_uniqueness_runs: 10 # distinct salts required (CRY-003)
+  concurrent_workers: 20 # thread-pool width (CONCURRENCY)
+  concurrent_documents: 20 # documents processed concurrently
+  isolation_instances: 10 # independent engine instances (ISOLATION)
+  cancellation_samples: 5 # cancellation repetitions (CANCEL)
+  determinism_runs: 3 # repeat runs asserted identical (DETERM)
 
 crypto:
   # Pinned cryptographic parameters (TRD 38.x). These VALIDATE the recovery
@@ -107,13 +107,13 @@ source_review:
     - Docker
     - tools
     - Archive
-  treat_cfg_test_as_test_code: true   # #[cfg(test)] Rust modules are test code
-  ignore_comment_matches: true        # a word in a comment is documentation
-  max_source_file_mb: 4               # skip generated/vendored blobs
-  secret_keep_prefix: 4               # chars kept when masking a found secret
+  treat_cfg_test_as_test_code: true # #[cfg(test)] Rust modules are test code
+  ignore_comment_matches: true # a word in a comment is documentation
+  max_source_file_mb: 4 # skip generated/vendored blobs
+  secret_keep_prefix: 4 # chars kept when masking a found secret
 
 fixtures:
   # Sizes of generated adversarial fixtures.
-  long_pattern_chars: 10000     # RED-011 "extremely long rule"
-  huge_input_chars: 100000      # ReDoS long-input probe
-  secret_log_file_mb: 100       # zip-bomb uncompressed payload (as above)
+  long_pattern_chars: 10000 # RED-011 "extremely long rule"
+  huge_input_chars: 100000 # ReDoS long-input probe
+  secret_log_file_mb: 100 # zip-bomb uncompressed payload (as above)

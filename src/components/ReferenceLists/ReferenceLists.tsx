@@ -56,8 +56,8 @@ export function ReferenceLists(): JSX.Element {
     <section className="reference-lists" aria-label="Reference lists">
       <div className="field-label">Reference lists</div>
       <p className="field__hint">
-        A TXT file (one value per line) or CSV file (first column) of names or terms to redact
-        in this document. Kept in memory for this document only; never saved.
+        A TXT file (one value per line) or CSV file (first column) of names or terms to redact in
+        this document. Kept in memory for this document only; never saved.
       </p>
       <div className="output-row">
         <label className="visually-hidden" htmlFor="reference-label">
@@ -84,7 +84,12 @@ export function ReferenceLists(): JSX.Element {
           {lists.map((list) => (
             <li key={list.name}>
               {list.name}: {list.count} value{list.count === 1 ? "" : "s"} as {list.label}{" "}
-              <button type="button" className="ghost" aria-label={`Remove ${list.name}`} onClick={() => void remove(list.name)}>
+              <button
+                type="button"
+                className="ghost"
+                aria-label={`Remove ${list.name}`}
+                onClick={() => void remove(list.name)}
+              >
                 remove
               </button>
             </li>

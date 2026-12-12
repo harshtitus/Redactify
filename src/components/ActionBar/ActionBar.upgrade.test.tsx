@@ -9,8 +9,8 @@
  * the format 4 writer is disabled it is offered disabled, with the reason.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
-import { ActionBar } from './ActionBar';
+import { fireEvent, render, screen } from "@testing-library/react";
+import { ActionBar } from "./ActionBar";
 
 function renderBar(canUpgradeRecovery: boolean | undefined, setDialog = vi.fn()) {
   render(
@@ -34,19 +34,19 @@ function renderBar(canUpgradeRecovery: boolean | undefined, setDialog = vi.fn())
   return setDialog;
 }
 
-describe('ActionBar upgrade recovery file', () => {
-  test('disabled with the reason while the format 4 writer is off (the default)', () => {
+describe("ActionBar upgrade recovery file", () => {
+  test("disabled with the reason while the format 4 writer is off (the default)", () => {
     renderBar(undefined);
-    const button = screen.getByRole('button', { name: 'Upgrade Recovery File' });
+    const button = screen.getByRole("button", { name: "Upgrade Recovery File" });
     expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('title', expect.stringMatching(/independent security review/i));
+    expect(button).toHaveAttribute("title", expect.stringMatching(/independent security review/i));
   });
 
-  test('enabled when the build writes format 4, and opens the upgrade dialog', () => {
+  test("enabled when the build writes format 4, and opens the upgrade dialog", () => {
     const setDialog = renderBar(true);
-    const button = screen.getByRole('button', { name: 'Upgrade Recovery File' });
+    const button = screen.getByRole("button", { name: "Upgrade Recovery File" });
     expect(button).toBeEnabled();
     fireEvent.click(button);
-    expect(setDialog).toHaveBeenCalledWith('upgrade');
+    expect(setDialog).toHaveBeenCalledWith("upgrade");
   });
 });

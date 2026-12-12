@@ -185,170 +185,170 @@ beforeEach(() => {
 
 describe("App", () => {
   // Requirement: UI-001, UI-002
-// Technique: requirements_based_testing
-// Oracle: Independent - verifies UI elements via screen queries
-test('UI-001: renders the header, toolbar, rules panel and preview', () => {
-  render(<App />);
+  // Technique: requirements_based_testing
+  // Oracle: Independent - verifies UI elements via screen queries
+  test("UI-001: renders the header, toolbar, rules panel and preview", () => {
+    render(<App />);
 
-  // Header section
-  expect(screen.getByRole("heading", { name: "Redactify" })).toBeInTheDocument();
+    // Header section
+    expect(screen.getByRole("heading", { name: "Redactify" })).toBeInTheDocument();
 
-  // Toolbar section
-  expect(screen.getByRole("button", { name: "Open File" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Clear File" })).toBeInTheDocument();
+    // Toolbar section
+    expect(screen.getByRole("button", { name: "Open File" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clear File" })).toBeInTheDocument();
 
-  // Rules panel section
-  expect(screen.getByRole("heading", { name: "Redaction Rules" })).toBeInTheDocument();
+    // Rules panel section
+    expect(screen.getByRole("heading", { name: "Redaction Rules" })).toBeInTheDocument();
 
-  // Document preview section
-  expect(screen.getByRole("heading", { name: "Document Preview" })).toBeInTheDocument();
-});
+    // Document preview section
+    expect(screen.getByRole("heading", { name: "Document Preview" })).toBeInTheDocument();
+  });
 
   // Requirement: UI-001
-// Technique: requirements_based_testing
-// Oracle: Independent - verifies status text via screen query
-test('UI-001: shows a ready status when the backend is reachable', async () => {
-  // The app probes the bridge on mount and reports what it finds, so the
-  // status is asserted after that probe has run rather than being seeded.
-  act(() => {
-    useApplicationStore.setState({ status: "ready" });
-  });
-  render(<App />);
+  // Technique: requirements_based_testing
+  // Oracle: Independent - verifies status text via screen query
+  test("UI-001: shows a ready status when the backend is reachable", async () => {
+    // The app probes the bridge on mount and reports what it finds, so the
+    // status is asserted after that probe has run rather than being seeded.
+    act(() => {
+      useApplicationStore.setState({ status: "ready" });
+    });
+    render(<App />);
 
-  await waitFor(() => {
-    expect(screen.getByTestId("app-status")).toHaveTextContent("Ready");
+    await waitFor(() => {
+      expect(screen.getByTestId("app-status")).toHaveTextContent("Ready");
+    });
   });
-});
 
   // Requirement: UI-001
-// Technique: error_guessing
-// Oracle: Independent - verifies status text via screen query, not app internals
-test('UI-001: never claims readiness when the engine is unavailable', async () => {
-  // No bridge: the probe must settle on `unavailable`, not on a default that
-  // implies the engine is present (PRD section 9.2).
-  act(() => {
-    setBridge(false);
-  });
-  render(<App />);
+  // Technique: error_guessing
+  // Oracle: Independent - verifies status text via screen query, not app internals
+  test("UI-001: never claims readiness when the engine is unavailable", async () => {
+    // No bridge: the probe must settle on `unavailable`, not on a default that
+    // implies the engine is present (PRD section 9.2).
+    act(() => {
+      setBridge(false);
+    });
+    render(<App />);
 
-  await waitFor(() => {
-    const status = screen.getByTestId("app-status");
-    expect(status).toHaveTextContent("Engine unavailable");
-    expect(status).not.toHaveTextContent("Ready");
-    expect(status).not.toHaveTextContent("Online");
+    await waitFor(() => {
+      const status = screen.getByTestId("app-status");
+      expect(status).toHaveTextContent("Engine unavailable");
+      expect(status).not.toHaveTextContent("Ready");
+      expect(status).not.toHaveTextContent("Online");
+    });
   });
-});
 
   // Requirement: UI-002
-// Technique: boundary_value_analysis
-// Oracle: Independent - verifies button disabled state via screen query
-test('UI-002: keeps Convert File disabled with no document', () => {
-  render(<App />);
-  expect(screen.getByRole("button", { name: "Convert File" })).toBeDisabled();
-});
-
-// Requirement: UI-002
-// Technique: boundary_value_analysis
-// Oracle: Independent - verifies button disabled state via screen query
-test('UI-002: keeps Convert File disabled with a document but no rule', () => {
-  act(() => {
-    useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt" });
+  // Technique: boundary_value_analysis
+  // Oracle: Independent - verifies button disabled state via screen query
+  test("UI-002: keeps Convert File disabled with no document", () => {
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Convert File" })).toBeDisabled();
   });
-  render(<App />);
-  expect(screen.getByRole("button", { name: "Convert File" })).toBeDisabled();
-});
-
-// Requirement: UI-002
-// Technique: equivalence_partitioning
-// Oracle: Independent - verifies button enabled state via screen query
-test('UI-002: enables Convert File once a document and a rule are present', () => {
-  act(() => {
-    useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt" });
-    useRuleStore.setState({
-      activeRules: [
-        {
-          id: "r1",
-          name: "r1",
-          pattern: "TEST_SECRET_ALPHA",
-          match_type: "literal",
-          case_sensitive: true,
-          whole_word: false,
-          enabled: true,
-          replacement: null,
-          category: "custom",
-          priority: 0,
-          confidence: null,
-          label: null,
-        },
-      ],
-    });
-  });
-  render(<App />);
-  expect(screen.getByRole("button", { name: "Convert File" })).toBeEnabled();
-});
-
-// Requirement: UI-002
-// Technique: boundary_value_analysis
-// Oracle: Independent - verifies button disabled state via screen query
-test('UI-002: keeps Convert File disabled when the only rule is disabled', () => {
-  act(() => {
-    useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt" });
-    useRuleStore.setState({
-      activeRules: [
-        {
-          id: "r1",
-          name: "r1",
-          pattern: "TEST_SECRET_ALPHA",
-          match_type: "literal",
-          case_sensitive: true,
-          whole_word: false,
-          enabled: false,
-          replacement: null,
-          category: "custom",
-          priority: 0,
-          confidence: null,
-          label: null,
-        },
-      ],
-    });
-  });
-  render(<App />);
-  expect(screen.getByRole("button", { name: "Convert File" })).toBeDisabled();
-});
 
   // Requirement: UI-002
-// Technique: boundary_value_analysis
-// Oracle: Independent - verifies match count via screen query, not matched values
-test('UI-002: shows the match count without showing matched values', () => {
-  act(() => {
-    useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt" });
-    useRuleStore.setState({
-      matches: [
-        {
-          match_id: "m1",
-          rule_id: "rule-1",
-          location: { kind: "text_offset", start: 4, end: 10 },
-          replacement: "[REDACTED]",
-          confidence: 0.9,
-        },
-      ],
+  // Technique: boundary_value_analysis
+  // Oracle: Independent - verifies button disabled state via screen query
+  test("UI-002: keeps Convert File disabled with a document but no rule", () => {
+    act(() => {
+      useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt" });
     });
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Convert File" })).toBeDisabled();
   });
-  render(<App />);
 
-  expect(screen.getByTestId("match-count")).toHaveTextContent("1");
-  // The rule name appears but the matched value is masked
-  expect(screen.getByText("rule-1")).toBeInTheDocument();
-});
+  // Requirement: UI-002
+  // Technique: equivalence_partitioning
+  // Oracle: Independent - verifies button enabled state via screen query
+  test("UI-002: enables Convert File once a document and a rule are present", () => {
+    act(() => {
+      useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt" });
+      useRuleStore.setState({
+        activeRules: [
+          {
+            id: "r1",
+            name: "r1",
+            pattern: "TEST_SECRET_ALPHA",
+            match_type: "literal",
+            case_sensitive: true,
+            whole_word: false,
+            enabled: true,
+            replacement: null,
+            category: "custom",
+            priority: 0,
+            confidence: null,
+            label: null,
+          },
+        ],
+      });
+    });
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Convert File" })).toBeEnabled();
+  });
 
-// Requirement: UI-002
-// Technique: boundary_value_analysis
-// Oracle: Independent - verifies button disabled state via screen query
-test('UI-002: disables the output actions until a redacted document exists', () => {
-  render(<App />);
-  expect(screen.getByRole("button", { name: "Save Recovery File" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Verify Redaction" })).toBeDisabled();
-});
+  // Requirement: UI-002
+  // Technique: boundary_value_analysis
+  // Oracle: Independent - verifies button disabled state via screen query
+  test("UI-002: keeps Convert File disabled when the only rule is disabled", () => {
+    act(() => {
+      useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt" });
+      useRuleStore.setState({
+        activeRules: [
+          {
+            id: "r1",
+            name: "r1",
+            pattern: "TEST_SECRET_ALPHA",
+            match_type: "literal",
+            case_sensitive: true,
+            whole_word: false,
+            enabled: false,
+            replacement: null,
+            category: "custom",
+            priority: 0,
+            confidence: null,
+            label: null,
+          },
+        ],
+      });
+    });
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Convert File" })).toBeDisabled();
+  });
+
+  // Requirement: UI-002
+  // Technique: boundary_value_analysis
+  // Oracle: Independent - verifies match count via screen query, not matched values
+  test("UI-002: shows the match count without showing matched values", () => {
+    act(() => {
+      useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt" });
+      useRuleStore.setState({
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "rule-1",
+            location: { kind: "text_offset", start: 4, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 0.9,
+          },
+        ],
+      });
+    });
+    render(<App />);
+
+    expect(screen.getByTestId("match-count")).toHaveTextContent("1");
+    // The rule name appears but the matched value is masked
+    expect(screen.getByText("rule-1")).toBeInTheDocument();
+  });
+
+  // Requirement: UI-002
+  // Technique: boundary_value_analysis
+  // Oracle: Independent - verifies button disabled state via screen query
+  test("UI-002: disables the output actions until a redacted document exists", () => {
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Save Recovery File" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Verify Redaction" })).toBeDisabled();
+  });
 
   // Requirement: UI-002
   // Technique: boundary_value_analysis
@@ -359,8 +359,8 @@ test('UI-002: disables the output actions until a redacted document exists', () 
    */
   // Requirement: UI-001
   // Technique: requirements_based_testing
-    // Oracle: Independent - verifies warning text via screen query
-    test('UI-001: warns that irreversible redaction cannot be reversed', async () => {
+  // Oracle: Independent - verifies warning text via screen query
+  test("UI-001: warns that irreversible redaction cannot be reversed", async () => {
     render(<App />);
     await waitFor(() => {
       expect(screen.getByTestId("irreversible-warning")).toHaveTextContent(
@@ -371,8 +371,8 @@ test('UI-002: disables the output actions until a redacted document exists', () 
 
   // Requirement: UI-001
   // Technique: equivalence_partitioning
-    // Oracle: Independent - verifies warning absence via screen query
-    test('UI-001: does not warn about reversibility when recovery is available', async () => {
+  // Oracle: Independent - verifies warning absence via screen query
+  test("UI-001: does not warn about reversibility when recovery is available", async () => {
     // The backend reports the mode, so the reversible case is driven through
     // its response rather than by seeding the store.
     act(() => {
@@ -394,8 +394,8 @@ test('UI-002: disables the output actions until a redacted document exists', () 
    */
   // Requirement: UI-001
   // Technique: requirements_based_testing
-    // Oracle: Independent - verifies warning text via screen query
-    test('UI-001: explains that labels are not recoverable in labelled mode', async () => {
+  // Oracle: Independent - verifies warning text via screen query
+  test("UI-001: explains that labels are not recoverable in labelled mode", async () => {
     act(() => {
       useSettingsStore.setState({ replacementMode: { kind: "labelled" } });
     });
@@ -410,8 +410,8 @@ test('UI-002: disables the output actions until a redacted document exists', () 
 
   // Requirement: UI-001
   // Technique: equivalence_partitioning
-    // Oracle: Independent - verifies warning text via screen query
-    test('UI-001: keeps the plain warning when the replacement mode is fixed', async () => {
+  // Oracle: Independent - verifies warning text via screen query
+  test("UI-001: keeps the plain warning when the replacement mode is fixed", async () => {
     act(() => {
       useSettingsStore.setState({
         replacementMode: { kind: "fixed", value: "[REDACTED]" },
@@ -433,7 +433,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
   // Requirement: UI-002
   // Technique: requirements_based_testing
   // Oracle: Independent - verifies IPC payload via mock, not app detector
-  test('UI-002: sends the replacement mode with a redaction request', async () => {
+  test("UI-002: sends the replacement mode with a redaction request", async () => {
     act(() => {
       // The backend reports the mode, so the labelled case is driven through
       // its response: loadSettings overwrites a seeded store value, and the
@@ -444,7 +444,11 @@ test('UI-002: disables the output actions until a redacted document exists', () 
         replacementMode: { kind: "labelled", prefix: "REDACTED" },
         replacementModeExplicit: true,
       });
-      useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt", fileType: "txt" });
+      useDocumentStore.setState({
+        sourcePath: "/tmp/TEST_FILE.txt",
+        fileName: "TEST_FILE.txt",
+        fileType: "txt",
+      });
       useRuleStore.setState({
         activeRules: [
           {
@@ -464,7 +468,19 @@ test('UI-002: disables the output actions until a redacted document exists', () 
         ],
       });
       // Provide a match so the conversion proceeds past the scan phase
-      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
     });
     render(<App />);
 
@@ -472,40 +488,56 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Irreversible jobs ask for explicit consent first (UI spec section 27).
     // Wait for the consent dialog to appear
     await waitFor(() => {
-      expect(screen.getByRole("dialog", { name: "Permanently remove sensitive information?" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("dialog", { name: "Permanently remove sensitive information?" }),
+      ).toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     // Wait for the async operations to start after clicking Continue
-    await waitFor(() => {
-      // Just wait a tick for the async operations to start
-      expect(invokeMock.mock.calls.length).toBeGreaterThanOrEqual(0);
-    }, { timeout: 1000 });
+    await waitFor(
+      () => {
+        // Just wait a tick for the async operations to start
+        expect(invokeMock.mock.calls.length).toBeGreaterThanOrEqual(0);
+      },
+      { timeout: 1000 },
+    );
 
     // Wait for the scan to complete
-    await waitFor(() => {
-      // Check that scan_document was called
-      const scanCall = invokeMock.mock.calls.find(([command]) => command === "scan_document");
-      expect(scanCall, "scan_document was never called").toBeDefined();
-    }, { timeout: 5000 });
+    await waitFor(
+      () => {
+        // Check that scan_document was called
+        const scanCall = invokeMock.mock.calls.find(([command]) => command === "scan_document");
+        expect(scanCall, "scan_document was never called").toBeDefined();
+      },
+      { timeout: 5000 },
+    );
 
     // Wait for the save dialog to be called
-    await waitFor(() => {
-      const saveCall = invokeMock.mock.calls.find(([command]) => command === "plugin:dialog|save");
-      expect(saveCall, "plugin:dialog|save was never called").toBeDefined();
-    }, { timeout: 5000 });
+    await waitFor(
+      () => {
+        const saveCall = invokeMock.mock.calls.find(
+          ([command]) => command === "plugin:dialog|save",
+        );
+        expect(saveCall, "plugin:dialog|save was never called").toBeDefined();
+      },
+      { timeout: 5000 },
+    );
 
     // Wait for the save dialog to be called and apply_redactions to be called
-    await waitFor(() => {
-      const call = invokeMock.mock.calls.find(([command]) => command === "apply_redactions");
-      expect(call, "apply_redactions was never called").toBeDefined();
-      // Tauri passes the command's arguments by name, so the payload sits
-      // under `request`.
-      const args = call?.[1] as { request?: Record<string, unknown> } | undefined;
-      expect(args?.request).toMatchObject({
-        replacement_mode: { kind: "labelled", prefix: "REDACTED" },
-      });
-    }, { timeout: 10000 });
+    await waitFor(
+      () => {
+        const call = invokeMock.mock.calls.find(([command]) => command === "apply_redactions");
+        expect(call, "apply_redactions was never called").toBeDefined();
+        // Tauri passes the command's arguments by name, so the payload sits
+        // under `request`.
+        const args = call?.[1] as { request?: Record<string, unknown> } | undefined;
+        expect(args?.request).toMatchObject({
+          replacement_mode: { kind: "labelled", prefix: "REDACTED" },
+        });
+      },
+      { timeout: 10000 },
+    );
   });
 
   /**
@@ -516,10 +548,14 @@ test('UI-002: disables the output actions until a redacted document exists', () 
   // Requirement: UI-002
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies IPC payload via mock, not app detector
-  test('UI-002: omits the replacement mode when the user has not chosen one', async () => {
+  test("UI-002: omits the replacement mode when the user has not chosen one", async () => {
     act(() => {
       useSettingsStore.setState({ mode: "irreversible", replacementModeExplicit: false });
-      useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt", fileType: "txt" });
+      useDocumentStore.setState({
+        sourcePath: "/tmp/TEST_FILE.txt",
+        fileName: "TEST_FILE.txt",
+        fileType: "txt",
+      });
       useRuleStore.setState({
         activeRules: [
           {
@@ -538,7 +574,19 @@ test('UI-002: disables the output actions until a redacted document exists', () 
           },
         ],
       });
-      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
     });
     render(<App />);
 
@@ -566,7 +614,11 @@ test('UI-002: disables the output actions until a redacted document exists', () 
   describe("reversible redaction requires a recovery password", () => {
     function withDocumentAndRule(): void {
       act(() => {
-        useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt", fileType: "txt" });
+        useDocumentStore.setState({
+          sourcePath: "/tmp/TEST_FILE.txt",
+          fileName: "TEST_FILE.txt",
+          fileType: "txt",
+        });
         useRuleStore.setState({
           activeRules: [
             {
@@ -598,12 +650,24 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: boundary_value_analysis
     // Oracle: Independent - verifies button state via screen query
-    test('UI-002: keeps Convert File disabled until a password is entered', () => {
+    test("UI-002: keeps Convert File disabled until a password is entered", () => {
       act(() => {
         useSettingsStore.setState({ mode: "reversible" });
       });
       withDocumentAndRule();
-          backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
       render(<App />);
 
       expect(screen.getByRole("button", { name: "Convert File" })).toBeDisabled();
@@ -613,7 +677,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: boundary_value_analysis
     // Oracle: Independent - verifies button state via screen query
-    test('UI-002: still refuses a password shorter than the minimum', () => {
+    test("UI-002: still refuses a password shorter than the minimum", () => {
       act(() => {
         useSettingsStore.setState({ mode: "reversible" });
       });
@@ -634,12 +698,24 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: equivalence_partitioning
     // Oracle: Independent - verifies button state via screen query
-    test('UI-002: refuses a confirmation that does not match', () => {
+    test("UI-002: refuses a confirmation that does not match", () => {
       act(() => {
         useSettingsStore.setState({ mode: "reversible" });
       });
       withDocumentAndRule();
-      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
       render(<App />);
 
       fireEvent.change(screen.getByLabelText("Recovery password"), {
@@ -656,7 +732,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: equivalence_partitioning
     // Oracle: Independent - verifies IPC payload via mock
-    test('UI-002: enables Convert File and sends the password once it is usable', async () => {
+    test("UI-002: enables Convert File and sends the password once it is usable", async () => {
       // The backend reports the mode, so the reversible case is driven through
       // its response: `loadSettings` overwrites a seeded store value, and the
       // click path branches on the mode the store actually holds.
@@ -664,7 +740,19 @@ test('UI-002: disables the output actions until a redacted document exists', () 
         backendMode = "reversible";
       });
       withDocumentAndRule();
-      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
       render(<App />);
 
       // The password fields stay disabled until the settings load says the
@@ -697,14 +785,26 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // the user's `default_label_prefix`, never a hard-coded value)
     // Technique: equivalence_partitioning
     // Oracle: Independent - verifies IPC payload via mock
-    test('UI-002: a reversible labelled job sends the user prefix as the placeholder prefix', async () => {
+    test("UI-002: a reversible labelled job sends the user prefix as the placeholder prefix", async () => {
       act(() => {
         backendMode = "reversible";
         backendReplacementMode = "labelled";
         backendLabelPrefix = "XYZ";
       });
       withDocumentAndRule();
-      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[XYZ-SSN-0001]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[XYZ-SSN-0001]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
       render(<App />);
 
       await waitFor(() => {
@@ -729,7 +829,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: equivalence_partitioning
     // Oracle: Independent - verifies IPC payload via mock
-    test('UI-002: never sends a password for an irreversible job', async () => {
+    test("UI-002: never sends a password for an irreversible job", async () => {
       // The password is collected for a reversible job, then the user switches
       // the mode to irreversible. The stored password must not leak into a
       // request for a job that keeps no recovery copy — the backend has no use
@@ -738,7 +838,19 @@ test('UI-002: disables the output actions until a redacted document exists', () 
         useSettingsStore.setState({ mode: "reversible" });
       });
       withDocumentAndRule();
-      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
       render(<App />);
 
       fireEvent.change(screen.getByLabelText("Recovery password"), {
@@ -769,12 +881,24 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: state_transition_testing
     // Oracle: Independent - verifies field state via screen query
-    test('UI-002: clears the password after the job finishes', async () => {
+    test("UI-002: clears the password after the job finishes", async () => {
       act(() => {
         useSettingsStore.setState({ mode: "reversible" });
       });
       withDocumentAndRule();
-      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
       render(<App />);
 
       const field = screen.getByLabelText("Recovery password") as HTMLInputElement;
@@ -792,12 +916,24 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: a password cleared because the job used it is not an error.
     // Technique: state_transition_testing
     // Oracle: Independent - verifies DOM state
-    test('UI-002: the cleared password after a job is not shown as an error', async () => {
+    test("UI-002: the cleared password after a job is not shown as an error", async () => {
       act(() => {
         backendMode = "reversible";
       });
       withDocumentAndRule();
-      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
       render(<App />);
 
       await waitFor(() => {
@@ -836,7 +972,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
   // Requirement: UI-001
   // Technique: error_guessing
   // Oracle: Independent - verifies warning text and UI presence via screen query
-  test('UI-001: stays rendered when a conversion reports coded warnings', async () => {
+  test("UI-001: stays rendered when a conversion reports coded warnings", async () => {
     act(() => {
       backendVerification = {
         passed: true,
@@ -850,7 +986,11 @@ test('UI-002: disables the output actions until a redacted document exists', () 
           { code: "FONT_SUBSTITUTED", count: 3, message: "3 font(s) were substituted" },
         ],
       };
-      useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt", fileType: "txt" });
+      useDocumentStore.setState({
+        sourcePath: "/tmp/TEST_FILE.txt",
+        fileName: "TEST_FILE.txt",
+        fileType: "txt",
+      });
       useRuleStore.setState({
         activeRules: [
           {
@@ -869,7 +1009,19 @@ test('UI-002: disables the output actions until a redacted document exists', () 
           },
         ],
       });
-      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
     });
     render(<App />);
 
@@ -896,7 +1048,11 @@ test('UI-002: disables the output actions until a redacted document exists', () 
   describe("irreversible conversion requires explicit confirmation", () => {
     beforeEach(() => {
       act(() => {
-        useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt", fileType: "txt" });
+        useDocumentStore.setState({
+          sourcePath: "/tmp/TEST_FILE.txt",
+          fileName: "TEST_FILE.txt",
+          fileType: "txt",
+        });
         useRuleStore.setState({
           activeRules: [
             {
@@ -916,7 +1072,19 @@ test('UI-002: disables the output actions until a redacted document exists', () 
           ],
         });
       });
-      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
     });
 
     const convertWasCalled = (): boolean =>
@@ -925,7 +1093,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-001
     // Technique: requirements_based_testing
     // Oracle: Independent - verifies dialog presence via screen query
-    test('UI-001: asks before converting, and a withheld consent runs nothing', () => {
+    test("UI-001: asks before converting, and a withheld consent runs nothing", () => {
       render(<App />);
 
       fireEvent.click(screen.getByRole("button", { name: "Convert File" }));
@@ -944,7 +1112,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-001
     // Technique: state_transition_testing
     // Oracle: Independent - verifies IPC call via mock
-    test('UI-001: converts only after Continue', async () => {
+    test("UI-001: converts only after Continue", async () => {
       render(<App />);
 
       fireEvent.click(screen.getByRole("button", { name: "Convert File" }));
@@ -958,7 +1126,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-001
     // Technique: equivalence_partitioning
     // Oracle: Independent - verifies dialog absence via screen query
-    test('UI-001: does not ask when the job keeps a recovery file', async () => {
+    test("UI-001: does not ask when the job keeps a recovery file", async () => {
       backendMode = "reversible";
       render(<App />);
 
@@ -991,7 +1159,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
   // Requirement: UI-002
   // Technique: error_guessing
   // Oracle: Independent - verifies button state and IPC calls via mock
-  test('UI-002: treats a cancelled save dialog as a cancelled job', async () => {
+  test("UI-002: treats a cancelled save dialog as a cancelled job", async () => {
     act(() => {
       useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt" });
       useRuleStore.setState({
@@ -1013,7 +1181,19 @@ test('UI-002: disables the output actions until a redacted document exists', () 
         ],
       });
       backendSaveDestination = null;
-      backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+      backendScanResult = {
+        job_id: "job-1",
+        matches: [
+          {
+            match_id: "m1",
+            rule_id: "r1",
+            location: { kind: "text_offset", start: 0, end: 10 },
+            replacement: "[REDACTED]",
+            confidence: 1,
+          },
+        ],
+        warnings: [],
+      };
     });
     render(<App />);
 
@@ -1075,7 +1255,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: boundary_value_analysis
     // Oracle: Independent - verifies alert text via screen query
-    test('UI-002: refuses a destination with no file type, and says what to add', async () => {
+    test("UI-002: refuses a destination with no file type, and says what to add", async () => {
       withDocumentAndRule();
       backendSaveDestination = "/tmp/myreport";
       render(<App />);
@@ -1092,7 +1272,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: equivalence_partitioning
     // Oracle: Independent - verifies dialog text via screen query
-    test('UI-002: saves a mismatched file type only after the user confirms', async () => {
+    test("UI-002: saves a mismatched file type only after the user confirms", async () => {
       withDocumentAndRule();
       backendSaveDestination = "/tmp/report.docx";
       render(<App />);
@@ -1116,7 +1296,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: boundary_value_analysis
     // Oracle: Independent - verifies alert text via screen query
-    test('UI-002: refuses an Export destination with no file type', async () => {
+    test("UI-002: refuses an Export destination with no file type", async () => {
       backendVerifyReport = {
         passed: true,
         checked_rules: 1,
@@ -1183,7 +1363,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: state_transition_testing
     // Oracle: Independent - verifies button state and status text via screen query
-    test('UI-002: keeps Export disabled until the output is verified', async () => {
+    test("UI-002: keeps Export disabled until the output is verified", async () => {
       withOutput();
       render(<App />);
 
@@ -1200,7 +1380,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: equivalence_partitioning
     // Oracle: Independent - verifies button state and status text via screen query
-    test('UI-002: keeps Export disabled while verification fails', async () => {
+    test("UI-002: keeps Export disabled while verification fails", async () => {
       backendVerifyReport = {
         passed: false,
         checked_rules: 1,
@@ -1224,7 +1404,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: equivalence_partitioning
     // Oracle: Independent - verifies button state and status text via screen query
-    test('UI-002: allows export with warnings once they are visible', async () => {
+    test("UI-002: allows export with warnings once they are visible", async () => {
       act(() => {
         backendVerifyReport = {
           passed: true,
@@ -1250,7 +1430,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: error_guessing
     // Oracle: Independent - verifies button state and status text via screen query
-    test('UI-002: allows export for a document with unscannable images', async () => {
+    test("UI-002: allows export for a document with unscannable images", async () => {
       // The standing real-world case: a DOCX whose only warning is media the
       // adapter cannot scan, because no OCR engine is bundled. The backend
       // cannot set `passed` -- part of the file was never read -- but nothing
@@ -1291,7 +1471,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: state_transition_testing
     // Oracle: Independent - verifies button state via screen query
-    test('UI-002: does not let a new output inherit the prior verdict', async () => {
+    test("UI-002: does not let a new output inherit the prior verdict", async () => {
       // First conversion reports a passing verification, so Export unlocks.
       act(() => {
         backendVerification = {
@@ -1303,7 +1483,11 @@ test('UI-002: disables the output actions until a redacted document exists', () 
           ocr_checked: false,
           warnings: [],
         };
-        useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt", fileType: "txt" });
+        useDocumentStore.setState({
+          sourcePath: "/tmp/TEST_FILE.txt",
+          fileName: "TEST_FILE.txt",
+          fileType: "txt",
+        });
         useRuleStore.setState({
           activeRules: [
             {
@@ -1322,14 +1506,28 @@ test('UI-002: disables the output actions until a redacted document exists', () 
             },
           ],
         });
-        backendScanResult = { job_id: "job-1", matches: [{ match_id: "m1", rule_id: "r1", location: { kind: "text_offset", start: 0, end: 10 }, replacement: "[REDACTED]", confidence: 1 }], warnings: [] };
+        backendScanResult = {
+          job_id: "job-1",
+          matches: [
+            {
+              match_id: "m1",
+              rule_id: "r1",
+              location: { kind: "text_offset", start: 0, end: 10 },
+              replacement: "[REDACTED]",
+              confidence: 1,
+            },
+          ],
+          warnings: [],
+        };
       });
       render(<App />);
 
       fireEvent.click(screen.getByRole("button", { name: "Convert File" }));
       // Wait for the consent dialog to appear
       await waitFor(() => {
-        expect(screen.getByRole("dialog", { name: "Permanently remove sensitive information?" })).toBeInTheDocument();
+        expect(
+          screen.getByRole("dialog", { name: "Permanently remove sensitive information?" }),
+        ).toBeInTheDocument();
       });
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));
       await waitFor(() => {
@@ -1362,7 +1560,7 @@ test('UI-002: disables the output actions until a redacted document exists', () 
     // Requirement: UI-002
     // Technique: state_transition_testing
     // Oracle: Independent - verifies job ID state via store
-    test('UI-002: publishes the job id while the scan is still running, then clears it', async () => {
+    test("UI-002: publishes the job id while the scan is still running, then clears it", async () => {
       act(() => {
         useDocumentStore.setState({ sourcePath: "/tmp/TEST_FILE.txt", fileName: "TEST_FILE.txt" });
         useRuleStore.setState({

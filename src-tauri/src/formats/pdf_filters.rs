@@ -34,7 +34,10 @@ pub(crate) fn is_image(stream: &Stream) -> bool {
 
 /// A name object as text, or `None` when it is not a name or not UTF-8.
 pub(crate) fn name_str(object: &Object) -> Option<&str> {
-    object.as_name().ok().and_then(|name| std::str::from_utf8(name).ok())
+    object
+        .as_name()
+        .ok()
+        .and_then(|name| std::str::from_utf8(name).ok())
 }
 
 /// Decode `stream` through its whole filter chain, never beyond `limit` bytes
@@ -47,12 +50,20 @@ pub(crate) fn decode(stream: &Stream, limit: u64) -> Result<Decoded> {
         Ok(_) => match stream.filters() {
             Ok(filters) => filters,
             // An indirect or malformed filter entry cannot be followed.
-            Err(_) => return Ok(Decoded { bytes: data, complete: false }),
+            Err(_) => {
+                return Ok(Decoded {
+                    bytes: data,
+                    complete: false,
+                })
+            }
         },
     };
     check_size(data.len(), limit)?;
     if filters.len() > MAX_FILTERS {
-        return Ok(Decoded { bytes: data, complete: false });
+        return Ok(Decoded {
+            bytes: data,
+            complete: false,
+        });
     }
     for (index, filter) in filters.iter().enumerate() {
         let (next, complete) = match *filter {
@@ -60,26 +71,47 @@ pub(crate) fn decode(stream: &Stream, limit: u64) -> Result<Decoded> {
             b"ASCII85Decode" | b"A85" => ascii_85(&data, limit)?,
             b"FlateDecode" | b"Fl" => flate(&data, limit)?,
             b"LZWDecode" | b"LZW" => lzw(&data, parameters(stream, index), limit)?,
-            _ => return Ok(Decoded { bytes: data, complete: false }),
+            _ => {
+                return Ok(Decoded {
+                    bytes: data,
+                    complete: false,
+                })
+            }
         };
         check_size(next.len(), limit)?;
         if !complete {
-            return Ok(Decoded { bytes: next, complete: false });
+            return Ok(Decoded {
+                bytes: next,
+                complete: false,
+            });
         }
         data = next;
         // A predictor rearranges the decompressed bytes.
         if matches!(*filter, b"FlateDecode" | b"Fl" | b"LZWDecode" | b"LZW") {
             if let Some(params) = parameters(stream, index) {
-                if params.get(b"Predictor").and_then(Object::as_i64).unwrap_or(1) > 1 {
+                if params
+                    .get(b"Predictor")
+                    .and_then(Object::as_i64)
+                    .unwrap_or(1)
+                    > 1
+                {
                     match unpredict(&data, params) {
                         Some(plain) => data = plain,
-                        None => return Ok(Decoded { bytes: data, complete: false }),
+                        None => {
+                            return Ok(Decoded {
+                                bytes: data,
+                                complete: false,
+                            })
+                        }
                     }
                 }
             }
         }
     }
-    Ok(Decoded { bytes: data, complete: true })
+    Ok(Decoded {
+        bytes: data,
+        complete: true,
+    })
 }
 
 fn check_size(length: usize, limit: u64) -> Result<()> {
@@ -101,11 +133,21 @@ fn parameters(stream: &Stream, index: usize) -> Option<&Dictionary> {
 
 /// PNG predictors (10 to 15). Any other predictor is not undone.
 fn unpredict(data: &[u8], params: &Dictionary) -> Option<Vec<u8>> {
-    let number = |key: &[u8], default: i64| params.get(key).and_then(Object::as_i64).unwrap_or(default).max(1) as usize;
+    let number = |key: &[u8], default: i64| {
+        params
+            .get(key)
+            .and_then(Object::as_i64)
+            .unwrap_or(default)
+            .max(1) as usize
+    };
     if !(10..=15).contains(&number(b"Predictor", 1)) {
         return None;
     }
-    let (columns, colors, bits) = (number(b"Columns", 1), number(b"Colors", 1), number(b"BitsPerComponent", 8));
+    let (columns, colors, bits) = (
+        number(b"Columns", 1),
+        number(b"Colors", 1),
+        number(b"BitsPerComponent", 8),
+    );
     let row_bits = columns.checked_mul(colors)?.checked_mul(bits)?;
     let row = row_bits.checked_add(7)? / 8;
     let pixel = (colors.checked_mul(bits)?.checked_add(7)? / 8).max(1);
@@ -187,13 +229,18 @@ fn ascii_hex(data: &[u8]) -> (Vec<u8>, bool) {
 /// ASCII85Decode: groups of five base-85 digits, `z` for four zero bytes,
 /// `~>` ends the data; an optional `<~` prefix is ignored.
 fn ascii_85(data: &[u8], limit: u64) -> Result<(Vec<u8>, bool)> {
-    let start = data.iter().position(|b| !is_pdf_space(*b)).unwrap_or(data.len());
+    let start = data
+        .iter()
+        .position(|b| !is_pdf_space(*b))
+        .unwrap_or(data.len());
     let body = data[start..].strip_prefix(b"<~").unwrap_or(&data[start..]);
     let mut out = Vec::new();
     let mut group = [0u8; 5];
     let mut filled = 0usize;
     let push = |group: &[u8; 5], keep: usize, out: &mut Vec<u8>| -> bool {
-        let value = group.iter().fold(0u64, |total, digit| total * 85 + u64::from(*digit));
+        let value = group
+            .iter()
+            .fold(0u64, |total, digit| total * 85 + u64::from(*digit));
         match u32::try_from(value) {
             Ok(value) => {
                 out.extend_from_slice(&value.to_be_bytes()[..keep]);
@@ -286,7 +333,10 @@ mod tests {
     fn stream(filters: &[&str], content: Vec<u8>) -> Stream {
         let mut dictionary = Dictionary::new();
         if !filters.is_empty() {
-            let names = filters.iter().map(|name| Object::Name(name.as_bytes().to_vec())).collect();
+            let names = filters
+                .iter()
+                .map(|name| Object::Name(name.as_bytes().to_vec()))
+                .collect();
             dictionary.set("Filter", Object::Array(names));
         }
         Stream::new(dictionary, content)
@@ -312,17 +362,29 @@ mod tests {
     #[test]
     fn no_filter_hex_and_ascii85_are_read_completely() {
         assert_eq!(read(&[], b"plain".to_vec()).bytes, b"plain");
-        assert_eq!(read(&["ASCIIHexDecode"], b"48 65 6C6c 6F>".to_vec()).bytes, b"Hello");
+        assert_eq!(
+            read(&["ASCIIHexDecode"], b"48 65 6C6c 6F>".to_vec()).bytes,
+            b"Hello"
+        );
         assert_eq!(read(&["ASCIIHexDecode"], b"7>".to_vec()).bytes, [0x70]);
         // "Man " is the textbook ASCII85 group; "sure." exercises a short tail.
-        assert_eq!(read(&["ASCII85Decode"], b"<~9jqo^~>".to_vec()).bytes, b"Man ");
-        assert_eq!(read(&["ASCII85Decode"], b"F*2M7/c~>".to_vec()).bytes, b"sure.");
+        assert_eq!(
+            read(&["ASCII85Decode"], b"<~9jqo^~>".to_vec()).bytes,
+            b"Man "
+        );
+        assert_eq!(
+            read(&["ASCII85Decode"], b"F*2M7/c~>".to_vec()).bytes,
+            b"sure."
+        );
         assert_eq!(read(&["ASCII85Decode"], b"z~>".to_vec()).bytes, [0; 4]);
     }
 
     #[test]
     fn a_chain_is_decoded_in_order() {
-        let decoded = read(&["ASCIIHexDecode", "FlateDecode"], hex(&zlib(b"chained secret")));
+        let decoded = read(
+            &["ASCIIHexDecode", "FlateDecode"],
+            hex(&zlib(b"chained secret")),
+        );
         assert!(decoded.complete);
         assert_eq!(decoded.bytes, b"chained secret");
     }
@@ -338,7 +400,9 @@ mod tests {
         let mut params = Dictionary::new();
         params.set("Predictor", 12);
         params.set("Columns", 3);
-        predicted.dict.set("DecodeParms", Object::Dictionary(params));
+        predicted
+            .dict
+            .set("DecodeParms", Object::Dictionary(params));
         assert_eq!(decode(&predicted, LIMIT).unwrap().bytes, [1, 2, 3, 2, 3, 4]);
     }
 
@@ -347,12 +411,18 @@ mod tests {
         assert!(!read(&["JBIG2Decode"], b"x".to_vec()).complete);
         assert!(!read(&["ASCIIHexDecode"], b"zz>".to_vec()).complete);
         assert!(!read(&["ASCII85Decode"], b"{{{{{~>".to_vec()).complete);
-        assert!(!read(&["ASCII85Decode"], b"uuuuu~>".to_vec()).complete, "overflows 32 bits");
+        assert!(
+            !read(&["ASCII85Decode"], b"uuuuu~>".to_vec()).complete,
+            "overflows 32 bits"
+        );
         let mut cut = zlib(b"truncated data truncated data");
         cut.truncate(cut.len() / 2);
         assert!(!read(&["FlateDecode"], cut).complete);
         assert!(!read(&["LZWDecode"], vec![0xff; 6]).complete);
-        assert!(!read(&["ASCIIHexDecode"; 9], b">".to_vec()).complete, "too long a chain");
+        assert!(
+            !read(&["ASCIIHexDecode"; 9], b">".to_vec()).complete,
+            "too long a chain"
+        );
     }
 
     #[test]

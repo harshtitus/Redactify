@@ -227,7 +227,12 @@ export function ActionBar({
       </button>
 
       {showExportHint && (
-        <span className="action-hint" id="export-blocked-hint" data-testid="export-blocked" role="note">
+        <span
+          className="action-hint"
+          id="export-blocked-hint"
+          data-testid="export-blocked"
+          role="note"
+        >
           {exportReason}
         </span>
       )}

@@ -134,9 +134,7 @@ export function App(): JSX.Element {
     recovery: string;
     restored: string;
     password: string;
-  } | null>(
-    null,
-  );
+  } | null>(null);
   useEffect(() => {
     // The dialog read its initial values when it mounted (child effects run
     // first), so the copy held here is no longer needed.
@@ -151,7 +149,9 @@ export function App(): JSX.Element {
    * 6.4, DEV-21): whether it wrote a recovery file, and the tag prefix of a
    * labelled job. `null` until a job finishes.
    */
-  const [handoff, setHandoff] = useState<{ reversible: boolean; prefix: string | null } | null>(null);
+  const [handoff, setHandoff] = useState<{ reversible: boolean; prefix: string | null } | null>(
+    null,
+  );
   const [verification, setVerification] = useState<VerificationReport | null>(null);
   const [elapsed, setElapsed] = useState(0);
 
@@ -381,8 +381,7 @@ export function App(): JSX.Element {
         // the settings decide whether they run and how sensitive W1 is.
         residual_warnings_enabled:
           useSettingsStore.getState().settings.residual_warnings_enabled ?? true,
-        residual_name_threshold:
-          useSettingsStore.getState().settings.residual_name_threshold ?? 2,
+        residual_name_threshold: useSettingsStore.getState().settings.residual_name_threshold ?? 2,
       };
       // Sent only when the user chose a mode. With no mode the backend applies
       // the format-aware default, so a PDF keeps its layout-preserving blank
@@ -730,7 +729,7 @@ export function App(): JSX.Element {
         onConvert={handleConvertClick}
         onExport={() => void handleExport()}
         onSaveRecovery={handleSaveRecovery}
-              setDialog={setDialog}
+        setDialog={setDialog}
         canUpgradeRecovery={canUpgradeRecovery}
         onVerify={() => void handleVerify()}
         onCancel={handleCancel}

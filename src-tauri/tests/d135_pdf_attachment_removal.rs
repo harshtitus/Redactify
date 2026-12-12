@@ -6,7 +6,9 @@
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use redactify_lib::engine::replacement::ReplacementMode;
 use redactify_lib::models::{MatchType, RedactionMode, RedactionRule};
-use redactify_lib::service::{apply_redactions, open_document, set_rules, RedactionRequest, Session};
+use redactify_lib::service::{
+    apply_redactions, open_document, set_rules, RedactionRequest, Session,
+};
 
 const SECRET: &str = "ZEBRAQUARTZ";
 /// In the data but matched by no rule: removal must not depend on a match.
@@ -48,12 +50,18 @@ fn build(path: &std::path::Path) {
     let mut annotation = Dictionary::new();
     annotation.set("Type", Object::Name(b"Annot".to_vec()));
     annotation.set("Subtype", Object::Name(b"FileAttachment".to_vec()));
-    annotation.set("Rect", Object::Array(vec![0.into(), 0.into(), 10.into(), 10.into()]));
+    annotation.set(
+        "Rect",
+        Object::Array(vec![0.into(), 0.into(), 10.into(), 10.into()]),
+    );
     annotation.set("FS", annotated);
     let annotation = d.add_object(annotation);
     let mut page = Dictionary::new();
     page.set("Type", Object::Name(b"Page".to_vec()));
-    page.set("MediaBox", Object::Array(vec![0.into(), 0.into(), 612.into(), 792.into()]));
+    page.set(
+        "MediaBox",
+        Object::Array(vec![0.into(), 0.into(), 612.into(), 792.into()]),
+    );
     page.set("Contents", body);
     page.set("Metadata", page_xmp);
     page.set("AF", Object::Array(vec![associated.into()]));
@@ -68,7 +76,10 @@ fn build(path: &std::path::Path) {
         p.set("Parent", pages);
     }
     let mut names = Dictionary::new();
-    names.set("Names", Object::Array(vec![Object::string_literal("a.txt"), named.into()]));
+    names.set(
+        "Names",
+        Object::Array(vec![Object::string_literal("a.txt"), named.into()]),
+    );
     let mut tree = Dictionary::new();
     tree.set("EmbeddedFiles", Object::Dictionary(names));
     let mut catalog = Dictionary::new();
@@ -107,7 +118,9 @@ fn attached_files_and_xmp_data_are_deleted_from_the_output() {
             output_path: output.to_string_lossy().to_string(),
             password: None,
             format_options: Default::default(),
-            replacement_mode: Some(ReplacementMode::Fixed { value: "[RDT]".into() }),
+            replacement_mode: Some(ReplacementMode::Fixed {
+                value: "[RDT]".into(),
+            }),
             ocr_enabled: false,
             placeholder_config: None,
             residual_warnings_enabled: true,
@@ -124,10 +137,20 @@ fn attached_files_and_xmp_data_are_deleted_from_the_output() {
     let mut left = Vec::new();
     for (id, object) in &saved.objects {
         if let Object::Stream(stream) = object {
-            let bytes = stream.decompressed_content().unwrap_or_else(|_| stream.content.clone());
+            let bytes = stream
+                .decompressed_content()
+                .unwrap_or_else(|_| stream.content.clone());
             let text = String::from_utf8_lossy(&bytes);
             if text.contains(SECRET) || text.contains(MARK) {
-                left.push((*id, stream.dict.get(b"Type").and_then(Object::as_name).ok().map(|name| String::from_utf8_lossy(name).into_owned())));
+                left.push((
+                    *id,
+                    stream
+                        .dict
+                        .get(b"Type")
+                        .and_then(Object::as_name)
+                        .ok()
+                        .map(|name| String::from_utf8_lossy(name).into_owned()),
+                ));
             }
         }
     }

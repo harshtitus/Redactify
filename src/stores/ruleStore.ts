@@ -110,7 +110,8 @@ async function refreshOwnWords(
 ): Promise<void> {
   const enabled = get().enabledPresets;
   if (enabled.length === 0) return;
-  const isWords = (id: string): boolean => enabled.some((preset) => id.startsWith(`preset:${preset}:extra-words-`));
+  const isWords = (id: string): boolean =>
+    enabled.some((preset) => id.startsWith(`preset:${preset}:extra-words-`));
   const fresh = presets
     .filter((preset) => enabled.includes(preset.id))
     .flatMap((preset) => preset.rules.filter((rule) => isWords(rule.id)))
@@ -282,7 +283,9 @@ export const useRuleStore = create<RuleStore>((set, get) => ({
       const preset = { id: `custom:${name}` };
       const enabled = get().enabledPresets.filter((id) => id !== preset.id);
       const memberIds = new Set(
-        get().presets.find((candidate) => candidate.id === preset.id)?.rules.map((rule) => rule.id) ?? [],
+        get()
+          .presets.find((candidate) => candidate.id === preset.id)
+          ?.rules.map((rule) => rule.id) ?? [],
       );
       const next = get().activeRules.filter((rule) => !memberIds.has(rule.id));
       set({ enabledPresets: enabled, activeRules: next });

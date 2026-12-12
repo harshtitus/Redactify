@@ -117,7 +117,10 @@ fn an_existing_file_is_never_overwritten() {
     )
     .expect_err("an existing file is refused");
 
-    assert_eq!(std::fs::read(&copy).expect("read"), b"another job's container");
+    assert_eq!(
+        std::fs::read(&copy).expect("read"),
+        b"another job's container"
+    );
 }
 
 #[test]

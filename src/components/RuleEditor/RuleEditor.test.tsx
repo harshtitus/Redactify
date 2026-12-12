@@ -4,9 +4,9 @@
  * Technique: requirements_based_testing, equivalence_partitioning, boundary_value_analysis, decision_table_testing, error_guessing
  * Oracle: Independent - verifies behavior via DOM state
  */
-import { render, screen, fireEvent } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { RuleEditor } from './RuleEditor';
+import { render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { RuleEditor } from "./RuleEditor";
 // Technique: equivalence_partitioning
 // Oracle: Independent - verifies output via independent text comparison
 // Technique: equivalence_partitioning
@@ -18,8 +18,7 @@ import { RuleEditor } from './RuleEditor';
 
 // Oracle: Independent - verifies behavior via DOM state
 
-
-describe('RuleEditor', () => {
+describe("RuleEditor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -27,7 +26,7 @@ describe('RuleEditor', () => {
   // Requirement: RED-001
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies label presence via screen query
-  test('RED-001: renders rule editor with empty form', () => {
+  test("RED-001: renders rule editor with empty form", () => {
     render(<RuleEditor />);
 
     expect(screen.getByLabelText(/word, phrase or regular expression/i)).toBeInTheDocument();
@@ -36,31 +35,31 @@ describe('RuleEditor', () => {
   // Requirement: RED-001
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies label presence via screen query
-  test('RED-001: renders rule editor with pattern input', () => {
+  test("RED-001: renders rule editor with pattern input", () => {
     render(<RuleEditor />);
 
     expect(screen.getByLabelText(/word, phrase or regular expression/i)).toBeInTheDocument();
   });
 });
 
-describe('RuleEditor - Case Sensitive', () => {
+describe("RuleEditor - Case Sensitive", () => {
   // Requirement: FR-020, RED-005
   // Technique: requirements_based_testing
   // Oracle: Independent - verifies checkbox presence via screen query
-  test('RED-005: case sensitive checkbox available', () => {
+  test("RED-005: case sensitive checkbox available", () => {
     render(<RuleEditor />);
 
-    expect(screen.getByRole('checkbox', { name: /case-sensitive/i })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /case-sensitive/i })).toBeInTheDocument();
   });
 
   // Requirement: FR-020, RED-005
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies checkbox state via screen query
-  test('RED-005: case sensitive state can be toggled', async () => {
+  test("RED-005: case sensitive state can be toggled", async () => {
     const user = userEvent.setup();
     render(<RuleEditor />);
 
-    const checkbox = screen.getByRole('checkbox', { name: /case-sensitive/i });
+    const checkbox = screen.getByRole("checkbox", { name: /case-sensitive/i });
     expect(checkbox).not.toBeChecked();
 
     await user.click(checkbox);
@@ -68,90 +67,96 @@ describe('RuleEditor - Case Sensitive', () => {
   });
 });
 
-describe('RuleEditor - Match Type', () => {
+describe("RuleEditor - Match Type", () => {
   // Requirement: RED-008
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies label presence via screen query
-  test('RED-008: renders without match type selector', () => {
+  test("RED-008: renders without match type selector", () => {
     render(<RuleEditor />);
 
     // The component doesn't have a match type selector in the UI
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(screen.getByLabelText(/word, phrase or regular expression/i)).toBeInTheDocument();
   });
 
   // Requirement: RED-008
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies input value via screen query
-  test('RED-008: pattern input accepts various formats', async () => {
+  test("RED-008: pattern input accepts various formats", async () => {
     render(<RuleEditor />);
 
     const patternInput = screen.getByLabelText(/word, phrase or regular expression/i);
-    await userEvent.type(patternInput, 'TEST_SECRET_ALPHA');
-    expect(patternInput).toHaveValue('TEST_SECRET_ALPHA');
+    await userEvent.type(patternInput, "TEST_SECRET_ALPHA");
+    expect(patternInput).toHaveValue("TEST_SECRET_ALPHA");
   });
 });
 
-describe('RuleEditor - Whole Word', () => {
+describe("RuleEditor - Whole Word", () => {
   // Requirement: FR-020, RED-007
   // Technique: requirements_based_testing, decision_table_testing
   // Oracle: Independent - verifies label presence via screen query
-  test('RED-007: renders without whole word checkbox', () => {
+  test("RED-007: renders without whole word checkbox", () => {
     render(<RuleEditor />);
 
     // The component doesn't have a whole word checkbox in the UI
-    expect(screen.queryByRole('checkbox', { name: /whole/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /whole/i })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/word, phrase or regular expression/i)).toBeInTheDocument();
   });
 
   // Requirement: FR-020, RED-007
   // Technique: equivalence_partitioning, decision_table_testing
   // Oracle: Independent - verifies input value via screen query
-  test('RED-007: pattern input accepts various formats', async () => {
+  test("RED-007: pattern input accepts various formats", async () => {
     render(<RuleEditor />);
 
     const patternInput = screen.getByLabelText(/word, phrase or regular expression/i);
-    await userEvent.type(patternInput, 'TEST_SECRET_ALPHA');
-    expect(patternInput).toHaveValue('TEST_SECRET_ALPHA');
+    await userEvent.type(patternInput, "TEST_SECRET_ALPHA");
+    expect(patternInput).toHaveValue("TEST_SECRET_ALPHA");
   });
 });
 
-describe('RuleEditor - Validation', () => {
+describe("RuleEditor - Validation", () => {
   // Requirement: RED-010
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies button disabled state via screen query
-  test('RED-010: disables Add button for empty pattern', () => {
+  test("RED-010: disables Add button for empty pattern", () => {
     render(<RuleEditor />);
 
-    const addButton = screen.getByRole('button', { name: /add/i });
+    const addButton = screen.getByRole("button", { name: /add/i });
     expect(addButton).toBeDisabled();
   });
 
   // Requirement: RED-010
   // Technique: error_guessing
   // Oracle: Independent - verifies button disabled for invalid label
-  test('RED-010: disables Add button for invalid label', async () => {
+  test("RED-010: disables Add button for invalid label", async () => {
     render(<RuleEditor />);
 
-    await userEvent.type(screen.getByLabelText(/word, phrase or regular expression/i), 'TEST_SECRET_ALPHA');
+    await userEvent.type(
+      screen.getByLabelText(/word, phrase or regular expression/i),
+      "TEST_SECRET_ALPHA",
+    );
     // Set the label directly via the input value to avoid userEvent keyboard parsing issues
     const labelInput = screen.getByLabelText(/label \(optional\)/i);
-    fireEvent.change(labelInput, { target: { value: ']invalid[' } });
+    fireEvent.change(labelInput, { target: { value: "]invalid[" } });
 
-    const addButton = screen.getByRole('button', { name: /add/i });
+    const addButton = screen.getByRole("button", { name: /add/i });
     expect(addButton).toBeDisabled();
   });
 
   // Requirement: RED-010
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies button enabled for valid pattern
-  test('RED-010: enables Add button for valid pattern', async () => {
+  test("RED-010: enables Add button for valid pattern", async () => {
     render(<RuleEditor />);
 
-    await userEvent.type(screen.getByLabelText(/word, phrase or regular expression/i), 'TEST_SECRET_ALPHA');
+    await userEvent.type(
+      screen.getByLabelText(/word, phrase or regular expression/i),
+      "TEST_SECRET_ALPHA",
+    );
 
-    const addButton = screen.getByRole('button', { name: /add/i });
+    const addButton = screen.getByRole("button", { name: /add/i });
     expect(addButton).not.toBeDisabled();
   });
 });

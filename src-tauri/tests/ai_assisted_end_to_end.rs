@@ -83,23 +83,35 @@ fn the_full_ai_assisted_workflow_restores_approved_placeholders() {
     // 1. Redact into placeholders (TRD 1.3 sections 40 and 48.2).
     let outcome = run_pipeline(&input, &output, &rules, &ai_options(), &CancelToken::new())
         .expect("the redaction runs");
-    assert_eq!(outcome.placeholders.len(), 3, "one entity per distinct value");
+    assert_eq!(
+        outcome.placeholders.len(),
+        3,
+        "one entity per distinct value"
+    );
     for summary in &outcome.placeholders {
         assert!(summary.placeholder.starts_with("[RDT-"), "{summary:?}");
         assert_eq!(summary.occurrence_count > 0, true, "{summary:?}");
     }
 
     let redacted_text = std::fs::read_to_string(&output).unwrap();
-    assert!(!redacted_text.contains("Jane Smith"), "the value must be gone");
-    assert!(redacted_text.contains("RDT-"), "the placeholder must be present");
+    assert!(
+        !redacted_text.contains("Jane Smith"),
+        "the value must be gone"
+    );
+    assert!(
+        redacted_text.contains("RDT-"),
+        "the placeholder must be present"
+    );
 
     // The source document is untouched (TRD 1.3 section 76 constraint 11).
     assert_eq!(std::fs::read_to_string(&input).unwrap(), ORIGINAL);
 
     // 2. The recovery container carries a version 3 payload with the
     // placeholder mapping (TRD 1.3 section 48.2).
-        let container = directory.path().join("sanitised.rcpt");
-    let mapping = outcome.recovery_mapping.expect("an AI-assisted job keeps its mapping");
+    let container = directory.path().join("sanitised.rcpt");
+    let mapping = outcome
+        .recovery_mapping
+        .expect("an AI-assisted job keeps its mapping");
     create_recovery_file(&container, &mapping, PASSWORD).unwrap();
 
     let payload = read_recovery_file(&container, PASSWORD).unwrap();
@@ -220,17 +232,14 @@ fn an_altered_placeholder_without_a_decision_stays_unresolved() {
         &CancelToken::new(),
     )
     .unwrap();
-        let container = directory.path().join("s.rcpt");
-    create_recovery_file(
-        &container,
-        &outcome.recovery_mapping.unwrap(),
-        PASSWORD,
-    )
-    .unwrap();
+    let container = directory.path().join("s.rcpt");
+    create_recovery_file(&container, &outcome.recovery_mapping.unwrap(), PASSWORD).unwrap();
     let payload = read_recovery_file(&container, PASSWORD).unwrap();
 
     let person = &outcome.placeholders[0].placeholder;
-    let returned_text = std::fs::read_to_string(&output).unwrap().replace(person, "RDT-PERSON-01");
+    let returned_text = std::fs::read_to_string(&output)
+        .unwrap()
+        .replace(person, "RDT-PERSON-01");
     let returned = directory.path().join("returned.txt");
     std::fs::write(&returned, &returned_text).unwrap();
 
@@ -274,13 +283,8 @@ fn a_decision_for_an_unknown_placeholder_is_refused() {
         &CancelToken::new(),
     )
     .unwrap();
-        let container = directory.path().join("s.rcpt");
-    create_recovery_file(
-        &container,
-        &outcome.recovery_mapping.unwrap(),
-        PASSWORD,
-    )
-    .unwrap();
+    let container = directory.path().join("s.rcpt");
+    create_recovery_file(&container, &outcome.recovery_mapping.unwrap(), PASSWORD).unwrap();
     let payload = read_recovery_file(&container, PASSWORD).unwrap();
 
     let restored_path = directory.path().join("restored.txt");
@@ -333,7 +337,10 @@ fn reversible_placeholders_follow_the_value_key_and_restore_each_case() {
     assert_eq!(redacted.matches("[RDT-DOC-0001]").count(), 3, "{redacted}");
     // TRD 1.4 section 71.1: verification confirmed every expected placeholder
     // is present in the saved output.
-    let report = outcome.verification.as_ref().expect("a verification report");
+    let report = outcome
+        .verification
+        .as_ref()
+        .expect("a verification report");
     assert!(
         !report
             .warnings
@@ -348,8 +355,15 @@ fn reversible_placeholders_follow_the_value_key_and_restore_each_case() {
     create_recovery_file(&container, &outcome.recovery_mapping.unwrap(), PASSWORD).unwrap();
     let payload = read_recovery_file(&container, PASSWORD).unwrap();
     let restored = directory.path().join("restored.txt");
-    let report = ai_assisted_restore(&output, &restored, &payload, &[], &redactify_lib::restoration::RestorationApproval::all(&payload), &CancelToken::new())
-        .expect("the restoration runs");
+    let report = ai_assisted_restore(
+        &output,
+        &restored,
+        &payload,
+        &[],
+        &redactify_lib::restoration::RestorationApproval::all(&payload),
+        &CancelToken::new(),
+    )
+    .expect("the restoration runs");
     assert_eq!(report.status, RestorationStatus::Complete);
     assert_eq!(std::fs::read_to_string(&restored).unwrap(), original);
 }
@@ -411,13 +425,8 @@ fn an_ambiguous_placeholder_cannot_be_confirmed() {
         &CancelToken::new(),
     )
     .unwrap();
-        let container = directory.path().join("s.rcpt");
-    create_recovery_file(
-        &container,
-        &outcome.recovery_mapping.unwrap(),
-        PASSWORD,
-    )
-    .unwrap();
+    let container = directory.path().join("s.rcpt");
+    create_recovery_file(&container, &outcome.recovery_mapping.unwrap(), PASSWORD).unwrap();
     let payload = read_recovery_file(&container, PASSWORD).unwrap();
 
     let person = &outcome.placeholders[0].placeholder;
@@ -485,19 +494,21 @@ fn a_standard_container_is_refused_by_the_ai_workflow() {
         &CancelToken::new(),
     )
     .unwrap();
-        let container = directory.path().join("s.rcpt");
-    create_recovery_file(
-        &container,
-        &outcome.recovery_mapping.unwrap(),
-        PASSWORD,
-    )
-    .unwrap();
+    let container = directory.path().join("s.rcpt");
+    create_recovery_file(&container, &outcome.recovery_mapping.unwrap(), PASSWORD).unwrap();
     let payload = read_recovery_file(&container, PASSWORD).unwrap();
     assert_eq!(payload.format_version, WRITTEN_PAYLOAD_VERSION); // D-69: standard jobs write format 3 too
     assert_eq!(payload.recovery_mode, RecoveryMode::Standard);
 
     let restored_path = directory.path().join("restored.txt");
-    let result = ai_assisted_restore(&output, &restored_path, &payload, &[], &redactify_lib::restoration::RestorationApproval::all(&payload), &CancelToken::new());
+    let result = ai_assisted_restore(
+        &output,
+        &restored_path,
+        &payload,
+        &[],
+        &redactify_lib::restoration::RestorationApproval::all(&payload),
+        &CancelToken::new(),
+    );
     assert!(matches!(result, Err(RedactifyError::InvalidRecoveryFile)));
 }
 
@@ -614,12 +625,13 @@ fn a_malformed_placeholder_configuration_is_refused() {
     assert!(!output.exists(), "no document may be written");
 }
 
-
 /// WP2 / D-F2 B: `rehydrate_document` is the CONOPS-vocabulary alias for the
 /// AI-assisted restore flow; both entry points must behave identically.
 #[test]
 fn wp2_rehydrate_document_aliases_the_restore_flow() {
-    use redactify_lib::commands::ai_assisted::{ai_assisted_restore_impl, rehydrate_document_impl, AiRestoreRequest};
+    use redactify_lib::commands::ai_assisted::{
+        ai_assisted_restore_impl, rehydrate_document_impl, AiRestoreRequest,
+    };
     use redactify_lib::commands::document::Session;
 
     let directory = tempfile::tempdir().unwrap();
@@ -636,8 +648,15 @@ fn wp2_rehydrate_document_aliases_the_restore_flow() {
         placeholder_config: PlaceholderConfig::default(),
         ..Default::default()
     };
-    let outcome = run_pipeline(&input, &output, &[rule("r-person", "Jane Smith", "PERSON")], &options, &CancelToken::new()).unwrap();
-        let container = directory.path().join("s.rcpt");
+    let outcome = run_pipeline(
+        &input,
+        &output,
+        &[rule("r-person", "Jane Smith", "PERSON")],
+        &options,
+        &CancelToken::new(),
+    )
+    .unwrap();
+    let container = directory.path().join("s.rcpt");
     create_recovery_file(&container, &outcome.recovery_mapping.unwrap(), PASSWORD).unwrap();
     let payload = read_recovery_file(&container, PASSWORD).unwrap();
 
@@ -651,13 +670,24 @@ fn wp2_rehydrate_document_aliases_the_restore_flow() {
     };
 
     let session = Session::default();
-    let via_restore = ai_assisted_restore_impl(&make_request(directory.path().join("a.txt").to_str().unwrap()), "job-alias-1", &session)
-        .expect("restore flow runs");
-    let via_rehydrate = rehydrate_document_impl(&make_request(directory.path().join("b.txt").to_str().unwrap()), "job-alias-2", &session)
-        .expect("alias flow runs");
+    let via_restore = ai_assisted_restore_impl(
+        &make_request(directory.path().join("a.txt").to_str().unwrap()),
+        "job-alias-1",
+        &session,
+    )
+    .expect("restore flow runs");
+    let via_rehydrate = rehydrate_document_impl(
+        &make_request(directory.path().join("b.txt").to_str().unwrap()),
+        "job-alias-2",
+        &session,
+    )
+    .expect("alias flow runs");
 
     assert_eq!(via_restore.report.status, via_rehydrate.report.status);
-    assert_eq!(via_restore.report.restored_entities, via_rehydrate.report.restored_entities);
+    assert_eq!(
+        via_restore.report.restored_entities,
+        via_rehydrate.report.restored_entities
+    );
     assert_eq!(
         std::fs::read_to_string(directory.path().join("a.txt")).unwrap(),
         std::fs::read_to_string(directory.path().join("b.txt")).unwrap(),

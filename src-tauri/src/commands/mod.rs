@@ -8,9 +8,9 @@ pub mod candidates;
 pub mod document;
 pub mod jobs;
 pub mod recovery;
+pub mod redaction;
 pub mod reference;
 pub mod regions;
-pub mod redaction;
 pub mod rules;
 pub mod settings;
 pub mod verification;
@@ -52,7 +52,14 @@ impl<'a> JobGuard<'a> {
         };
         // The registry entry (D-123): the job is running until the guard drops.
         jobs::start(session, job_id, operation, &token)?;
-        Ok((token, Self { session, job_id, completed: std::cell::Cell::new(false) }))
+        Ok((
+            token,
+            Self {
+                session,
+                job_id,
+                completed: std::cell::Cell::new(false),
+            },
+        ))
     }
 
     /// Mark the job as completed; without this a dropped guard records
@@ -113,7 +120,9 @@ pub fn validate_path(path: &str, allowed_root: Option<&Path>) -> Result<PathBuf>
 /// process working directory is not a folder the user chose.
 pub fn beside_when_bare(destination: &str, document: &Path) -> String {
     let candidate = Path::new(destination);
-    let bare = candidate.file_name().is_some_and(|name| name == candidate.as_os_str());
+    let bare = candidate
+        .file_name()
+        .is_some_and(|name| name == candidate.as_os_str());
     match document.parent() {
         Some(folder) if bare => folder.join(candidate).to_string_lossy().into_owned(),
         _ => destination.to_string(),

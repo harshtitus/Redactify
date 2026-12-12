@@ -11,7 +11,11 @@ import { useState } from "react";
 
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 
-import { inspectPresetFile, trustPresetFile, type PresetFileInfo } from "../../services/presetTrustService";
+import {
+  inspectPresetFile,
+  trustPresetFile,
+  type PresetFileInfo,
+} from "../../services/presetTrustService";
 import { useRuleStore } from "../../stores/ruleStore";
 import type { Preset } from "../../types/rules";
 
@@ -22,7 +26,10 @@ interface PresetSelectorProps {
   allowImport?: boolean;
 }
 
-export function PresetSelector({ filter, allowImport = false }: PresetSelectorProps = {}): JSX.Element {
+export function PresetSelector({
+  filter,
+  allowImport = false,
+}: PresetSelectorProps = {}): JSX.Element {
   const presets = useRuleStore((state) => state.presets);
   const enabledPresets = useRuleStore((state) => state.enabledPresets);
   const togglePreset = useRuleStore((state) => state.togglePreset);
@@ -110,13 +117,17 @@ export function PresetSelector({ filter, allowImport = false }: PresetSelectorPr
       {allowImport && (
         // DEF-17 (D-C A, D-115): rule packs are not signed yet.
         <p className="field__hint" role="note">
-          Preset files are unsigned: Redactify cannot confirm who made one. Import only files
-          you trust. Each rule is still checked before it is used. A file you mark as trusted is
+          Preset files are unsigned: Redactify cannot confirm who made one. Import only files you
+          trust. Each rule is still checked before it is used. A file you mark as trusted is
           remembered by its exact contents (SHA-256); any change makes it untrusted again.
         </p>
       )}
       {pending !== null && (
-        <div className="notice notice--warning" role="alertdialog" aria-label="Untrusted preset file">
+        <div
+          className="notice notice--warning"
+          role="alertdialog"
+          aria-label="Untrusted preset file"
+        >
           <p>
             This file is not in your trusted list. SHA-256:{" "}
             <code data-testid="preset-sha256">{pending.sha256}</code>
@@ -135,9 +146,9 @@ export function PresetSelector({ filter, allowImport = false }: PresetSelectorPr
       {presetsFolder !== null && (
         // D-144: the user's own words for the built-in presets.
         <p className="field__hint" role="note">
-          Add your own words to a built-in preset: put <code>pii.txt</code>, <code>financial.txt</code>,{" "}
-          <code>credential.txt</code>, <code>legal.txt</code> or <code>project.txt</code> in{" "}
-          <code>{presetsFolder}</code>, one word or phrase per line.{" "}
+          Add your own words to a built-in preset: put <code>pii.txt</code>,{" "}
+          <code>financial.txt</code>, <code>credential.txt</code>, <code>legal.txt</code> or{" "}
+          <code>project.txt</code> in <code>{presetsFolder}</code>, one word or phrase per line.{" "}
           <button type="button" aria-label="Reload your words" onClick={() => void loadPresets()}>
             Reload
           </button>
@@ -147,7 +158,9 @@ export function PresetSelector({ filter, allowImport = false }: PresetSelectorPr
         // D-146: why the saved words could not be updated from a `.txt` file.
         <div className="notice notice--warning" role="alert">
           {shown.map((preset) =>
-            preset.extra_words_problem != null ? <p key={preset.id}>{preset.extra_words_problem}</p> : null,
+            preset.extra_words_problem != null ? (
+              <p key={preset.id}>{preset.extra_words_problem}</p>
+            ) : null,
           )}
         </div>
       )}
@@ -175,10 +188,18 @@ export function PresetSelector({ filter, allowImport = false }: PresetSelectorPr
                       if (event.key === "Enter") void confirmRename();
                     }}
                   />
-                  <button type="button" aria-label="Save the new preset name" onClick={() => void confirmRename()}>
+                  <button
+                    type="button"
+                    aria-label="Save the new preset name"
+                    onClick={() => void confirmRename()}
+                  >
                     Save
                   </button>
-                  <button type="button" aria-label="Cancel the rename" onClick={() => setRenaming(null)}>
+                  <button
+                    type="button"
+                    aria-label="Cancel the rename"
+                    onClick={() => setRenaming(null)}
+                  >
                     Cancel
                   </button>
                 </span>

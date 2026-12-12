@@ -6,9 +6,7 @@
 
 use redactify_lib::commands::document::Session;
 use redactify_lib::models::{MatchType, RedactionMode, RedactionRule, RuleCategory};
-use redactify_lib::service::{
-    apply_redactions, open_document, set_rules, RedactionRequest,
-};
+use redactify_lib::service::{apply_redactions, open_document, set_rules, RedactionRequest};
 
 const PASSWORD: &str = "correct-horse-battery";
 
@@ -30,10 +28,18 @@ fn rule(pattern: &str) -> RedactionRule {
     }
 }
 
-fn request(input: &std::path::Path, output: &std::path::Path, reversible: bool) -> RedactionRequest {
+fn request(
+    input: &std::path::Path,
+    output: &std::path::Path,
+    reversible: bool,
+) -> RedactionRequest {
     RedactionRequest {
         document_id: input.to_string_lossy().to_string(),
-        mode: if reversible { RedactionMode::Reversible } else { RedactionMode::Irreversible },
+        mode: if reversible {
+            RedactionMode::Reversible
+        } else {
+            RedactionMode::Irreversible
+        },
         replacement_tag: "[REDACTED]".to_string(),
         output_path: output.to_string_lossy().to_string(),
         password: reversible.then(|| PASSWORD.into()),
@@ -67,10 +73,19 @@ fn a_recovery_file_that_cannot_be_written_takes_the_output_with_it() {
     apply_redactions(request(&input, &output, true), "job-dev4", &session)
         .expect_err("the job cannot finish without its recovery file");
 
-    assert!(!output.exists(), "no output is left as if the job had succeeded");
+    assert!(
+        !output.exists(),
+        "no output is left as if the job had succeeded"
+    );
     let stray: Vec<String> = std::fs::read_dir(directory.path())
         .expect("read dir")
-        .map(|entry| entry.expect("entry").file_name().to_string_lossy().into_owned())
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
         .filter(|name| name.contains("redactify-partial"))
         .collect();
     assert!(stray.is_empty(), "no staging file is left: {stray:?}");
@@ -86,8 +101,17 @@ fn a_finished_job_leaves_no_staging_file() {
     assert!(response.verification.expect("a report").passed);
     let mut names: Vec<String> = std::fs::read_dir(directory.path())
         .expect("read dir")
-        .map(|entry| entry.expect("entry").file_name().to_string_lossy().into_owned())
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
         .collect();
     names.sort();
-    assert_eq!(names, vec!["notes-redacted.txt".to_string(), "notes.txt".to_string()]);
+    assert_eq!(
+        names,
+        vec!["notes-redacted.txt".to_string(), "notes.txt".to_string()]
+    );
 }

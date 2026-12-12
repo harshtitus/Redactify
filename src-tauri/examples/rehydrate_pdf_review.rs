@@ -41,7 +41,11 @@ fn rule(id: &str, pattern: &str) -> RedactionRule {
 fn page_texts(path: &std::path::Path) -> Vec<String> {
     let mut adapter = PdfRehydrationAdapter::new(path).expect("adapter");
     adapter.open().expect("opens");
-    adapter.segments().into_iter().map(|segment| segment.content).collect()
+    adapter
+        .segments()
+        .into_iter()
+        .map(|segment| segment.content)
+        .collect()
 }
 
 fn main() {
@@ -53,7 +57,11 @@ fn main() {
     let restored = out_dir.join("restored.pdf");
 
     let session = Session::default();
-    set_rules(vec![rule("rule-1", "total"), rule("rule-2", "proposal")], &session).expect("rules");
+    set_rules(
+        vec![rule("rule-1", "total"), rule("rule-2", "proposal")],
+        &session,
+    )
+    .expect("rules");
     let response = apply_redactions(
         RedactionRequest {
             document_id: input.to_string_lossy().to_string(),
@@ -62,7 +70,9 @@ fn main() {
             output_path: redacted.to_string_lossy().to_string(),
             password: Some(PASSWORD.into()),
             format_options: Default::default(),
-            replacement_mode: Some(ReplacementMode::Labelled { prefix: "RDT".to_string() }),
+            replacement_mode: Some(ReplacementMode::Labelled {
+                prefix: "RDT".to_string(),
+            }),
             ocr_enabled: true,
             placeholder_config: None,
             residual_warnings_enabled: true,
@@ -78,23 +88,49 @@ fn main() {
     let pdfium = library().expect("PDFium");
     let mut document = pdfium.create_new_pdf().expect("new pdf");
     let bytes = std::fs::read("C:/Windows/Fonts/arial.ttf").expect("Arial");
-    let font = document.fonts_mut().load_true_type_from_bytes(&bytes, false).expect("font");
+    let font = document
+        .fonts_mut()
+        .load_true_type_from_bytes(&bytes, false)
+        .expect("font");
     for text in page_texts(&redacted) {
-        let mut page = document.pages_mut().create_page_at_end(PdfPagePaperSize::a4()).expect("page");
+        let mut page = document
+            .pages_mut()
+            .create_page_at_end(PdfPagePaperSize::a4())
+            .expect("page");
         for (row, line) in text.lines().enumerate().take(60) {
             page.objects_mut()
-                .create_text_object(PdfPoints::new(40.0), PdfPoints::new(800.0 - row as f32 * 12.5), line, font, PdfPoints::new(9.0))
+                .create_text_object(
+                    PdfPoints::new(40.0),
+                    PdfPoints::new(800.0 - row as f32 * 12.5),
+                    line,
+                    font,
+                    PdfPoints::new(9.0),
+                )
                 .expect("line");
         }
     }
     document.save_to_file(&returned).expect("returned");
 
-    let payload = read_recovery_file(&PathBuf::from(format!("{}.rcpt", redacted.display())), PASSWORD).expect("container");
-    let report = ai_assisted_restore(&returned, &restored, &payload, &[], &RestorationApproval::all(&payload), &CancelToken::new())
-        .expect("restoration");
+    let payload = read_recovery_file(
+        &PathBuf::from(format!("{}.rcpt", redacted.display())),
+        PASSWORD,
+    )
+    .expect("container");
+    let report = ai_assisted_restore(
+        &returned,
+        &restored,
+        &payload,
+        &[],
+        &RestorationApproval::all(&payload),
+        &CancelToken::new(),
+    )
+    .expect("restoration");
     println!(
         "restored: status={:?} verification_passed={} restored_occurrences={} unresolved={}",
-        report.status, report.verification_passed, report.restored_occurrences, report.unresolved_entities
+        report.status,
+        report.verification_passed,
+        report.restored_occurrences,
+        report.unresolved_entities
     );
     println!("output={}", restored.display());
 }

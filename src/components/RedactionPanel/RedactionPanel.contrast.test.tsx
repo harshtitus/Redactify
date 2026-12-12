@@ -10,7 +10,10 @@ const { readFileSync } = (await import(fileSystemModule)) as {
 const appStyles = readFileSync("src/styles/app.css", "utf8");
 
 function luminance(color: string): number {
-  const channels = color.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+  const channels = color
+    .match(/[\d.]+/g)
+    ?.slice(0, 3)
+    .map(Number);
   if (channels?.length !== 3) throw new Error(`Unsupported color: ${color}`);
 
   const [red, green, blue] = channels.map((channel) => {

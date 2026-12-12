@@ -30,7 +30,12 @@ fn expand(rule: &Value) -> RedactionRule {
 }
 
 fn preset<'a>(presets: &'a Value, id: &str) -> &'a Value {
-    presets["presets"].as_array().expect("presets").iter().find(|p| p["id"] == id).expect("preset")
+    presets["presets"]
+        .as_array()
+        .expect("presets")
+        .iter()
+        .find(|p| p["id"] == id)
+        .expect("preset")
 }
 
 fn extra_rules(preset: &Value) -> Vec<RedactionRule> {
@@ -38,7 +43,11 @@ fn extra_rules(preset: &Value) -> Vec<RedactionRule> {
         .as_array()
         .expect("rules")
         .iter()
-        .filter(|rule| rule["id"].as_str().is_some_and(|id| id.contains(":extra-words-")))
+        .filter(|rule| {
+            rule["id"]
+                .as_str()
+                .is_some_and(|id| id.contains(":extra-words-"))
+        })
         .map(expand)
         .collect()
 }
@@ -51,7 +60,10 @@ fn scan_count(text: &str, rules: Vec<RedactionRule>) -> usize {
     *session.allowed_root.lock().expect("root") = Some(directory.path().to_path_buf());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
     set_rules_impl(rules, &session).expect("a words rule set is valid");
-    scan_document_impl(input.to_str().unwrap(), "job-d144", &session).expect("scan").matches.len()
+    scan_document_impl(input.to_str().unwrap(), "job-d144", &session)
+        .expect("scan")
+        .matches
+        .len()
 }
 
 #[test]
@@ -67,11 +79,17 @@ fn user_words_are_merged_found_and_bounded() {
     // the format and what the preset already finds, and adds no words.
     for id in ["pii", "financial", "credential", "legal", "project"] {
         let starter = std::fs::read_to_string(folder.join(format!("{id}.txt"))).expect(id);
-        assert!(starter.lines().all(|line| line.starts_with('#')), "{id}: only comments");
+        assert!(
+            starter.lines().all(|line| line.starts_with('#')),
+            "{id}: only comments"
+        );
         assert!(starter.contains("one word or phrase per line"), "{id}");
     }
     let pii_starter = std::fs::read_to_string(folder.join("pii.txt")).expect("pii");
-    assert!(pii_starter.contains("Email"), "it lists what the preset already finds");
+    assert!(
+        pii_starter.contains("Email"),
+        "it lists what the preset already finds"
+    );
     assert_eq!(bare["presets_folder"], folder.to_str().unwrap());
     assert_eq!(preset(&bare, "pii")["extra_words"], 0);
     assert!(preset(&bare, "pii")["extra_words_problem"].is_null());
@@ -84,11 +102,23 @@ fn user_words_are_merged_found_and_bounded() {
     )
     .expect("pii.txt");
     let merged = load_presets_impl(&Session::default()).expect("presets");
-    assert!(std::fs::read_to_string(folder.join("pii.txt")).unwrap().contains("Zebrafox"), "a user's file is left alone");
+    assert!(
+        std::fs::read_to_string(folder.join("pii.txt"))
+            .unwrap()
+            .contains("Zebrafox"),
+        "a user's file is left alone"
+    );
     let pii = preset(&merged, "pii");
-    assert_eq!(pii["extra_words"], 3, "a comment, a blank, padding and a duplicate are dropped");
+    assert_eq!(
+        pii["extra_words"], 3,
+        "a comment, a blank, padding and a duplicate are dropped"
+    );
     assert!(pii["extra_words_problem"].is_null());
-    assert!(preset(&merged, "financial")["rules"].as_array().unwrap().iter().all(|r| !r["id"].as_str().unwrap().contains("extra")));
+    assert!(preset(&merged, "financial")["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| !r["id"].as_str().unwrap().contains("extra")));
     let rules = extra_rules(pii);
     assert_eq!(rules.len(), 1);
     let text = "Zebrafox here. ZEBRAFOX again. zebrafoxes no. Quiet Harbour. a.b but axb.";
@@ -97,7 +127,11 @@ fn user_words_are_merged_found_and_bounded() {
 
     // UW-5: a word equal to the label, and a word that makes the label
     // disclose the pattern, must not make the rule set invalid.
-    std::fs::write(folder.join("project.txt"), "PROJECT-TERM\nproject\n(unclosed\n[x\n").expect("project.txt");
+    std::fs::write(
+        folder.join("project.txt"),
+        "PROJECT-TERM\nproject\n(unclosed\n[x\n",
+    )
+    .expect("project.txt");
     let tricky = load_presets_impl(&Session::default()).expect("presets");
     let mut every = Vec::new();
     for id in ["pii", "financial", "credential", "legal", "project"] {
@@ -107,7 +141,14 @@ fn user_words_are_merged_found_and_bounded() {
     assert_eq!(scan_count("a (unclosed [x here", every), 2);
 
     // UW-2: a file over a limit adds nothing and the reason never repeats a word.
-    std::fs::write(folder.join("legal.txt"), "secretword\n".to_string() + &(0..2000).map(|n| format!("filler{n}\n")).collect::<String>()).expect("legal.txt");
+    std::fs::write(
+        folder.join("legal.txt"),
+        "secretword\n".to_string()
+            + &(0..2000)
+                .map(|n| format!("filler{n}\n"))
+                .collect::<String>(),
+    )
+    .expect("legal.txt");
     let over = load_presets_impl(&Session::default()).expect("presets");
     let legal = preset(&over, "legal");
     assert_eq!(legal["extra_words"], 0);

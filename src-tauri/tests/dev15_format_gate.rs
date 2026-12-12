@@ -26,7 +26,6 @@ fn rule(pattern: &str) -> RedactionRule {
     }
 }
 
-
 use redactify_lib::engine::replacement::ReplacementMode;
 use redactify_lib::recovery::{read_recovery_file, RecoveryMode};
 
@@ -52,7 +51,9 @@ fn run_bytes(name: &str, body: &[u8]) -> (RecoveryMode, Vec<String>) {
             output_path: output.to_string_lossy().to_string(),
             password: Some(PASSWORD.into()),
             format_options: Default::default(),
-            replacement_mode: Some(ReplacementMode::Labelled { prefix: "RDT".to_string() }),
+            replacement_mode: Some(ReplacementMode::Labelled {
+                prefix: "RDT".to_string(),
+            }),
             ocr_enabled: true,
             placeholder_config: None,
             residual_warnings_enabled: true,
@@ -62,7 +63,8 @@ fn run_bytes(name: &str, body: &[u8]) -> (RecoveryMode, Vec<String>) {
         &session,
     )
     .expect("the job runs");
-    let payload = read_recovery_file(&output.with_extension(format!("{ext}.rcpt")), PASSWORD).expect("container");
+    let payload = read_recovery_file(&output.with_extension(format!("{ext}.rcpt")), PASSWORD)
+        .expect("container");
     let warnings = response
         .verification
         .expect("a report")
@@ -78,10 +80,14 @@ fn pdf_bytes(text: &str) -> Vec<u8> {
     use lopdf::{Dictionary, Document, Object};
     let mut document = Document::with_version("1.7");
     let stream = format!("BT /F1 12 Tf 1 0 0 1 40 750 Tm ({text}) Tj ET");
-    let content_id = document.add_object(lopdf::Stream::new(Dictionary::new(), stream.into_bytes()));
+    let content_id =
+        document.add_object(lopdf::Stream::new(Dictionary::new(), stream.into_bytes()));
     let mut page = Dictionary::new();
     page.set("Type", Object::Name(b"Page".to_vec()));
-    page.set("MediaBox", Object::Array(vec![0.into(), 0.into(), 612.into(), 792.into()]));
+    page.set(
+        "MediaBox",
+        Object::Array(vec![0.into(), 0.into(), 612.into(), 792.into()]),
+    );
     page.set("Contents", Object::Reference(content_id));
     let page_id = document.add_object(page);
     let mut pages = Dictionary::new();
@@ -113,7 +119,10 @@ fn pptx_bytes(text: &str) -> Vec<u8> {
             "<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"
         );
         for (name, body) in [
-            ("[Content_Types].xml", "<?xml version=\"1.0\"?><Types/>".to_string()),
+            (
+                "[Content_Types].xml",
+                "<?xml version=\"1.0\"?><Types/>".to_string(),
+            ),
             ("ppt/presentation.xml", "<p:presentation/>".to_string()),
             ("ppt/slides/slide1.xml", slide),
         ] {
@@ -130,26 +139,46 @@ fn a_labelled_reversible_pdf_job_is_rehydration_capable() {
     // PDF is rated since D-138 (it was the unrated example until then).
     let (mode, warnings) = run_bytes("report.pdf", &pdf_bytes("The key is hunter2."));
     assert_eq!(mode, RecoveryMode::RehydrationCapable);
-    assert!(!warnings.iter().any(|w| w.contains("not rated for rehydration")), "{warnings:?}");
+    assert!(
+        !warnings
+            .iter()
+            .any(|w| w.contains("not rated for rehydration")),
+        "{warnings:?}"
+    );
 }
 
 #[test]
 fn a_labelled_reversible_pptx_job_is_rehydration_capable() {
     let (mode, warnings) = run_bytes("slides.pptx", &pptx_bytes("The key is hunter2."));
     assert_eq!(mode, RecoveryMode::RehydrationCapable);
-    assert!(!warnings.iter().any(|w| w.contains("not rated for rehydration")), "{warnings:?}");
+    assert!(
+        !warnings
+            .iter()
+            .any(|w| w.contains("not rated for rehydration")),
+        "{warnings:?}"
+    );
 }
 
 #[test]
 fn a_labelled_reversible_csv_job_is_rehydration_capable() {
     let (mode, warnings) = run("data.csv", "key,value\nsecret,hunter2\n");
     assert_eq!(mode, RecoveryMode::RehydrationCapable);
-    assert!(!warnings.iter().any(|w| w.contains("not rated for rehydration")), "{warnings:?}");
+    assert!(
+        !warnings
+            .iter()
+            .any(|w| w.contains("not rated for rehydration")),
+        "{warnings:?}"
+    );
 }
 
 #[test]
 fn a_labelled_reversible_txt_job_is_rehydration_capable() {
     let (mode, warnings) = run("notes.txt", "The key is hunter2.\n");
     assert_eq!(mode, RecoveryMode::RehydrationCapable);
-    assert!(!warnings.iter().any(|w| w.contains("not rated for rehydration")), "{warnings:?}");
+    assert!(
+        !warnings
+            .iter()
+            .any(|w| w.contains("not rated for rehydration")),
+        "{warnings:?}"
+    );
 }

@@ -31,8 +31,21 @@ use crate::recovery::RecoveryPayload;
 /// and card numbers, government identifiers, credentials, amounts, and the
 /// high-risk Legal labels (D-M).
 pub const HIGH_RISK_LABELS: &[&str] = &[
-    "ACCOUNT", "BSB", "IBAN", "CARD-NO", "AU-TFN", "SSN", "AU-ABN", "PASSWORD", "API-KEY",
-    "TOKEN", "PRIVATE-KEY", "CONNECTION-STRING", "PRIVILEGE", "WORK-PRODUCT", "AMOUNT",
+    "ACCOUNT",
+    "BSB",
+    "IBAN",
+    "CARD-NO",
+    "AU-TFN",
+    "SSN",
+    "AU-ABN",
+    "PASSWORD",
+    "API-KEY",
+    "TOKEN",
+    "PRIVATE-KEY",
+    "CONNECTION-STRING",
+    "PRIVILEGE",
+    "WORK-PRODUCT",
+    "AMOUNT",
 ];
 
 /// Categories never reconstructed by rehydration, whatever the user approves
@@ -40,19 +53,30 @@ pub const HIGH_RISK_LABELS: &[&str] = &[
 /// credentials. They stay as tags and the review shows them as not
 /// restorable.
 pub const INELIGIBLE_LABELS: &[&str] = &[
-    "PASSWORD", "API-KEY", "TOKEN", "SECRET", "PRIVATE-KEY", "CONNECTION-STRING",
+    "PASSWORD",
+    "API-KEY",
+    "TOKEN",
+    "SECRET",
+    "PRIVATE-KEY",
+    "CONNECTION-STRING",
 ];
 
 /// Whether a category may be reconstructed at all (section 46.6 item 4).
 pub fn is_rehydration_eligible(category: &str) -> bool {
-    !INELIGIBLE_LABELS.iter().any(|label| label.eq_ignore_ascii_case(category))
+    !INELIGIBLE_LABELS
+        .iter()
+        .any(|label| label.eq_ignore_ascii_case(category))
 }
 
 /// Whether a category is high-risk: by the fixed table, or because the user
 /// marked it so in this review (TRD 1.4 section 46.6 item 3).
 pub fn is_high_risk(category: &str, marked: &[String]) -> bool {
-    HIGH_RISK_LABELS.iter().any(|label| label.eq_ignore_ascii_case(category))
-        || marked.iter().any(|label| label.eq_ignore_ascii_case(category))
+    HIGH_RISK_LABELS
+        .iter()
+        .any(|label| label.eq_ignore_ascii_case(category))
+        || marked
+            .iter()
+            .any(|label| label.eq_ignore_ascii_case(category))
 }
 
 /// The user's category approvals for one rehydration (TRD 1.4 section 46.6
@@ -95,7 +119,12 @@ impl RestorationApproval {
         let mut categories: Vec<String> = payload
             .placeholder_mapping
             .iter()
-            .flat_map(|mapping| mapping.entities.iter().map(|entity| entity.category.clone()))
+            .flat_map(|mapping| {
+                mapping
+                    .entities
+                    .iter()
+                    .map(|entity| entity.category.clone())
+            })
             .collect();
         categories.sort();
         categories.dedup();
@@ -112,7 +141,8 @@ impl RestorationApproval {
     fn allows(&self, category: &str) -> bool {
         let named = |list: &[String]| list.iter().any(|c| c.eq_ignore_ascii_case(category));
         named(&self.categories)
-            && (!is_high_risk(category, &self.marked_high_risk) || named(&self.high_risk_categories))
+            && (!is_high_risk(category, &self.marked_high_risk)
+                || named(&self.high_risk_categories))
     }
 }
 
@@ -223,7 +253,9 @@ pub struct ExtraOccurrence {
 /// other format (PDF, images) fails closed before any document is opened,
 /// with a code the interface can name.
 pub fn ensure_rehydration_format(format_name: &str) -> Result<()> {
-    const FIRST_RELEASE: [&str; 10] = ["docx", "txt", "md", "markdown", "csv", "json", "html", "pptx", "xlsx", "pdf"];
+    const FIRST_RELEASE: [&str; 10] = [
+        "docx", "txt", "md", "markdown", "csv", "json", "html", "pptx", "xlsx", "pdf",
+    ];
     if FIRST_RELEASE
         .iter()
         .any(|supported| supported.eq_ignore_ascii_case(format_name))
@@ -240,7 +272,10 @@ pub fn ensure_rehydration_format(format_name: &str) -> Result<()> {
 /// refused with `REHYDRATION_FORMAT_NOT_SUPPORTED`. The adapter's own format
 /// is checked again after opening, because content decides the adapter.
 pub fn ensure_rehydration_path(path: &Path) -> Result<()> {
-    let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("");
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
     match crate::formats::format_name_for_extension(extension) {
         Some(format) => ensure_rehydration_format(format),
         None => Err(RedactifyError::RehydrationFormatNotSupported),
@@ -423,7 +458,11 @@ fn restore_run(
         ));
     }
     for category in &approval.high_risk_categories {
-        if !approval.categories.iter().any(|c| c.eq_ignore_ascii_case(category)) {
+        if !approval
+            .categories
+            .iter()
+            .any(|c| c.eq_ignore_ascii_case(category))
+        {
             return Err(RedactifyError::InvalidRestorationRequest(
                 "a high-risk approval names a category that is not approved".to_string(),
             ));
@@ -437,8 +476,7 @@ fn restore_run(
         // silently ignored (TRD 1.3 section 46.4).
         if !entities_by_placeholder.contains(decision.placeholder.as_str()) {
             return Err(RedactifyError::InvalidRestorationRequest(
-                "a decision names a placeholder the recovery mapping does not contain"
-                    .to_string(),
+                "a decision names a placeholder the recovery mapping does not contain".to_string(),
             ));
         }
         if !seen.insert(decision.placeholder.as_str()) {
@@ -548,9 +586,11 @@ fn restore_run(
         // disclose. Without its category approval (and, for a high-risk
         // category, the separate approval) it stays a tag.
         if keep && !approval.allows(&entity.category) {
-            let declined = decision.is_some_and(|d| d.decision != ConflictDecision::ConfirmAssociation);
+            let declined =
+                decision.is_some_and(|d| d.decision != ConflictDecision::ConfirmAssociation);
             if declined {
-                if decision.is_some_and(|d| d.decision == ConflictDecision::ExcludeFromRestoration) {
+                if decision.is_some_and(|d| d.decision == ConflictDecision::ExcludeFromRestoration)
+                {
                     excluded += 1;
                 }
             } else {
@@ -596,12 +636,18 @@ fn restore_run(
     // D-126: an excluded occurrence must name an approved tag and one of its
     // occurrences in this document; anything else is refused, not ignored.
     for occurrence in &approval.excluded_occurrences {
-        let Some(item) = approved.iter().find(|item| item.placeholder == occurrence.placeholder) else {
+        let Some(item) = approved
+            .iter()
+            .find(|item| item.placeholder == occurrence.placeholder)
+        else {
             return Err(RedactifyError::InvalidRestorationRequest(
                 "an excluded occurrence names a placeholder that is not being restored".to_string(),
             ));
         };
-        let total: usize = segments.iter().map(|segment| find_occurrences(&segment.content, &item.token).len()).sum();
+        let total: usize = segments
+            .iter()
+            .map(|segment| find_occurrences(&segment.content, &item.token).len())
+            .sum();
         if occurrence.index >= total {
             return Err(RedactifyError::InvalidRestorationRequest(
                 "an excluded occurrence is outside the placeholder's occurrences".to_string(),
@@ -641,12 +687,15 @@ fn restore_run(
             // comes back with its own case (TRD 1.4 section 41.2). An extra
             // occurrence the AI tool added, or a container written before
             // occurrences carried their text, uses the entity's value.
-            let recorded: Vec<&str> = occurrence_originals(mapping, &item.placeholder, &segment.segment_id);
+            let recorded: Vec<&str> =
+                occurrence_originals(mapping, &item.placeholder, &segment.segment_id);
             for (k, (start, end)) in find_occurrences(&segment.content, &item.token)
                 .into_iter()
                 .enumerate()
             {
-                let seen = seen_occurrences.entry(item.placeholder.clone()).or_default();
+                let seen = seen_occurrences
+                    .entry(item.placeholder.clone())
+                    .or_default();
                 let index = *seen;
                 *seen += 1;
                 if kept_occurrence(&item.placeholder, index) {
@@ -718,7 +767,10 @@ fn restore_run(
     let parts = if nothing_restored {
         crate::recovery::PartsOutcome::default()
     } else {
-        crate::recovery::parts::write_back(output, payload.original_parts.as_deref().unwrap_or(&[]))?
+        crate::recovery::parts::write_back(
+            output,
+            payload.original_parts.as_deref().unwrap_or(&[]),
+        )?
     };
     // DEF-14 (D-115): the restored document is the original; it carries no
     // provenance marker.
@@ -740,7 +792,11 @@ fn restore_run(
     // A restored tag must be gone, except the occurrences the user kept
     // (D-126): exactly that many remain.
     for item in &approved {
-        let kept = approval.excluded_occurrences.iter().filter(|o| o.placeholder == item.placeholder).count();
+        let kept = approval
+            .excluded_occurrences
+            .iter()
+            .filter(|o| o.placeholder == item.placeholder)
+            .count();
         let remaining: usize = restored_segments
             .iter()
             .map(|segment| find_occurrences(&segment.content, &item.token).len())
@@ -761,9 +817,9 @@ fn restore_run(
                 .get(entity.placeholder.as_str())
                 .is_some_and(|result| result.actual_occurrences > 0);
             if found_in_returned
-                && restored_segments
-                    .iter()
-                    .all(|segment| find_occurrences(&segment.content, &entity.placeholder).is_empty())
+                && restored_segments.iter().all(|segment| {
+                    find_occurrences(&segment.content, &entity.placeholder).is_empty()
+                })
             {
                 verification_passed = false;
             }
@@ -786,9 +842,9 @@ fn restore_run(
                     plan.replacements
                         .iter()
                         .filter(|entry| {
-                            approved
-                                .iter()
-                                .any(|item| item.placeholder == entity.placeholder && entry.value == item.token)
+                            approved.iter().any(|item| {
+                                item.placeholder == entity.placeholder && entry.value == item.token
+                            })
                         })
                         .count()
                 })
@@ -804,9 +860,8 @@ fn restore_run(
 
     let mut warnings = reconciliation_report.warnings.clone();
     if nothing_restored {
-        warnings.push(
-            "No placeholder was restored, so no restored document was written.".to_string(),
-        );
+        warnings
+            .push("No placeholder was restored, so no restored document was written.".to_string());
     }
     let unresolved_entities = mapping.entities.len() - restored_entities;
     let status = if !verification_passed {
@@ -995,7 +1050,10 @@ pub fn preview(returned: &Path, payload: &RecoveryPayload) -> Result<Rehydration
             value_length: entity.original_value.chars().count(),
             excerpts,
         };
-        match groups.iter_mut().find(|group| group.category == entity.category) {
+        match groups
+            .iter_mut()
+            .find(|group| group.category == entity.category)
+        {
             Some(group) => group.placeholders.push(item),
             None => groups.push(PreviewGroup {
                 category: entity.category.clone(),
@@ -1073,8 +1131,8 @@ fn find_occurrences(text: &str, token: &str) -> Vec<(usize, usize)> {
         let begin = start + position;
         let end = begin + token.len();
         let before_ok = begin == 0 || !bytes[begin - 1].is_ascii_alphanumeric();
-        let after_ok = end == bytes.len()
-            || !(bytes[end].is_ascii_alphanumeric() || separator_continues(end));
+        let after_ok =
+            end == bytes.len() || !(bytes[end].is_ascii_alphanumeric() || separator_continues(end));
         if before_ok && after_ok {
             occurrences.push((begin, end));
         }
@@ -1110,7 +1168,10 @@ mod tests {
         }
     }
 
-    pub(super) fn payload(entities: Vec<PlaceholderEntity>, original_format: &str) -> RecoveryPayload {
+    pub(super) fn payload(
+        entities: Vec<PlaceholderEntity>,
+        original_format: &str,
+    ) -> RecoveryPayload {
         RecoveryPayload {
             format_version: crate::recovery::REHYDRATION_PAYLOAD_VERSION,
             recovery_mode: RecoveryMode::RehydrationCapable,
@@ -1157,7 +1218,9 @@ mod tests {
     /// before any document is opened.
     #[test]
     fn wp2_unsupported_rehydration_format_is_refused() {
-        for allowed in ["docx", "txt", "md", "markdown", "csv", "json", "html", "pptx", "xlsx", "pdf"] {
+        for allowed in [
+            "docx", "txt", "md", "markdown", "csv", "json", "html", "pptx", "xlsx", "pdf",
+        ] {
             assert!(ensure_rehydration_format(allowed).is_ok(), "{allowed}");
         }
         for blocked in ["image", "png"] {
@@ -1198,7 +1261,11 @@ mod tests {
     fn two_category_fixture() -> (tempfile::TempDir, std::path::PathBuf, RecoveryPayload) {
         let dir = tempfile::tempdir().unwrap();
         let returned = dir.path().join("returned.txt");
-        std::fs::write(&returned, "Mail [RDT-EMAIL-0001] or quote [RDT-AU-TFN-0002] today.").unwrap();
+        std::fs::write(
+            &returned,
+            "Mail [RDT-EMAIL-0001] or quote [RDT-AU-TFN-0002] today.",
+        )
+        .unwrap();
         let payload = payload(
             vec![
                 categorised("[RDT-EMAIL-0001]", "jane@example.com", "EMAIL"),
@@ -1225,7 +1292,11 @@ mod tests {
     fn d95_a_credential_category_is_never_restored_even_when_approved() {
         let dir = tempfile::tempdir().unwrap();
         let returned = dir.path().join("returned.txt");
-        std::fs::write(&returned, "Key [RDT-PASSWORD-0001] and mail [RDT-EMAIL-0002].").unwrap();
+        std::fs::write(
+            &returned,
+            "Key [RDT-PASSWORD-0001] and mail [RDT-EMAIL-0002].",
+        )
+        .unwrap();
         let payload = payload(
             vec![
                 categorised("[RDT-PASSWORD-0001]", "hunter2", "PASSWORD"),
@@ -1235,8 +1306,12 @@ mod tests {
         );
         let output = dir.path().join("restored.txt");
         let report = ai_assisted_restore(
-            &returned, &output, &payload, &[],
-            &approval(&["PASSWORD", "EMAIL"], &["PASSWORD"]), &CancelToken::new(),
+            &returned,
+            &output,
+            &payload,
+            &[],
+            &approval(&["PASSWORD", "EMAIL"], &["PASSWORD"]),
+            &CancelToken::new(),
         )
         .unwrap();
         assert_eq!(report.ineligible_entities, 1);
@@ -1251,10 +1326,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let returned = dir.path().join("returned.txt");
         std::fs::write(&returned, "Key [RDT-PASSWORD-0001].").unwrap();
-        let payload = payload(vec![categorised("[RDT-PASSWORD-0001]", "hunter2", "PASSWORD")], "txt");
+        let payload = payload(
+            vec![categorised("[RDT-PASSWORD-0001]", "hunter2", "PASSWORD")],
+            "txt",
+        );
         let shown = preview(&returned, &payload).unwrap();
         assert!(!shown.groups[0].eligible);
-        assert_eq!(shown.groups[0].placeholders[0].masked_value, "\u{2022}".repeat(7));
+        assert_eq!(
+            shown.groups[0].placeholders[0].masked_value,
+            "\u{2022}".repeat(7)
+        );
     }
 
     #[test]
@@ -1272,8 +1353,15 @@ mod tests {
         let mut chosen = approval(&["EMAIL"], &[]);
         chosen.excluded_placeholders = vec!["[RDT-EMAIL-0002]".to_string()];
         let output = dir.path().join("restored.txt");
-        let report =
-            ai_assisted_restore(&returned, &output, &payload, &[], &chosen, &CancelToken::new()).unwrap();
+        let report = ai_assisted_restore(
+            &returned,
+            &output,
+            &payload,
+            &[],
+            &chosen,
+            &CancelToken::new(),
+        )
+        .unwrap();
         assert_eq!(report.restored_entities, 1);
         assert_eq!(report.excluded_entities, 1);
         let text = std::fs::read_to_string(&output).unwrap();
@@ -1281,7 +1369,12 @@ mod tests {
 
         chosen.excluded_placeholders = vec!["[RDT-EMAIL-0099]".to_string()];
         let error = ai_assisted_restore(
-            &returned, &dir.path().join("r2.txt"), &payload, &[], &chosen, &CancelToken::new(),
+            &returned,
+            &dir.path().join("r2.txt"),
+            &payload,
+            &[],
+            &chosen,
+            &CancelToken::new(),
         )
         .expect_err("a forged exclusion is refused");
         assert_eq!(error.code(), "INVALID_RESTORATION_REQUEST");
@@ -1291,32 +1384,65 @@ mod tests {
     fn d95_a_tag_found_more_often_than_recorded_is_listed_as_extra() {
         let dir = tempfile::tempdir().unwrap();
         let returned = dir.path().join("returned.txt");
-        std::fs::write(&returned, "[RDT-EMAIL-0001], [RDT-EMAIL-0001] and [RDT-EMAIL-0001].").unwrap();
-        let payload = payload(vec![categorised("[RDT-EMAIL-0001]", "jane@example.com", "EMAIL")], "txt");
+        std::fs::write(
+            &returned,
+            "[RDT-EMAIL-0001], [RDT-EMAIL-0001] and [RDT-EMAIL-0001].",
+        )
+        .unwrap();
+        let payload = payload(
+            vec![categorised("[RDT-EMAIL-0001]", "jane@example.com", "EMAIL")],
+            "txt",
+        );
         let report = ai_assisted_restore(
-            &returned, &dir.path().join("restored.txt"), &payload, &[], &approval(&["EMAIL"], &[]),
+            &returned,
+            &dir.path().join("restored.txt"),
+            &payload,
+            &[],
+            &approval(&["EMAIL"], &[]),
             &CancelToken::new(),
         )
         .unwrap();
         assert_eq!(
             report.extra_occurrences,
-            vec![ExtraOccurrence { placeholder: "[RDT-EMAIL-0001]".to_string(), expected: 1, actual: 3 }]
+            vec![ExtraOccurrence {
+                placeholder: "[RDT-EMAIL-0001]".to_string(),
+                expected: 1,
+                actual: 3
+            }]
         );
     }
 
     #[test]
     fn dev2_the_high_risk_table_matches_the_owner_decision() {
         for label in [
-            "ACCOUNT", "BSB", "IBAN", "CARD-NO", "AU-TFN", "SSN", "AU-ABN", "PASSWORD",
-            "API-KEY", "TOKEN", "PRIVATE-KEY", "CONNECTION-STRING", "PRIVILEGE",
-            "WORK-PRODUCT", "AMOUNT",
+            "ACCOUNT",
+            "BSB",
+            "IBAN",
+            "CARD-NO",
+            "AU-TFN",
+            "SSN",
+            "AU-ABN",
+            "PASSWORD",
+            "API-KEY",
+            "TOKEN",
+            "PRIVATE-KEY",
+            "CONNECTION-STRING",
+            "PRIVILEGE",
+            "WORK-PRODUCT",
+            "AMOUNT",
         ] {
             assert!(is_high_risk(label, &[]), "{label} must be high-risk");
         }
         for label in ["EMAIL", "PERSON", "NOUN", "AU-MOBILE"] {
-            assert!(!is_high_risk(label, &[]), "{label} is normal risk by default");
+            assert!(
+                !is_high_risk(label, &[]),
+                "{label} is normal risk by default"
+            );
         }
-        assert!(is_high_risk("PERSON", &["PERSON".to_string()]), "user-marked");
+        assert!(
+            is_high_risk("PERSON", &["PERSON".to_string()]),
+            "user-marked"
+        );
     }
 
     #[test]
@@ -1324,7 +1450,12 @@ mod tests {
         let (dir, returned, payload) = two_category_fixture();
         let output = dir.path().join("restored.txt");
         let report = ai_assisted_restore(
-            &returned, &output, &payload, &[], &RestorationApproval::default(), &CancelToken::new(),
+            &returned,
+            &output,
+            &payload,
+            &[],
+            &RestorationApproval::default(),
+            &CancelToken::new(),
         )
         .unwrap();
         assert_eq!(report.restored_entities, 0);
@@ -1337,13 +1468,21 @@ mod tests {
         let (dir, returned, payload) = two_category_fixture();
         let output = dir.path().join("restored.txt");
         let report = ai_assisted_restore(
-            &returned, &output, &payload, &[], &approval(&["EMAIL"], &[]), &CancelToken::new(),
+            &returned,
+            &output,
+            &payload,
+            &[],
+            &approval(&["EMAIL"], &[]),
+            &CancelToken::new(),
         )
         .unwrap();
         assert_eq!(report.restored_entities, 1);
         let text = std::fs::read_to_string(&output).unwrap();
         assert!(text.contains("jane@example.com"));
-        assert!(text.contains("[RDT-AU-TFN-0002]"), "unapproved category stays a tag");
+        assert!(
+            text.contains("[RDT-AU-TFN-0002]"),
+            "unapproved category stays a tag"
+        );
         assert!(!text.contains("123456782"));
     }
 
@@ -1352,27 +1491,46 @@ mod tests {
         let (dir, returned, payload) = two_category_fixture();
         let output = dir.path().join("restored.txt");
         let report = ai_assisted_restore(
-            &returned, &output, &payload, &[], &approval(&["EMAIL", "AU-TFN"], &[]), &CancelToken::new(),
+            &returned,
+            &output,
+            &payload,
+            &[],
+            &approval(&["EMAIL", "AU-TFN"], &[]),
+            &CancelToken::new(),
         )
         .unwrap();
-        assert_eq!(report.restored_entities, 1, "AU-TFN lacks its high-risk approval");
-        assert!(!std::fs::read_to_string(&output).unwrap().contains("123456782"));
+        assert_eq!(
+            report.restored_entities, 1,
+            "AU-TFN lacks its high-risk approval"
+        );
+        assert!(!std::fs::read_to_string(&output)
+            .unwrap()
+            .contains("123456782"));
 
         let output2 = dir.path().join("restored2.txt");
         let report = ai_assisted_restore(
-            &returned, &output2, &payload, &[], &approval(&["EMAIL", "AU-TFN"], &["AU-TFN"]),
+            &returned,
+            &output2,
+            &payload,
+            &[],
+            &approval(&["EMAIL", "AU-TFN"], &["AU-TFN"]),
             &CancelToken::new(),
         )
         .unwrap();
         assert_eq!(report.restored_entities, 2);
-        assert!(std::fs::read_to_string(&output2).unwrap().contains("123456782"));
+        assert!(std::fs::read_to_string(&output2)
+            .unwrap()
+            .contains("123456782"));
     }
 
     #[test]
     fn dev2_an_invalid_approval_is_refused() {
         let (dir, returned, payload) = two_category_fixture();
         let output = dir.path().join("restored.txt");
-        for bad in [approval(&["PERSON"], &[]), approval(&["EMAIL"], &["AU-TFN"])] {
+        for bad in [
+            approval(&["PERSON"], &[]),
+            approval(&["EMAIL"], &["AU-TFN"]),
+        ] {
             assert!(matches!(
                 ai_assisted_restore(&returned, &output, &payload, &[], &bad, &CancelToken::new()),
                 Err(RedactifyError::InvalidRestorationRequest(_))
@@ -1386,7 +1544,11 @@ mod tests {
         let (_dir, returned, payload) = two_category_fixture();
         let preview = preview(&returned, &payload).unwrap();
         assert_eq!(preview.groups.len(), 2);
-        let tfn = preview.groups.iter().find(|g| g.category == "AU-TFN").unwrap();
+        let tfn = preview
+            .groups
+            .iter()
+            .find(|g| g.category == "AU-TFN")
+            .unwrap();
         assert!(tfn.high_risk);
         let item = &tfn.placeholders[0];
         assert_eq!(item.masked_value, format!("1{}", "\u{2022}".repeat(8)));
@@ -1404,12 +1566,29 @@ mod dev15_format_gate {
 
     #[test]
     fn the_gate_by_name_accepts_rated_formats_only_and_needs_no_file() {
-        for rated in ["a.docx", "a.txt", "a.md", "a.markdown", "a.csv", "a.tsv", "a.json", "a.html", "a.htm", "a.pptx", "a.xlsx", "a.xlsm", "a.pdf"] {
+        for rated in [
+            "a.docx",
+            "a.txt",
+            "a.md",
+            "a.markdown",
+            "a.csv",
+            "a.tsv",
+            "a.json",
+            "a.html",
+            "a.htm",
+            "a.pptx",
+            "a.xlsx",
+            "a.xlsm",
+            "a.pdf",
+        ] {
             assert!(ensure_rehydration_path(Path::new(rated)).is_ok(), "{rated}");
         }
         for unrated in ["a.png", "a.jpg", "a.xyz", "noext"] {
             assert!(
-                matches!(ensure_rehydration_path(Path::new(unrated)), Err(RedactifyError::RehydrationFormatNotSupported)),
+                matches!(
+                    ensure_rehydration_path(Path::new(unrated)),
+                    Err(RedactifyError::RehydrationFormatNotSupported)
+                ),
                 "{unrated} must be refused before anything is opened"
             );
         }
@@ -1423,7 +1602,10 @@ mod dev15_format_gate {
         assert!(is_rehydration_rated(&text));
         let disguised = dir.path().join("report.txt");
         std::fs::write(&disguised, b"%PDF-1.7\n").unwrap();
-        assert!(!is_rehydration_rated(&disguised), "the content decides the format");
+        assert!(
+            !is_rehydration_rated(&disguised),
+            "the content decides the format"
+        );
     }
 
     #[test]
@@ -1439,7 +1621,10 @@ mod dev15_format_gate {
             &CancelToken::new(),
         )
         .expect_err("refused");
-        assert!(matches!(error, RedactifyError::RehydrationFormatNotSupported), "{error:?}");
+        assert!(
+            matches!(error, RedactifyError::RehydrationFormatNotSupported),
+            "{error:?}"
+        );
     }
 }
 
@@ -1457,7 +1642,10 @@ mod d109_decisions_and_loose_candidates {
     }
 
     fn approve() -> RestorationApproval {
-        RestorationApproval { categories: vec!["NAME".to_string()], ..Default::default() }
+        RestorationApproval {
+            categories: vec!["NAME".to_string()],
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -1467,7 +1655,10 @@ mod d109_decisions_and_loose_candidates {
         let preview = preview(&returned, &payload).unwrap();
         let result = &preview.reconciliation.results[0];
         assert_eq!(result.status, PlaceholderStatus::Altered);
-        assert_eq!(result.candidate_matches, vec!["[RDT-NAME 0001]".to_string()]);
+        assert_eq!(
+            result.candidate_matches,
+            vec!["[RDT-NAME 0001]".to_string()]
+        );
 
         let output = dir.path().join("restored.txt");
         let decision = RestorationDecision {
@@ -1475,8 +1666,19 @@ mod d109_decisions_and_loose_candidates {
             candidate: Some("[RDT-NAME 0001]".to_string()),
             decision: ConflictDecision::ConfirmAssociation,
         };
-        ai_assisted_restore(&returned, &output, &payload, &[decision], &approve(), &CancelToken::new()).unwrap();
-        assert_eq!(std::fs::read_to_string(&output).unwrap(), "Signed Ana today.");
+        ai_assisted_restore(
+            &returned,
+            &output,
+            &payload,
+            &[decision],
+            &approve(),
+            &CancelToken::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&output).unwrap(),
+            "Signed Ana today."
+        );
     }
 
     #[test]
@@ -1484,19 +1686,29 @@ mod d109_decisions_and_loose_candidates {
         let dir = tempfile::tempdir().unwrap();
         let (returned, payload) = one(dir.path(), "See [NOTE] and [1].");
         let preview = preview(&returned, &payload).unwrap();
-        assert_eq!(preview.reconciliation.results[0].status, PlaceholderStatus::Missing);
+        assert_eq!(
+            preview.reconciliation.results[0].status,
+            PlaceholderStatus::Missing
+        );
     }
 
     #[test]
     fn dev16_confirm_or_reject_on_an_exact_match_is_refused() {
         let dir = tempfile::tempdir().unwrap();
         let (returned, payload) = one(dir.path(), "Signed [RDT-NAME-0001] today.");
-        for decision in [ConflictDecision::ConfirmAssociation, ConflictDecision::RejectAssociation] {
+        for decision in [
+            ConflictDecision::ConfirmAssociation,
+            ConflictDecision::RejectAssociation,
+        ] {
             let error = ai_assisted_restore(
                 &returned,
                 &dir.path().join("restored.txt"),
                 &payload,
-                &[RestorationDecision { placeholder: "[RDT-NAME-0001]".to_string(), candidate: None, decision }],
+                &[RestorationDecision {
+                    placeholder: "[RDT-NAME-0001]".to_string(),
+                    candidate: None,
+                    decision,
+                }],
                 &approve(),
                 &CancelToken::new(),
             )
@@ -1531,7 +1743,11 @@ mod def14_marker {
     fn setup(marker: &str) -> (tempfile::TempDir, std::path::PathBuf, RecoveryPayload) {
         let dir = tempfile::tempdir().unwrap();
         let returned = dir.path().join("returned.txt");
-        std::fs::write(&returned, format!("Signed [RDT-NAME-0001].\nredactify-job:{marker}\n")).unwrap();
+        std::fs::write(
+            &returned,
+            format!("Signed [RDT-NAME-0001].\nredactify-job:{marker}\n"),
+        )
+        .unwrap();
         let mut entity = super::tests::entity("[RDT-NAME-0001]", "Ana", 1);
         entity.category = "NAME".to_string();
         let mut payload = super::tests::payload(vec![entity], "txt");
@@ -1540,16 +1756,29 @@ mod def14_marker {
     }
 
     fn approve() -> RestorationApproval {
-        RestorationApproval { categories: vec!["NAME".to_string()], ..Default::default() }
+        RestorationApproval {
+            categories: vec!["NAME".to_string()],
+            ..Default::default()
+        }
     }
 
     #[test]
     fn another_jobs_marker_blocks_the_preview_and_refuses_the_restore() {
         let (dir, returned, payload) = setup(OTHER);
         let shown = preview(&returned, &payload).unwrap();
-        assert_eq!(shown.reconciliation.status, reconciliation::ReconciliationStatus::Blocked);
-        let error = ai_assisted_restore(&returned, &dir.path().join("r.txt"), &payload, &[], &approve(), &CancelToken::new())
-            .expect_err("refused");
+        assert_eq!(
+            shown.reconciliation.status,
+            reconciliation::ReconciliationStatus::Blocked
+        );
+        let error = ai_assisted_restore(
+            &returned,
+            &dir.path().join("r.txt"),
+            &payload,
+            &[],
+            &approve(),
+            &CancelToken::new(),
+        )
+        .expect_err("refused");
         assert_eq!(error.code(), "INVALID_RESTORATION_REQUEST");
         assert!(!dir.path().join("r.txt").exists());
     }
@@ -1558,7 +1787,15 @@ mod def14_marker {
     fn the_jobs_own_marker_restores_and_is_removed_from_the_output() {
         let (dir, returned, payload) = setup(OURS);
         let output = dir.path().join("r.txt");
-        ai_assisted_restore(&returned, &output, &payload, &[], &approve(), &CancelToken::new()).unwrap();
+        ai_assisted_restore(
+            &returned,
+            &output,
+            &payload,
+            &[],
+            &approve(),
+            &CancelToken::new(),
+        )
+        .unwrap();
         assert_eq!(std::fs::read_to_string(&output).unwrap(), "Signed Ana.\n");
     }
 }
@@ -1575,13 +1812,23 @@ mod def10_diagnostics {
             (RedactifyError::InvalidRecoveryFile, Some("REC-001")),
             (RedactifyError::AuthenticationFailed, Some("REC-003")),
             (RedactifyError::RecoveryFormatMismatch, Some("REC-004")),
-            (RedactifyError::InvalidRestorationRequest("x".into()), Some("RST-001")),
-            (RedactifyError::VerificationFailed("x".into()), Some("RST-003")),
+            (
+                RedactifyError::InvalidRestorationRequest("x".into()),
+                Some("RST-001"),
+            ),
+            (
+                RedactifyError::VerificationFailed("x".into()),
+                Some("RST-003"),
+            ),
             (RedactifyError::IoError, None),
         ];
         for (error, expected) in cases {
             let json = serde_json::to_value(crate::error::ErrorPayload::from(error)).unwrap();
-            assert_eq!(json.get("diagnostic").and_then(|v| v.as_str()), expected, "{json}");
+            assert_eq!(
+                json.get("diagnostic").and_then(|v| v.as_str()),
+                expected,
+                "{json}"
+            );
         }
     }
 
@@ -1591,7 +1838,10 @@ mod def10_diagnostics {
         assert_eq!(PlaceholderStatus::Unknown.diagnostic(), Some("RCN-002"));
         assert_eq!(PlaceholderStatus::Altered.diagnostic(), Some("RCN-003"));
         assert_eq!(PlaceholderStatus::Ambiguous.diagnostic(), Some("RCN-004"));
-        assert_eq!(PlaceholderStatus::UnsupportedLocation.diagnostic(), Some("RCN-005"));
+        assert_eq!(
+            PlaceholderStatus::UnsupportedLocation.diagnostic(),
+            Some("RCN-005")
+        );
         assert_eq!(PlaceholderStatus::ExactMatch.diagnostic(), None);
     }
 
@@ -1599,14 +1849,23 @@ mod def10_diagnostics {
     fn a_blocked_report_says_rec_004_and_a_missing_tag_says_rcn_001() {
         let dir = tempfile::tempdir().unwrap();
         let returned = dir.path().join("returned.txt");
-        std::fs::write(&returned, format!("Nothing here.\nredactify-job:{}\n", "b".repeat(64))).unwrap();
+        std::fs::write(
+            &returned,
+            format!("Nothing here.\nredactify-job:{}\n", "b".repeat(64)),
+        )
+        .unwrap();
         let mut entity = super::tests::entity("[RDT-NAME-0001]", "Ana", 1);
         entity.category = "NAME".to_string();
         let mut payload = super::tests::payload(vec![entity], "txt");
         payload.job_nonce = Some("a".repeat(64));
         let shown = preview(&returned, &payload).unwrap();
         assert_eq!(shown.reconciliation.diagnostic.as_deref(), Some("REC-004"));
-        let missing = shown.reconciliation.results.iter().find(|r| r.placeholder == "[RDT-NAME-0001]").unwrap();
+        let missing = shown
+            .reconciliation
+            .results
+            .iter()
+            .find(|r| r.placeholder == "[RDT-NAME-0001]")
+            .unwrap();
         assert_eq!(missing.diagnostic.as_deref(), Some("RCN-001"));
     }
 }
@@ -1619,23 +1878,45 @@ mod def13_occurrences {
     fn setup() -> (tempfile::TempDir, std::path::PathBuf, RecoveryPayload) {
         let dir = tempfile::tempdir().unwrap();
         let returned = dir.path().join("returned.txt");
-        std::fs::write(&returned, "Signed [RDT-NAME-0001]; the [RDT-NAME-0001] team agreed.\n").unwrap();
+        std::fs::write(
+            &returned,
+            "Signed [RDT-NAME-0001]; the [RDT-NAME-0001] team agreed.\n",
+        )
+        .unwrap();
         let mut entity = super::tests::entity("[RDT-NAME-0001]", "Ana", 1);
         entity.category = "NAME".to_string();
         (dir, returned, super::tests::payload(vec![entity], "txt"))
     }
 
     fn approval(excluded: Vec<OccurrenceRef>) -> RestorationApproval {
-        RestorationApproval { categories: vec!["NAME".to_string()], excluded_occurrences: excluded, ..Default::default() }
+        RestorationApproval {
+            categories: vec!["NAME".to_string()],
+            excluded_occurrences: excluded,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn a_kept_occurrence_stays_a_tag_and_the_rest_is_restored_and_verified() {
         let (dir, returned, payload) = setup();
         let output = dir.path().join("r.txt");
-        let keep = vec![OccurrenceRef { placeholder: "[RDT-NAME-0001]".to_string(), index: 1 }];
-        let report = ai_assisted_restore(&returned, &output, &payload, &[], &approval(keep), &CancelToken::new()).unwrap();
-        assert_eq!(std::fs::read_to_string(&output).unwrap(), "Signed Ana; the [RDT-NAME-0001] team agreed.\n");
+        let keep = vec![OccurrenceRef {
+            placeholder: "[RDT-NAME-0001]".to_string(),
+            index: 1,
+        }];
+        let report = ai_assisted_restore(
+            &returned,
+            &output,
+            &payload,
+            &[],
+            &approval(keep),
+            &CancelToken::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&output).unwrap(),
+            "Signed Ana; the [RDT-NAME-0001] team agreed.\n"
+        );
         assert!(report.verification_passed, "{report:?}");
         assert_eq!(report.restored_occurrences, 1);
     }
@@ -1645,11 +1926,24 @@ mod def13_occurrences {
         let (dir, returned, payload) = setup();
         let output = dir.path().join("r.txt");
         for bad in [
-            OccurrenceRef { placeholder: "[RDT-NAME-0001]".to_string(), index: 2 },
-            OccurrenceRef { placeholder: "[RDT-NAME-0099]".to_string(), index: 0 },
+            OccurrenceRef {
+                placeholder: "[RDT-NAME-0001]".to_string(),
+                index: 2,
+            },
+            OccurrenceRef {
+                placeholder: "[RDT-NAME-0099]".to_string(),
+                index: 0,
+            },
         ] {
-            let error = ai_assisted_restore(&returned, &output, &payload, &[], &approval(vec![bad]), &CancelToken::new())
-                .expect_err("refused");
+            let error = ai_assisted_restore(
+                &returned,
+                &output,
+                &payload,
+                &[],
+                &approval(vec![bad]),
+                &CancelToken::new(),
+            )
+            .expect_err("refused");
             assert_eq!(error.code(), "INVALID_RESTORATION_REQUEST");
             assert!(!output.exists());
         }

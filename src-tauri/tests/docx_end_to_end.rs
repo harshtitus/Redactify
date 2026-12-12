@@ -16,12 +16,12 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use regex::Regex;
 use redactify_lib::engine::replacement::ReplacementMode;
 use redactify_lib::models::{MatchType, RedactionMode, RedactionRule, RuleCategory};
 use redactify_lib::service::{
     apply_redactions, restore_document, set_rules, RedactionRequest, RestoreRequest, Session,
 };
+use regex::Regex;
 
 /// The editor's own rule shape: literal, case-insensitive, not whole-word, no
 /// label, so a custom rule is numbered under the generic noun.
@@ -176,7 +176,9 @@ fn xml_is_well_formed(xml: &str) -> Result<(), String> {
             match stack.pop() {
                 Some(open) if open == name => {}
                 Some(open) => {
-                    return Err(format!("mismatched tag: expected </{open}>, found </{name}>"))
+                    return Err(format!(
+                        "mismatched tag: expected </{open}>, found </{name}>"
+                    ))
                 }
                 None => return Err(format!("unexpected closing tag </{name}>")),
             }
@@ -205,11 +207,15 @@ fn write_minimal_docx(path: &Path, document: &str) {
     let mut writer = zip::ZipWriter::new(file);
     let options: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
-    writer.start_file("[Content_Types].xml", options).expect("member");
+    writer
+        .start_file("[Content_Types].xml", options)
+        .expect("member");
     writer
         .write_all(b"<?xml version=\"1.0\"?><Types/>")
         .expect("content types");
-    writer.start_file("word/document.xml", options).expect("member");
+    writer
+        .start_file("word/document.xml", options)
+        .expect("member");
     writer.write_all(document.as_bytes()).expect("document");
     writer.finish().expect("finish");
 }
@@ -267,7 +273,10 @@ fn an_empty_label_prefix_yields_the_short_tag_in_a_docx_job() {
     // noun. The prefix is what this test is about -- an empty one must yield the
     // short `[<LABEL>-<NNNN>]` form.
     // D-100 (owner-approved test change): one label chain, rule label else ENTITY.
-    assert!(xml.contains("[ENTITY-0001]"), "expected the short tag, got: {xml}");
+    assert!(
+        xml.contains("[ENTITY-0001]"),
+        "expected the short tag, got: {xml}"
+    );
     assert!(
         xml.contains("[ENTITY-0002]"),
         "expected the generic tag, got: {xml}"
@@ -290,7 +299,8 @@ fn content_text(raw: &str) -> String {
     // the short `[<LABEL>-<NNNN>]` form. A form left out here is counted as a
     // survivor, which reads as a leak that is not there.
     let tags = Regex::new(r"\[RDT[A-Za-z0-9-]*\]|\[[A-Z]+-[0-9]{4,}\]").expect("a valid pattern");
-    tags.replace_all(&markup.replace_all(raw, ""), "").to_string()
+    tags.replace_all(&markup.replace_all(raw, ""), "")
+        .to_string()
 }
 
 /// The reconstructed text of a package: every part's run bodies concatenated.
@@ -303,7 +313,10 @@ fn package_logical_text(path: &Path) -> String {
 }
 
 fn count(haystack: &str, needle: &str) -> usize {
-    haystack.to_lowercase().matches(&needle.to_lowercase()).count()
+    haystack
+        .to_lowercase()
+        .matches(&needle.to_lowercase())
+        .count()
 }
 
 /// The paragraph that holds `marker`, from its `<w:p` to its `</w:p>`.
@@ -380,7 +393,7 @@ fn run_labelled_job(input: &Path, output: &Path) -> redactify_lib::service::Reda
         &session,
     )
     .expect("the job runs")
-    }
+}
 
 /// A tag wider than the value it replaces is written in its own run at a
 /// smaller size, so the cover title stays one line.
@@ -397,13 +410,13 @@ fn the_cover_title_tag_is_fitted_smaller_than_the_title() {
     run_labelled_job(&input, &output);
 
     let xml = member_text(&output, "word/document.xml");
-        // Extract the paragraph containing "Full Project" and strip XML tags to get text.
-        let title_xml = paragraph_containing(&xml, "Full Project");
-        // Strip all XML tags to get the text content, since the tag may be split across <w:t> elements.
-        let markup = Regex::new(r"<[^>]*>").expect("a valid pattern");
-        let title = markup.replace_all(&title_xml, "").to_string();
+    // Extract the paragraph containing "Full Project" and strip XML tags to get text.
+    let title_xml = paragraph_containing(&xml, "Full Project");
+    // Strip all XML tags to get the text content, since the tag may be split across <w:t> elements.
+    let markup = Regex::new(r"<[^>]*>").expect("a valid pattern");
+    let title = markup.replace_all(&title_xml, "").to_string();
     assert!(
-            title.contains("RDT-"),
+        title.contains("RDT-"),
         "the title paragraph must still hold the tag: {title}"
     );
     // The tag's own run is smaller than the title's 36 pt (72 half-points) and
@@ -413,7 +426,7 @@ fn the_cover_title_tag_is_fitted_smaller_than_the_title() {
     // pinned: the tag's label comes from the semantic stage (`proposal` was
     // `NOUN`, now `DOC`), and each label gives a different width. Pinning 22
     // broke on that unrelated change while the fit itself was still right.
-                let tag_text = Regex::new(r"\[RDT-[^\s\]]*\]")
+    let tag_text = Regex::new(r"\[RDT-[^\s\]]*\]")
         .expect("a valid pattern")
         .find(&title)
         .expect("the title holds a tag")
@@ -422,7 +435,7 @@ fn the_cover_title_tag_is_fitted_smaller_than_the_title() {
     let expected = redactify_lib::formats::tag_fit::fitted_half_points(72, "Proposal", &tag_text)
         .expect("a tag wider than `Proposal` must be fitted");
     assert!(expected < 72, "the fit must shrink the tag: {expected}");
-        let tag_props = run_props_holding(&title_xml, "RDT-");
+    let tag_props = run_props_holding(&title_xml, "RDT-");
     assert_eq!(
         declared_size(&tag_props),
         Some(expected),
@@ -433,7 +446,7 @@ fn the_cover_title_tag_is_fitted_smaller_than_the_title() {
         "the fit must record the original size: {tag_props}"
     );
     // The text before the value keeps the title's own size.
-        let prefix_props = run_props_holding(&title_xml, "Full Project");
+    let prefix_props = run_props_holding(&title_xml, "Full Project");
     assert_eq!(
         declared_size(&prefix_props),
         Some(72),
@@ -453,7 +466,10 @@ fn a_labelled_reversible_docx_job_is_well_formed_and_round_trips() {
 
     println!("matches={}", response.match_count);
     println!("status={}", response.status);
-    let report = response.verification.clone().expect("a verification report");
+    let report = response
+        .verification
+        .clone()
+        .expect("a verification report");
     println!(
         "verification passed={} remaining={} warnings={:?}",
         report.passed, report.remaining_matches, report.warnings
@@ -502,7 +518,7 @@ fn a_labelled_reversible_docx_job_is_well_formed_and_round_trips() {
     // two occurrences it held.
     let header1 = member_text(&output, "word/header1.xml");
     assert_eq!(
-                    header1.matches("RDT-").count(),
+        header1.matches("RDT-").count(),
         2,
         "word/header1.xml must be scanned and tagged"
     );
@@ -558,7 +574,7 @@ fn a_labelled_reversible_docx_job_is_well_formed_and_round_trips() {
     );
 
     // Reversible: the container restores the original logical text exactly.
-        let container = output.with_extension("docx.rcpt");
+    let container = output.with_extension("docx.rcpt");
     assert!(container.is_file(), "expected {}", container.display());
     let restored = directory.path().join("restored.docx");
     let session = Session::default();

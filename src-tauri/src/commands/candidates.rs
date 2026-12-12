@@ -154,11 +154,11 @@ pub(crate) fn terms_regex<'a>(terms: impl Iterator<Item = &'a String>) -> Option
 /// Each segment with every candidate form replaced by [`MASK`], one per
 /// character, so character positions are the same as in the original.
 fn mask_segments(contents: &[String], candidates: &[Candidate]) -> Vec<String> {
-    let Some(all) = terms_regex(
-        candidates
-            .iter()
-            .flat_map(|candidate| std::iter::once(&candidate.value).chain(candidate.variants.iter())),
-    ) else {
+    let Some(all) =
+        terms_regex(candidates.iter().flat_map(|candidate| {
+            std::iter::once(&candidate.value).chain(candidate.variants.iter())
+        }))
+    else {
         return contents.to_vec();
     };
     contents
@@ -174,9 +174,8 @@ fn mask_segments(contents: &[String], candidates: &[Candidate]) -> Vec<String> {
 
 /// Up to [`MAX_EXCERPTS`] windows of masked text around this candidate.
 fn excerpts_for(candidate: &Candidate, contents: &[String], masked: &[String]) -> Vec<String> {
-    let Some(own) = terms_regex(
-        std::iter::once(&candidate.value).chain(candidate.variants.iter()),
-    ) else {
+    let Some(own) = terms_regex(std::iter::once(&candidate.value).chain(candidate.variants.iter()))
+    else {
         return Vec::new();
     };
     let mut excerpts = Vec::new();
@@ -192,7 +191,11 @@ fn excerpts_for(candidate: &Candidate, contents: &[String], masked: &[String]) -
             let window: String = masked_segment.chars().skip(from).take(to - from).collect();
             let window = window.split_whitespace().collect::<Vec<_>>().join(" ");
             let lead = if from > 0 { "\u{2026}" } else { "" };
-            let tail = if to < masked_segment.chars().count() { "\u{2026}" } else { "" };
+            let tail = if to < masked_segment.chars().count() {
+                "\u{2026}"
+            } else {
+                ""
+            };
             excerpts.push(format!("{lead}{window}{tail}"));
         }
     }
@@ -316,8 +319,14 @@ mod tests {
         assert_eq!(email.excerpts.len(), 1);
         let excerpt = &email.excerpts[0];
         assert!(excerpt.contains("Write to"), "context is kept: {excerpt}");
-        assert!(excerpt.contains(&MASK.to_string().repeat(20)), "the value is masked: {excerpt}");
-        assert!(!excerpt.contains("Aurora"), "another candidate in the window is masked too");
+        assert!(
+            excerpt.contains(&MASK.to_string().repeat(20)),
+            "the value is masked: {excerpt}"
+        );
+        assert!(
+            !excerpt.contains("Aurora"),
+            "another candidate in the window is masked too"
+        );
     }
 
     #[test]
@@ -329,7 +338,9 @@ mod tests {
         assert_ne!(first[0].rule_id, second[0].rule_id);
         assert!(first[0].rule_id.starts_with(CANDIDATE_RULE_PREFIX));
         assert_eq!(
-            sealed_value(&first[0].rule_id, &session).expect("lock").as_deref(),
+            sealed_value(&first[0].rule_id, &session)
+                .expect("lock")
+                .as_deref(),
             Some("ali.khan@example.org")
         );
         assert_eq!(
@@ -339,7 +350,10 @@ mod tests {
             Some("ali.khan@example.org"),
             "a store-suffixed id resolves to the same value"
         );
-        assert_eq!(sealed_value("candidate-999-0", &session).expect("lock"), None);
+        assert_eq!(
+            sealed_value("candidate-999-0", &session).expect("lock"),
+            None
+        );
     }
 
     #[test]

@@ -15,8 +15,8 @@ pub mod json_format;
 pub mod markdown;
 pub mod ocr;
 pub mod pdf;
-pub mod pdf_rehydrate;
 mod pdf_filters;
+pub mod pdf_rehydrate;
 pub mod pptx;
 pub mod regions;
 pub mod system_fonts;
@@ -26,7 +26,9 @@ pub mod text;
 pub mod traits;
 pub mod xlsx;
 
-pub use traits::{ContentSegment, DocumentAdapter, RestorePair, TaggedReplacement, UnsupportedContent};
+pub use traits::{
+    ContentSegment, DocumentAdapter, RestorePair, TaggedReplacement, UnsupportedContent,
+};
 
 use std::path::Path;
 
@@ -356,13 +358,7 @@ const RUN_BOUNDARY: char = ' ';
 /// NOT a word boundary -- a run split mid-word must still match -- but a
 /// paragraph, line, text-box or cell boundary is.
 const RUN_BOUNDARY_MARKERS: &[&str] = &[
-    "</w:p>",
-    "<w:br",
-    "<w:cr",
-    "<w:tab",
-    "</w:tc>",
-    "</w:tr>",
-    "</a:p>",
+    "</w:p>", "<w:br", "<w:cr", "<w:tab", "</w:tc>", "</w:tr>", "</a:p>",
 ];
 
 /// The element names one OOXML flavour gives a run, its properties and its
@@ -473,7 +469,12 @@ impl Run {
     /// The part offset of byte `local` of the decoded text (D-127).
     pub fn raw(&self, local: usize) -> usize {
         let local = local.min(self.text.len());
-        self.body_start + self.raw_offsets.get(local).copied().unwrap_or(self.body_end - self.body_start)
+        self.body_start
+            + self
+                .raw_offsets
+                .get(local)
+                .copied()
+                .unwrap_or(self.body_end - self.body_start)
     }
 }
 
@@ -489,7 +490,12 @@ fn unescape_with_offsets(raw: &str) -> (String, Vec<usize>) {
         let (piece, consumed) = if rest.starts_with('&') {
             let end = rest.find(';').filter(|end| *end <= 12);
             match end.map(|end| (unescape_xml_text(&rest[..=end]), end + 1)) {
-                Some((text, length)) if text.chars().count() == 1 && !text.starts_with('&') || (text == "&" && length > 1) => (text, length),
+                Some((text, length))
+                    if text.chars().count() == 1 && !text.starts_with('&')
+                        || (text == "&" && length > 1) =>
+                {
+                    (text, length)
+                }
                 _ => ("&".to_string(), 1),
             }
         } else {
@@ -699,7 +705,10 @@ pub(crate) fn splice_runs(
             }
             let run = &layout.runs[run_index];
             let run_start = layout.starts[run_index];
-            let local_start = replacement.start.saturating_sub(run_start).min(run.text.len());
+            let local_start = replacement
+                .start
+                .saturating_sub(run_start)
+                .min(run.text.len());
             let local_end = (replacement.end - run_start).min(run.text.len());
             if run_index == first {
                 // A tag wider than the value it replaces is written in its own,
@@ -719,11 +728,7 @@ pub(crate) fn splice_runs(
                     escape_xml_text(&replacement.replacement),
                 ));
             } else {
-                edits.push((
-                    run.raw(local_start),
-                    run.raw(local_end),
-                    String::new(),
-                ));
+                edits.push((run.raw(local_start), run.raw(local_end), String::new()));
             }
             run_index += 1;
         }
@@ -863,8 +868,8 @@ fn fit_run_edits(
     // A run that declares no size of its own is drawn at the size its
     // paragraph declares, so the fitter is given the enclosing paragraph's
     // properties as well.
-    let paragraph_props = enclosing_paragraph_props(xml, run_open_start, syntax)
-        .map(|(start, end)| &xml[start..end]);
+    let paragraph_props =
+        enclosing_paragraph_props(xml, run_open_start, syntax).map(|(start, end)| &xml[start..end]);
     let source = fit.drawn_half_points(
         if props.is_empty() { None } else { Some(props) },
         paragraph_props,
@@ -1101,7 +1106,10 @@ pub(crate) fn restore_fitted_runs(
             suffix: true,
         };
         if let Some((props_start, props_end)) = props {
-            if tags.iter().any(|tag| tag == &xml[text_open_end..text_close]) {
+            if tags
+                .iter()
+                .any(|tag| tag == &xml[text_open_end..text_close])
+            {
                 if let Some(original) = fit.unfit_props(&xml[props_start..props_end]) {
                     let mut head = String::from(&xml[start..props_start]);
                     // A fit that created the element wrote no markup of the
@@ -1304,7 +1312,9 @@ fn push_attribute_values(tag: &str, out: &mut String) {
             None if character.is_whitespace() => name_start = index + character.len_utf8(),
             Some(open) if character == open => {
                 let attribute = tag[name_start..start]
-                    .trim_end_matches(|c: char| c == '"' || c == '\'' || c == '=' || c.is_whitespace())
+                    .trim_end_matches(|c: char| {
+                        c == '"' || c == '\'' || c == '=' || c.is_whitespace()
+                    })
                     .trim();
                 if !is_format_required(element, attribute, external) {
                     out.push(' ');
@@ -1333,7 +1343,11 @@ fn push_attribute_values(tag: &str, out: &mut String) {
 /// a style a user named, and every other attribute value are still scanned.
 fn is_format_required(element: &str, attribute: &str, external_target: bool) -> bool {
     let local = |qualified: &str| -> String {
-        qualified.rsplit(':').next().unwrap_or(qualified).to_string()
+        qualified
+            .rsplit(':')
+            .next()
+            .unwrap_or(qualified)
+            .to_string()
     };
     let element_local = local(element);
     let attribute_local = local(attribute);
@@ -1345,7 +1359,10 @@ fn is_format_required(element: &str, attribute: &str, external_target: bool) -> 
     match element_local.as_str() {
         // [Content_Types].xml: part names and media types.
         "Default" | "Override" => {
-            matches!(attribute_local.as_str(), "PartName" | "ContentType" | "Extension")
+            matches!(
+                attribute_local.as_str(),
+                "PartName" | "ContentType" | "Extension"
+            )
         }
         // Relationship parts: the type URI and id always; the target only when
         // it points inside the package (an external target is a real link).
@@ -1361,7 +1378,10 @@ fn is_format_required(element: &str, attribute: &str, external_target: bool) -> 
         // Word's built-in latent style names ("Table Theme", "Normal Table").
         "lsdException" => attribute_local == "name",
         // The bibliography style sheet Word records (customXml/item*.xml).
-        "Sources" => matches!(attribute_local.as_str(), "SelectedStyle" | "StyleName" | "Version"),
+        "Sources" => matches!(
+            attribute_local.as_str(),
+            "SelectedStyle" | "StyleName" | "Version"
+        ),
         _ => false,
     }
 }
@@ -1490,8 +1510,7 @@ pub(crate) fn read_member_bounded<R: Read>(member: &mut R) -> Result<Vec<u8>> {
 /// what it could read and report a pass over content it never saw.
 pub(crate) fn zip_member_bytes(path: &Path) -> Result<Vec<Vec<u8>>> {
     let file = std::fs::File::open(path)?;
-    let mut archive =
-        zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
     check_member_count(archive.len())?;
     let mut members = Vec::new();
     for index in 0..archive.len() {
@@ -1681,7 +1700,11 @@ pub fn extension_mismatch_warning(path: &Path) -> Result<Option<String>> {
     if by_name == Some(by_content) {
         return Ok(None);
     }
-    let named = if extension.is_empty() { "no extension".to_string() } else { format!(".{extension}") };
+    let named = if extension.is_empty() {
+        "no extension".to_string()
+    } else {
+        format!(".{extension}")
+    };
     Ok(Some(format!(
         "The file's name ({named}) does not match its content, which is {}. It is processed as {}.",
         by_content.to_ascii_uppercase(),
@@ -1807,7 +1830,10 @@ mod format_options_tests {
         let options: FormatOptions =
             serde_json::from_str(json).expect("an older settings file must still load");
 
-        assert!(options.markdown_code, "the other options are read as before");
+        assert!(
+            options.markdown_code,
+            "the other options are read as before"
+        );
         assert_eq!(options.ocr_language, "eng");
     }
 }
@@ -1856,7 +1882,10 @@ mod fitted_run_restore_tests {
         ];
         for part in parts {
             let scanned = xml_content_only(part).to_lowercase();
-            assert!(!scanned.contains("the"), "format-required name scanned as content: {scanned:?}");
+            assert!(
+                !scanned.contains("the"),
+                "format-required name scanned as content: {scanned:?}"
+            );
         }
     }
 
@@ -1866,13 +1895,25 @@ mod fitted_run_restore_tests {
     fn content_in_attributes_is_still_scanned() {
         let cases = [
             // An external link is a real target, unlike a part inside the package.
-            (r#"<Relationship Id="rId1" Type="http://x/hyperlink" Target="https://example.test/the-proposal" TargetMode="External"/>"#, "the-proposal"),
+            (
+                r#"<Relationship Id="rId1" Type="http://x/hyperlink" Target="https://example.test/the-proposal" TargetMode="External"/>"#,
+                "the-proposal",
+            ),
             // Alt text and titles on a picture.
-            (r#"<wp:docPr id="1" name="Picture 1" descr="The total for the proposal"/>"#, "The total for the proposal"),
+            (
+                r#"<wp:docPr id="1" name="Picture 1" descr="The total for the proposal"/>"#,
+                "The total for the proposal",
+            ),
             // A style the user named.
-            (r#"<w:style w:styleId="Proposal"><w:name w:val="Proposal Total"/></w:style>"#, "Proposal Total"),
+            (
+                r#"<w:style w:styleId="Proposal"><w:name w:val="Proposal Total"/></w:style>"#,
+                "Proposal Total",
+            ),
             // A theme name on an element that is not a theme scheme.
-            (r#"<w:docVar w:name="theme" w:val="the secret"/>"#, "the secret"),
+            (
+                r#"<w:docVar w:name="theme" w:val="the secret"/>"#,
+                "the secret",
+            ),
             // Text nodes, of course.
             (r#"<dc:creator>The Author</dc:creator>"#, "The Author"),
         ];
@@ -1943,7 +1984,11 @@ mod fitted_run_restore_tests {
     fn an_element_name_matches_only_when_it_ends_there() {
         // `w:t` written plainly, with attributes, and self-closing.
         assert!(opens_element_exactly("<w:t>", 0, "w:t"));
-        assert!(opens_element_exactly(r#"<w:t xml:space="preserve">"#, 0, "w:t"));
+        assert!(opens_element_exactly(
+            r#"<w:t xml:space="preserve">"#,
+            0,
+            "w:t"
+        ));
         assert!(opens_element_exactly("<w:t/>", 0, "w:t"));
         // A longer name that merely starts with `w:t` is not `w:t`.
         assert!(!opens_element_exactly("<w:tab/>", 0, "w:t"));
@@ -1976,10 +2021,10 @@ pub(crate) mod test_support {
         let mut writer = zip::ZipWriter::new(file);
         let options: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
+        writer.start_file("[Content_Types].xml", options).unwrap();
         writer
-            .start_file("[Content_Types].xml", options)
+            .write_all(b"<?xml version=\"1.0\"?><Types/>")
             .unwrap();
-        writer.write_all(b"<?xml version=\"1.0\"?><Types/>").unwrap();
         writer.start_file("word/document.xml", options).unwrap();
         writer.write_all(document.as_bytes()).unwrap();
         for (name, bytes) in extra_members {
@@ -2007,17 +2052,13 @@ pub(crate) mod test_support {
         let mut writer = zip::ZipWriter::new(file);
         let options: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
+        writer.start_file("[Content_Types].xml", options).unwrap();
         writer
-            .start_file("[Content_Types].xml", options)
+            .write_all(b"<?xml version=\"1.0\"?><Types/>")
             .unwrap();
-        writer.write_all(b"<?xml version=\"1.0\"?><Types/>").unwrap();
-        writer
-            .start_file("ppt/presentation.xml", options)
-            .unwrap();
+        writer.start_file("ppt/presentation.xml", options).unwrap();
         writer.write_all(presentation.as_bytes()).unwrap();
-        writer
-            .start_file("ppt/slides/slide1.xml", options)
-            .unwrap();
+        writer.start_file("ppt/slides/slide1.xml", options).unwrap();
         writer.write_all(slide.as_bytes()).unwrap();
         for (name, bytes) in extra_members {
             writer.start_file(name.as_str(), options).unwrap();
@@ -2042,11 +2083,7 @@ mod security_limits_tests {
 
     /// A minimal but structurally valid DOCX for adapter tests.
     fn write_docx(path: &Path, extra_members: &[(String, Vec<u8>)]) {
-        super::test_support::write_docx(
-            path,
-            super::test_support::MINIMAL_DOCUMENT,
-            extra_members,
-        );
+        super::test_support::write_docx(path, super::test_support::MINIMAL_DOCUMENT, extra_members);
     }
 
     /// An archive with more members than [`MAX_ARCHIVE_MEMBERS`] is refused
@@ -2099,7 +2136,10 @@ mod security_limits_tests {
         let mut bytes = Vec::new();
         capped.read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes.len(), 64 * 1024 + 1, "take() stops at the cap");
-        assert!(bytes.len() < data.len(), "the member was larger than the cap");
+        assert!(
+            bytes.len() < data.len(),
+            "the member was larger than the cap"
+        );
     }
 
     /// A member within the cap is returned whole.

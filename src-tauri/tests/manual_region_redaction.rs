@@ -13,7 +13,7 @@ use image::{Rgb, RgbImage};
 use lopdf::{dictionary, Document, Object, Stream};
 use redactify_lib::error::RedactifyError;
 use redactify_lib::formats::pdf_rehydrate::library;
-use redactify_lib::models::{MatchType, Region, RedactionMode, RedactionRule, RuleCategory};
+use redactify_lib::models::{MatchType, RedactionMode, RedactionRule, Region, RuleCategory};
 use redactify_lib::service::{
     apply_redactions, clear_manual_regions, render_page_preview, set_manual_regions,
     RedactionRequest, Session,
@@ -25,7 +25,13 @@ const GREEN: Rgb<u8> = Rgb([0, 200, 0]);
 const WHITE: Rgb<u8> = Rgb([255, 255, 255]);
 
 fn region(page: u32, x: f64, y: f64, width: f64, height: f64) -> Region {
-    Region { page, x, y, width, height }
+    Region {
+        page,
+        x,
+        y,
+        width,
+        height,
+    }
 }
 
 fn request(input: &Path, output: &Path, mode: RedactionMode) -> RedactionRequest {
@@ -34,7 +40,9 @@ fn request(input: &Path, output: &Path, mode: RedactionMode) -> RedactionRequest
         mode,
         replacement_tag: "[RDT]".to_string(),
         output_path: output.to_string_lossy().to_string(),
-        password: Some(redactify_lib::crypto::Secret::from("Correct-Horse-Battery-9".to_string())),
+        password: Some(redactify_lib::crypto::Secret::from(
+            "Correct-Horse-Battery-9".to_string(),
+        )),
         format_options: Default::default(),
         replacement_mode: None,
         ocr_enabled: false,
@@ -166,7 +174,10 @@ fn an_invalid_region_is_refused_and_stores_nothing() {
     ];
     for one in bad {
         let error = set_manual_regions(&id, vec![one.clone()], &session).expect_err("refused");
-        assert!(matches!(error, RedactifyError::InvalidRule(_)), "{one:?}: {error}");
+        assert!(
+            matches!(error, RedactifyError::InvalidRule(_)),
+            "{one:?}: {error}"
+        );
     }
     let too_many = vec![region(1, 0.1, 0.1, 0.1, 0.1); 501];
     assert!(matches!(
@@ -177,14 +188,24 @@ fn an_invalid_region_is_refused_and_stores_nothing() {
     // A refusal stored nothing, so a job with no rules and no regions is
     // refused for lack of anything to do, and writes no output.
     let output = dir.path().join("out.png");
-    let error = apply_redactions(request(&png, &output, RedactionMode::Irreversible), "j", &session)
-        .expect_err("nothing to apply");
+    let error = apply_redactions(
+        request(&png, &output, RedactionMode::Irreversible),
+        "j",
+        &session,
+    )
+    .expect_err("nothing to apply");
     assert!(matches!(error, RedactifyError::InvalidRule(_)), "{error}");
     assert!(!output.exists());
 
     // The boundary itself is allowed, with the documented tolerance.
-    assert_eq!(set_manual_regions(&id, vec![region(1, 0.5, 0.5, 0.5, 0.5)], &session).expect("edge"), 1);
-    assert_eq!(set_manual_regions(&id, vec![region(1, 0.0, 0.0, 1.0, 1.0)], &session).expect("whole"), 1);
+    assert_eq!(
+        set_manual_regions(&id, vec![region(1, 0.5, 0.5, 0.5, 0.5)], &session).expect("edge"),
+        1
+    );
+    assert_eq!(
+        set_manual_regions(&id, vec![region(1, 0.0, 0.0, 1.0, 1.0)], &session).expect("whole"),
+        1
+    );
     clear_manual_regions(&id, &session).expect("clear");
 }
 
@@ -196,18 +217,26 @@ fn a_page_preview_is_a_png_of_the_requested_page() {
 
     // An image: 400x200, asked for 100 wide, which is clamped up to 200.
     let png = dir.path().join("wide.png");
-    RgbImage::from_pixel(400, 200, WHITE).save(&png).expect("png");
+    RgbImage::from_pixel(400, 200, WHITE)
+        .save(&png)
+        .expect("png");
     let preview = render_page_preview(&png.to_string_lossy(), 1, 100, &session).expect("preview");
     assert_eq!((preview.page, preview.page_count), (1, 1));
     assert_eq!((preview.width_px, preview.height_px), (200, 100));
-    let bytes = base64::engine::general_purpose::STANDARD.decode(&preview.png_base64).expect("base64");
-    let decoded = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).expect("png");
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&preview.png_base64)
+        .expect("base64");
+    let decoded =
+        image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).expect("png");
     assert_eq!((decoded.width(), decoded.height()), (200, 100));
 
     // An image is never scaled up past its own size.
     let small = dir.path().join("small.png");
-    RgbImage::from_pixel(80, 40, WHITE).save(&small).expect("png");
-    let preview = render_page_preview(&small.to_string_lossy(), 1, 2000, &session).expect("preview");
+    RgbImage::from_pixel(80, 40, WHITE)
+        .save(&small)
+        .expect("png");
+    let preview =
+        render_page_preview(&small.to_string_lossy(), 1, 2000, &session).expect("preview");
     assert_eq!((preview.width_px, preview.height_px), (80, 40));
 
     // An image has one page.
@@ -219,7 +248,8 @@ fn a_page_preview_is_a_png_of_the_requested_page() {
     // A PDF: page 2 of 2.
     let pdf = dir.path().join("two.pdf");
     build_pdf(&pdf, 2);
-    let preview = render_page_preview(&pdf.to_string_lossy(), 2, 306, &session).expect("pdf preview");
+    let preview =
+        render_page_preview(&pdf.to_string_lossy(), 2, 306, &session).expect("pdf preview");
     assert_eq!((preview.page, preview.page_count), (2, 2));
     assert_eq!(preview.width_px, 306);
     assert!(render_page_preview(&pdf.to_string_lossy(), 3, 306, &session).is_err());
@@ -233,18 +263,32 @@ fn regions_do_not_follow_another_document() {
     blocks_png(&a);
     blocks_png(&b);
     let session = Session::default();
-    set_manual_regions(&a.to_string_lossy(), vec![region(1, 0.15, 0.15, 0.3, 0.3)], &session).expect("set");
+    set_manual_regions(
+        &a.to_string_lossy(),
+        vec![region(1, 0.15, 0.15, 0.3, 0.3)],
+        &session,
+    )
+    .expect("set");
 
     let output = dir.path().join("out-b.png");
-    let error = apply_redactions(request(&b, &output, RedactionMode::Irreversible), "j", &session)
-        .expect_err("b has no regions and no rules");
+    let error = apply_redactions(
+        request(&b, &output, RedactionMode::Irreversible),
+        "j",
+        &session,
+    )
+    .expect_err("b has no regions and no rules");
     assert!(matches!(error, RedactifyError::InvalidRule(_)), "{error}");
     assert!(!output.exists());
 
     // Clearing a's regions leaves a with nothing to apply, too.
     clear_manual_regions(&a.to_string_lossy(), &session).expect("clear");
     let output = dir.path().join("out-a.png");
-    assert!(apply_redactions(request(&a, &output, RedactionMode::Irreversible), "j2", &session).is_err());
+    assert!(apply_redactions(
+        request(&a, &output, RedactionMode::Irreversible),
+        "j2",
+        &session
+    )
+    .is_err());
     assert!(!output.exists());
 }
 
@@ -256,17 +300,29 @@ fn an_image_region_is_painted_black_and_the_rest_is_kept() {
     blocks_png(&input);
     let session = Session::default();
     // Pixels 15..45 on both axes: covers the red block, not the green one.
-    set_manual_regions(&input.to_string_lossy(), vec![region(1, 0.15, 0.15, 0.30, 0.30)], &session)
-        .expect("set");
+    set_manual_regions(
+        &input.to_string_lossy(),
+        vec![region(1, 0.15, 0.15, 0.30, 0.30)],
+        &session,
+    )
+    .expect("set");
 
-    let response = apply_redactions(request(&input, &output, RedactionMode::Irreversible), "j", &session)
-        .expect("a job with a region and no rules runs");
+    let response = apply_redactions(
+        request(&input, &output, RedactionMode::Irreversible),
+        "j",
+        &session,
+    )
+    .expect("a job with a region and no rules runs");
     assert_eq!(response.verification.as_ref().map(|v| v.passed), Some(true));
 
     let out = image::open(&output).expect("output").to_rgb8();
     for y in 15..45 {
         for x in 15..45 {
-            assert_eq!(*out.get_pixel(x, y), Rgb([0, 0, 0]), "({x},{y}) inside the region");
+            assert_eq!(
+                *out.get_pixel(x, y),
+                Rgb([0, 0, 0]),
+                "({x},{y}) inside the region"
+            );
         }
     }
     assert_eq!(*out.get_pixel(70, 70), GREEN, "outside the region is kept");
@@ -286,19 +342,37 @@ fn a_reversible_job_with_regions_is_refused() {
     build_pdf(&pdf, 1);
     for input in [&png, &pdf] {
         let session = Session::default();
-        set_manual_regions(&input.to_string_lossy(), vec![region(1, 0.1, 0.1, 0.2, 0.2)], &session)
-            .expect("set");
-        let output = dir.path().join(format!("out-{}", input.file_name().unwrap().to_string_lossy()));
-        let error = apply_redactions(request(input, &output, RedactionMode::Reversible), "j", &session)
-            .expect_err("refused");
-        assert!(matches!(error, RedactifyError::UnsupportedReplacementMode(_)), "{error}");
+        set_manual_regions(
+            &input.to_string_lossy(),
+            vec![region(1, 0.1, 0.1, 0.2, 0.2)],
+            &session,
+        )
+        .expect("set");
+        let output = dir.path().join(format!(
+            "out-{}",
+            input.file_name().unwrap().to_string_lossy()
+        ));
+        let error = apply_redactions(
+            request(input, &output, RedactionMode::Reversible),
+            "j",
+            &session,
+        )
+        .expect_err("refused");
+        assert!(
+            matches!(error, RedactifyError::UnsupportedReplacementMode(_)),
+            "{error}"
+        );
         assert!(!output.exists());
     }
     let names: Vec<_> = std::fs::read_dir(dir.path())
         .expect("dir")
         .map(|e| e.expect("entry").file_name().to_string_lossy().to_string())
         .collect();
-    assert_eq!(names.len(), 2, "inputs only, no output and no recovery file: {names:?}");
+    assert_eq!(
+        names.len(),
+        2,
+        "inputs only, no output and no recovery file: {names:?}"
+    );
 }
 
 // MR-6
@@ -306,12 +380,23 @@ fn a_reversible_job_with_regions_is_refused() {
 fn a_region_on_another_format_is_refused() {
     let dir = tempfile::tempdir().expect("dir");
     let session = Session::default();
-    for (name, body) in [("a.txt", "hello"), ("a.csv", "a,b\n1,2\n"), ("a.json", "{}")] {
+    for (name, body) in [
+        ("a.txt", "hello"),
+        ("a.csv", "a,b\n1,2\n"),
+        ("a.json", "{}"),
+    ] {
         let path = dir.path().join(name);
         std::fs::write(&path, body).expect("file");
-        let error = set_manual_regions(&path.to_string_lossy(), vec![region(1, 0.1, 0.1, 0.2, 0.2)], &session)
-            .expect_err("refused");
-        assert!(matches!(error, RedactifyError::UnsupportedFileType), "{name}: {error}");
+        let error = set_manual_regions(
+            &path.to_string_lossy(),
+            vec![region(1, 0.1, 0.1, 0.2, 0.2)],
+            &session,
+        )
+        .expect_err("refused");
+        assert!(
+            matches!(error, RedactifyError::UnsupportedFileType),
+            "{name}: {error}"
+        );
     }
     // A rule-driven job on a text file is unaffected by this feature.
     let txt = dir.path().join("b.txt");
@@ -319,8 +404,15 @@ fn a_region_on_another_format_is_refused() {
     let out = dir.path().join("b-out.txt");
     let session = Session::default();
     redactify_lib::service::set_rules(vec![literal_rule("secret")], &session).expect("rules");
-    apply_redactions(request(&txt, &out, RedactionMode::Irreversible), "j", &session).expect("runs");
-    assert!(!std::fs::read_to_string(&out).expect("out").contains("secret"));
+    apply_redactions(
+        request(&txt, &out, RedactionMode::Irreversible),
+        "j",
+        &session,
+    )
+    .expect("runs");
+    assert!(!std::fs::read_to_string(&out)
+        .expect("out")
+        .contains("secret"));
 }
 
 // MR-7
@@ -333,7 +425,11 @@ fn a_pdf_region_removes_the_text_under_it_and_keeps_the_rest() {
     // Sanity: the unredacted input holds the text and the red image.
     let (before, picture) = read_pdf_page(&input, 0);
     assert!(before.contains("TOPSECRETWORD") && before.contains("PUBLICWORD"));
-    assert_eq!(picture.get_pixel(385, 242).0[0], 255, "red image is where the test expects it");
+    assert_eq!(
+        picture.get_pixel(385, 242).0[0],
+        255,
+        "red image is where the test expects it"
+    );
 
     let session = Session::default();
     set_manual_regions(
@@ -348,20 +444,39 @@ fn a_pdf_region_removes_the_text_under_it_and_keeps_the_rest() {
     )
     .expect("set");
 
-    let response = apply_redactions(request(&input, &output, RedactionMode::Irreversible), "j", &session)
-        .expect("a PDF job with regions and no rules runs");
+    let response = apply_redactions(
+        request(&input, &output, RedactionMode::Irreversible),
+        "j",
+        &session,
+    )
+    .expect("a PDF job with regions and no rules runs");
     assert_eq!(response.verification.as_ref().map(|v| v.passed), Some(true));
 
     let (after, picture) = read_pdf_page(&output, 0);
-    assert!(!after.contains("TOPSECRETWORD"), "text under the region is gone");
+    assert!(
+        !after.contains("TOPSECRETWORD"),
+        "text under the region is gone"
+    );
     assert!(!after.contains("SECRET"), "no fragment of it is left");
-    assert!(after.contains("PUBLICWORD"), "text outside the region is kept");
+    assert!(
+        after.contains("PUBLICWORD"),
+        "text outside the region is kept"
+    );
     let inside = picture.get_pixel(325, 242).0;
-    assert!(inside[0] < 40 && inside[1] < 40 && inside[2] < 40, "image pixels under the region are black: {inside:?}");
+    assert!(
+        inside[0] < 40 && inside[1] < 40 && inside[2] < 40,
+        "image pixels under the region are black: {inside:?}"
+    );
     let outside = picture.get_pixel(385, 242).0;
-    assert!(outside[0] > 200 && outside[1] < 60 && outside[2] < 60, "image pixels outside are kept: {outside:?}");
+    assert!(
+        outside[0] > 200 && outside[1] < 60 && outside[2] < 60,
+        "image pixels outside are kept: {outside:?}"
+    );
     let box_over_text = picture.get_pixel(100, 90).0;
-    assert!(box_over_text[0] < 40, "an opaque rectangle covers the region: {box_over_text:?}");
+    assert!(
+        box_over_text[0] < 40,
+        "an opaque rectangle covers the region: {box_over_text:?}"
+    );
     assert!(input.exists());
 }
 
@@ -374,23 +489,40 @@ fn a_region_on_page_two_leaves_page_one_alone() {
     let session = Session::default();
     set_manual_regions(
         &input.to_string_lossy(),
-        vec![region(2, 30.0 / 612.0, 72.0 / 792.0, 276.0 / 612.0, 48.0 / 792.0)],
+        vec![region(
+            2,
+            30.0 / 612.0,
+            72.0 / 792.0,
+            276.0 / 612.0,
+            48.0 / 792.0,
+        )],
         &session,
     )
     .expect("set");
-    apply_redactions(request(&input, &output, RedactionMode::Irreversible), "j", &session).expect("runs");
+    apply_redactions(
+        request(&input, &output, RedactionMode::Irreversible),
+        "j",
+        &session,
+    )
+    .expect("runs");
     let (page_one, _) = read_pdf_page(&output, 0);
     let (page_two, _) = read_pdf_page(&output, 1);
     assert!(page_one.contains("TOPSECRETWORD"), "page 1 is untouched");
-    assert!(!page_two.contains("PAGETWOTEXT"), "page 2's text under the region is gone");
+    assert!(
+        !page_two.contains("PAGETWOTEXT"),
+        "page 2's text under the region is gone"
+    );
 }
 
 // MR-7 (a rotated page: a region is drawn on the page as displayed)
 #[test]
 fn a_region_on_a_rotated_page_removes_what_is_displayed_under_it() {
     let dir = tempfile::tempdir().expect("dir");
-    let (upright, input, output) =
-        (dir.path().join("up.pdf"), dir.path().join("in.pdf"), dir.path().join("out.pdf"));
+    let (upright, input, output) = (
+        dir.path().join("up.pdf"),
+        dir.path().join("in.pdf"),
+        dir.path().join("out.pdf"),
+    );
     build_pdf(&upright, 1);
     let mut doc = Document::load(&upright).expect("load");
     let page_id = *doc.get_pages().get(&1).expect("page");
@@ -408,11 +540,18 @@ fn a_region_on_a_rotated_page_removes_what_is_displayed_under_it() {
         &session,
     )
     .expect("set");
-    let response = apply_redactions(request(&input, &output, RedactionMode::Irreversible), "j", &session)
-        .expect("runs");
+    let response = apply_redactions(
+        request(&input, &output, RedactionMode::Irreversible),
+        "j",
+        &session,
+    )
+    .expect("runs");
     assert_eq!(response.verification.as_ref().map(|v| v.passed), Some(true));
     let (after, _) = read_pdf_page(&output, 0);
-    assert!(!after.contains("SECRET"), "the text displayed under the box is gone");
+    assert!(
+        !after.contains("SECRET"),
+        "the text displayed under the box is gone"
+    );
     assert!(after.contains("PUBLICWORD"), "text elsewhere is kept");
 }
 
@@ -475,17 +614,34 @@ fn text_after_a_removed_word_stays_where_it_was() {
     // SECRET sits at about x 91.3..148.1 pt (next B at 152), baseline 600 (top-down y 192).
     set_manual_regions(
         &input.to_string_lossy(),
-        vec![region(1, 91.5 / 612.0, 177.0 / 792.0, 58.0 / 612.0, 20.0 / 792.0)],
+        vec![region(
+            1,
+            91.5 / 612.0,
+            177.0 / 792.0,
+            58.0 / 612.0,
+            20.0 / 792.0,
+        )],
         &session,
     )
     .expect("set");
-    apply_redactions(request(&input, &output, RedactionMode::Irreversible), "j", &session).expect("runs");
+    apply_redactions(
+        request(&input, &output, RedactionMode::Irreversible),
+        "j",
+        &session,
+    )
+    .expect("runs");
 
     let (text, _) = read_pdf_page(&output, 0);
-    assert!(!text.contains("SECRET") && text.contains("AAAA") && text.contains("BBBB"), "{text:?}");
+    assert!(
+        !text.contains("SECRET") && text.contains("AAAA") && text.contains("BBBB"),
+        "{text:?}"
+    );
     let after = left_of_b(&output);
     assert_eq!(after.len(), 4);
     for (b, a) in before.iter().zip(&after) {
-        assert!((b - a).abs() < 4.0, "a letter after the box moved from {b} to {a}");
+        assert!(
+            (b - a).abs() < 4.0,
+            "a letter after the box moved from {b} to {a}"
+        );
     }
 }

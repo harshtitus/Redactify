@@ -91,7 +91,10 @@ export function ReplacementModeSelector(): JSX.Element {
 
       <p className="settings__mode-example">
         A labelled tag looks like{" "}
-        <code>{exampleLabelledTag(prefixIsValid ? labelPrefix : DEFAULT_LABEL_PREFIX, "SSN", "0001")}</code>.
+        <code>
+          {exampleLabelledTag(prefixIsValid ? labelPrefix : DEFAULT_LABEL_PREFIX, "SSN", "0001")}
+        </code>
+        .
       </p>
     </fieldset>
   );

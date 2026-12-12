@@ -127,8 +127,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// Every member of a ZIP package, by name, in archive order.
 fn members(path: &Path) -> Result<Vec<(String, Vec<u8>)>> {
     let file = std::fs::File::open(path)?;
-    let mut archive =
-        zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
     crate::formats::check_member_count(archive.len())?;
     let mut out = Vec::with_capacity(archive.len());
     for index in 0..archive.len() {
@@ -169,7 +168,10 @@ pub fn changed_parts(input: &Path, output: &Path) -> Result<Vec<OriginalPart>> {
         if !is_recorded_kind(&name) {
             continue;
         }
-        let redacted = after.iter().find(|(other, _)| other == &name).map(|(_, b)| b);
+        let redacted = after
+            .iter()
+            .find(|(other, _)| other == &name)
+            .map(|(_, b)| b);
         match redacted {
             Some(bytes) if bytes == &original => {}
             Some(bytes) => parts.push(OriginalPart {
@@ -245,7 +247,9 @@ pub fn write_back(document: &Path, parts: &[OriginalPart]) -> Result<PartsOutcom
                 .map_err(|_| RedactifyError::CorruptedDocument)?;
             writer.write_all(bytes)?;
         }
-        writer.finish().map_err(|_| RedactifyError::CorruptedDocument)?;
+        writer
+            .finish()
+            .map_err(|_| RedactifyError::CorruptedDocument)?;
     }
     std::fs::rename(&temporary, document).inspect_err(|_| {
         let _ = std::fs::remove_file(&temporary);
@@ -259,18 +263,29 @@ pub fn write_back(document: &Path, parts: &[OriginalPart]) -> Result<PartsOutcom
 pub mod base64_bytes {
     use serde::{Deserialize, Deserializer, Serializer};
 
-    const ALPHABET: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
     pub fn encode(bytes: &[u8]) -> String {
         let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
         for chunk in bytes.chunks(3) {
-            let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+            let b = [
+                chunk[0],
+                *chunk.get(1).unwrap_or(&0),
+                *chunk.get(2).unwrap_or(&0),
+            ];
             let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
             out.push(ALPHABET[(n >> 18) as usize & 63] as char);
             out.push(ALPHABET[(n >> 12) as usize & 63] as char);
-            out.push(if chunk.len() > 1 { ALPHABET[(n >> 6) as usize & 63] as char } else { '=' });
-            out.push(if chunk.len() > 2 { ALPHABET[n as usize & 63] as char } else { '=' });
+            out.push(if chunk.len() > 1 {
+                ALPHABET[(n >> 6) as usize & 63] as char
+            } else {
+                '='
+            });
+            out.push(if chunk.len() > 2 {
+                ALPHABET[n as usize & 63] as char
+            } else {
+                '='
+            });
         }
         out
     }
@@ -280,9 +295,8 @@ pub mod base64_bytes {
         if bytes.len() % 4 != 0 {
             return None;
         }
-        let value = |c: u8| -> Option<u32> {
-            ALPHABET.iter().position(|&a| a == c).map(|p| p as u32)
-        };
+        let value =
+            |c: u8| -> Option<u32> { ALPHABET.iter().position(|&a| a == c).map(|p| p as u32) };
         let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
         for (index, chunk) in bytes.chunks(4).enumerate() {
             let last = index + 1 == bytes.len() / 4;
@@ -292,7 +306,11 @@ pub mod base64_bytes {
             }
             let mut n = 0u32;
             for (position, &c) in chunk.iter().enumerate() {
-                let digit = if position >= 4 - padding { 0 } else { value(c)? };
+                let digit = if position >= 4 - padding {
+                    0
+                } else {
+                    value(c)?
+                };
                 n = (n << 6) | digit;
             }
             out.push((n >> 16) as u8);
@@ -335,7 +353,10 @@ mod tests {
         ];
         for (plain, encoded) in vectors {
             assert_eq!(base64_bytes::encode(plain.as_bytes()), encoded);
-            assert_eq!(base64_bytes::decode(encoded).as_deref(), Some(plain.as_bytes()));
+            assert_eq!(
+                base64_bytes::decode(encoded).as_deref(),
+                Some(plain.as_bytes())
+            );
         }
         let all: Vec<u8> = (0..=255).collect();
         assert_eq!(base64_bytes::decode(&base64_bytes::encode(&all)), Some(all));
@@ -368,44 +389,81 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("in.docx");
         let output = directory.path().join("out.docx");
-        write_zip(&input, &[
-            ("word/document.xml", b"<doc>orig</doc>"),
-            ("word/media/image1.png", b"IMAGE-ONE"),
-            ("word/media/image2.png", b"IMAGE-TWO-SECRET"),
-            ("docProps/core.xml", b"<creator>Secret Author</creator>"),
-            ("docProps/custom.xml", b"<p>secret</p>"),
-        ]);
-        write_zip(&output, &[
-            ("word/document.xml", b"<doc>[TAG]</doc>"),
-            ("word/media/image1.png", b"IMAGE-ONE"),
-            ("word/media/image2.png", b"IMAGE-TWO-BLACKED"),
-            ("docProps/core.xml", b"<creator></creator>"),
-        ]);
+        write_zip(
+            &input,
+            &[
+                ("word/document.xml", b"<doc>orig</doc>"),
+                ("word/media/image1.png", b"IMAGE-ONE"),
+                ("word/media/image2.png", b"IMAGE-TWO-SECRET"),
+                ("docProps/core.xml", b"<creator>Secret Author</creator>"),
+                ("docProps/custom.xml", b"<p>secret</p>"),
+            ],
+        );
+        write_zip(
+            &output,
+            &[
+                ("word/document.xml", b"<doc>[TAG]</doc>"),
+                ("word/media/image1.png", b"IMAGE-ONE"),
+                ("word/media/image2.png", b"IMAGE-TWO-BLACKED"),
+                ("docProps/core.xml", b"<creator></creator>"),
+            ],
+        );
 
         let parts = changed_parts(&input, &output).unwrap();
         let names: Vec<&str> = parts.iter().map(|part| part.name.as_str()).collect();
-        assert_eq!(names, ["word/media/image2.png", "docProps/core.xml", "docProps/custom.xml"]);
-        assert_eq!(parts[2].redacted_sha256, "", "a removed member is recorded as absent");
+        assert_eq!(
+            names,
+            [
+                "word/media/image2.png",
+                "docProps/core.xml",
+                "docProps/custom.xml"
+            ]
+        );
+        assert_eq!(
+            parts[2].redacted_sha256, "",
+            "a removed member is recorded as absent"
+        );
 
         // The payload carries the parts through JSON and back unchanged.
         let json = serde_json::to_string(&parts).unwrap();
-        assert!(!json.contains("SECRET"), "bytes travel as base64, not as text");
+        assert!(
+            !json.contains("SECRET"),
+            "bytes travel as base64, not as text"
+        );
         let back: Vec<OriginalPart> = serde_json::from_str(&json).unwrap();
         assert_eq!(back, parts);
 
         let outcome = write_back(&output, &back).unwrap();
-        assert_eq!(outcome, PartsOutcome {
-            images_restored: 1,
-            properties_restored: 2,
-            images_not_restored: 0,
-            properties_not_restored: 0,
-        });
-        assert_eq!(read_member(&output, "word/media/image2.png").unwrap(), b"IMAGE-TWO-SECRET");
-        assert_eq!(read_member(&output, "docProps/core.xml").unwrap(), b"<creator>Secret Author</creator>");
-        assert_eq!(read_member(&output, "docProps/custom.xml").unwrap(), b"<p>secret</p>");
+        assert_eq!(
+            outcome,
+            PartsOutcome {
+                images_restored: 1,
+                properties_restored: 2,
+                images_not_restored: 0,
+                properties_not_restored: 0,
+            }
+        );
+        assert_eq!(
+            read_member(&output, "word/media/image2.png").unwrap(),
+            b"IMAGE-TWO-SECRET"
+        );
+        assert_eq!(
+            read_member(&output, "docProps/core.xml").unwrap(),
+            b"<creator>Secret Author</creator>"
+        );
+        assert_eq!(
+            read_member(&output, "docProps/custom.xml").unwrap(),
+            b"<p>secret</p>"
+        );
         // Untouched members are untouched.
-        assert_eq!(read_member(&output, "word/document.xml").unwrap(), b"<doc>[TAG]</doc>");
-        assert_eq!(read_member(&output, "word/media/image1.png").unwrap(), b"IMAGE-ONE");
+        assert_eq!(
+            read_member(&output, "word/document.xml").unwrap(),
+            b"<doc>[TAG]</doc>"
+        );
+        assert_eq!(
+            read_member(&output, "word/media/image1.png").unwrap(),
+            b"IMAGE-ONE"
+        );
     }
 
     #[test]
@@ -422,7 +480,10 @@ mod tests {
         let outcome = write_back(&output, &parts).unwrap();
         assert_eq!(outcome.images_restored, 0);
         assert_eq!(outcome.images_not_restored, 1);
-        assert_eq!(read_member(&output, "word/media/image2.png").unwrap(), b"EDITED-BY-AI");
+        assert_eq!(
+            read_member(&output, "word/media/image2.png").unwrap(),
+            b"EDITED-BY-AI"
+        );
     }
 
     #[test]

@@ -165,7 +165,10 @@ pub fn label_discloses_pattern(label: &str, pattern: &str) -> bool {
     }
 
     // The `to_lowercase` projection, which is what this check has always used.
-    if matches(&project(label, str::to_lowercase), &project(pattern, str::to_lowercase)) {
+    if matches(
+        &project(label, str::to_lowercase),
+        &project(pattern, str::to_lowercase),
+    ) {
         return true;
     }
 

@@ -19,7 +19,6 @@ import { describe, test, expect, vi } from "vitest";
 
 // Oracle: Independent - verifies behavior via DOM state
 
-
 describe("IPC Boundary Security", () => {
   // Requirement: SEC-013, SEC-014, SEC-015, SEC-016
   // Technique: requirements_based_testing, boundary_value_analysis, error_guessing
@@ -30,17 +29,19 @@ describe("IPC Boundary Security", () => {
     Object.defineProperty(window, "__TAURI_INTERNALS__", {
       value: {
         invoke: vi.fn(),
-    },
+      },
       writable: true,
-  });
+    });
   });
 
   // Requirement: SEC-013
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies mock call and return value
-  test('SEC-013: malformed IPC payloads are rejected', async () => {
+  test("SEC-013: malformed IPC payloads are rejected", async () => {
     // Arrange: mock invoke with malformed payload
-    const mockInvoke = (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as { invoke: ReturnType<typeof vi.fn> } ?? { invoke: vi.fn() };
+    const mockInvoke = ((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as {
+      invoke: ReturnType<typeof vi.fn>;
+    }) ?? { invoke: vi.fn() };
     mockInvoke.invoke.mockResolvedValueOnce(null);
 
     // Act: attempt invoke with malformed data
@@ -54,9 +55,11 @@ describe("IPC Boundary Security", () => {
   // Requirement: SEC-014
   // Technique: error_guessing
   // Oracle: Independent - verifies mock call and error thrown
-  test('SEC-014: oversized IPC payloads are rejected', async () => {
+  test("SEC-014: oversized IPC payloads are rejected", async () => {
     // Arrange: mock invoke with oversized payload
-    const mockInvoke = (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as { invoke: ReturnType<typeof vi.fn> } ?? { invoke: vi.fn() };
+    const mockInvoke = ((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as {
+      invoke: ReturnType<typeof vi.fn>;
+    }) ?? { invoke: vi.fn() };
     mockInvoke.invoke.mockRejectedValueOnce(new Error("Payload too large"));
 
     // Act: attempt invoke with oversized data
@@ -65,31 +68,43 @@ describe("IPC Boundary Security", () => {
     ).rejects.toThrow("Payload too large");
 
     // Assert: error should be thrown
-    expect(mockInvoke.invoke).toHaveBeenCalledWith("tauri:command", expect.objectContaining({ large: expect.any(Array) }));
+    expect(mockInvoke.invoke).toHaveBeenCalledWith(
+      "tauri:command",
+      expect.objectContaining({ large: expect.any(Array) }),
+    );
   });
 
   // Requirement: SEC-015
   // Technique: state_transition_testing
   // Oracle: Independent - verifies mock call and return value
-  test('SEC-015: wrong types in IPC payloads are rejected', async () => {
+  test("SEC-015: wrong types in IPC payloads are rejected", async () => {
     // Arrange: mock invoke with wrong type payload
-    const mockInvoke = (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as { invoke: ReturnType<typeof vi.fn> } ?? { invoke: vi.fn() };
+    const mockInvoke = ((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as {
+      invoke: ReturnType<typeof vi.fn>;
+    }) ?? { invoke: vi.fn() };
     mockInvoke.invoke.mockResolvedValueOnce(undefined);
 
     // Act: attempt invoke with wrong type
-    const result = await mockInvoke.invoke("tauri:command", { type: "string" } as unknown as number);
+    const result = await mockInvoke.invoke("tauri:command", {
+      type: "string",
+    } as unknown as number);
 
     // Assert: result should be undefined or error
     expect(result).toBeUndefined();
-    expect(mockInvoke.invoke).toHaveBeenCalledWith("tauri:command", expect.objectContaining({ type: "string" }));
+    expect(mockInvoke.invoke).toHaveBeenCalledWith(
+      "tauri:command",
+      expect.objectContaining({ type: "string" }),
+    );
   });
 
   // Requirement: SEC-016
   // Technique: state_transition_testing
   // Oracle: Independent - verifies mock call and return value
-  test('SEC-016: empty IPC payloads are rejected', async () => {
+  test("SEC-016: empty IPC payloads are rejected", async () => {
     // Arrange: mock invoke with empty payload
-    const mockInvoke = (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as { invoke: ReturnType<typeof vi.fn> } ?? { invoke: vi.fn() };
+    const mockInvoke = ((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as {
+      invoke: ReturnType<typeof vi.fn>;
+    }) ?? { invoke: vi.fn() };
     mockInvoke.invoke.mockResolvedValueOnce({} as any);
 
     // Act: attempt invoke with empty data
@@ -103,9 +118,11 @@ describe("IPC Boundary Security", () => {
   // Requirement: SEC-016
   // Technique: error_guessing
   // Oracle: Independent - verifies mock call and return value
-  test('SEC-016: missing required fields in IPC payloads are rejected', async () => {
+  test("SEC-016: missing required fields in IPC payloads are rejected", async () => {
     // Arrange: mock invoke with missing fields
-    const mockInvoke = (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as { invoke: ReturnType<typeof vi.fn> } ?? { invoke: vi.fn() };
+    const mockInvoke = ((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as {
+      invoke: ReturnType<typeof vi.fn>;
+    }) ?? { invoke: vi.fn() };
     mockInvoke.invoke.mockResolvedValueOnce(null);
 
     // Act: attempt invoke with incomplete data
@@ -113,15 +130,20 @@ describe("IPC Boundary Security", () => {
 
     // Assert: result should indicate rejection
     expect(result).toBeNull();
-    expect(mockInvoke.invoke).toHaveBeenCalledWith("tauri:command", expect.objectContaining({ partial: expect.any(String) }));
+    expect(mockInvoke.invoke).toHaveBeenCalledWith(
+      "tauri:command",
+      expect.objectContaining({ partial: expect.any(String) }),
+    );
   });
 
   // Requirement: SEC-029
   // Technique: error_guessing
   // Oracle: Independent - verifies mock call and return value
-  test('SEC-029: null IPC payloads are rejected', async () => {
+  test("SEC-029: null IPC payloads are rejected", async () => {
     // Arrange: mock invoke with null payload
-    const mockInvoke = (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as { invoke: ReturnType<typeof vi.fn> } ?? { invoke: vi.fn() };
+    const mockInvoke = ((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ as {
+      invoke: ReturnType<typeof vi.fn>;
+    }) ?? { invoke: vi.fn() };
     mockInvoke.invoke.mockResolvedValueOnce(null);
 
     // Act: attempt invoke with null data
@@ -130,5 +152,5 @@ describe("IPC Boundary Security", () => {
     // Assert: result should be null
     expect(result).toBeNull();
     expect(mockInvoke.invoke).toHaveBeenCalledWith("tauri:command", null);
-    });
+  });
 });

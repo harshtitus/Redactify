@@ -5,8 +5,8 @@
  *  Oracle: Independent - verifies behavior via DOM state
  */
 
-import { MatchType, ReplacementMode, RedactionMode } from './common';
-import type { RedactionRule } from './rules';
+import { MatchType, ReplacementMode, RedactionMode } from "./common";
+import type { RedactionRule } from "./rules";
 // Technique: equivalence_partitioning
 // Oracle: Independent - verifies output via independent text comparison
 // Technique: equivalence_partitioning
@@ -18,22 +18,21 @@ import type { RedactionRule } from './rules';
 
 // Oracle: Independent - verifies behavior via DOM state
 
-
-describe('Redaction Types', () => {
+describe("Redaction Types", () => {
   // Requirement: RED-001
   // Technique: requirements_based_testing
   // Oracle: Independent - verifies type structure directly
-      test('RED-001: RedactionRule has required fields', () => {
+  test("RED-001: RedactionRule has required fields", () => {
     const rule: RedactionRule = {
-      id: 'test-1',
-      name: 'Test Rule',
-      pattern: 'TEST_SECRET_ALPHA',
+      id: "test-1",
+      name: "Test Rule",
+      pattern: "TEST_SECRET_ALPHA",
       match_type: "literal" as MatchType,
       case_sensitive: true,
       whole_word: false,
       enabled: true,
       replacement: null,
-      category: 'custom',
+      category: "custom",
       priority: 0,
       confidence: 1.0,
       label: null,
@@ -45,17 +44,17 @@ describe('Redaction Types', () => {
   // Requirement: RED-001
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies type structure directly
-      test('RED-001: RedactionRule supports all MatchType values', () => {
+  test("RED-001: RedactionRule supports all MatchType values", () => {
     const rule: RedactionRule = {
-      id: 'test-1',
-      name: 'Test Rule',
-      pattern: 'TEST_SECRET_ALPHA',
+      id: "test-1",
+      name: "Test Rule",
+      pattern: "TEST_SECRET_ALPHA",
       match_type: "regex" as MatchType,
       case_sensitive: true,
       whole_word: false,
       enabled: true,
       replacement: null,
-      category: 'custom',
+      category: "custom",
       priority: 0,
       confidence: 1.0,
       label: null,
@@ -67,7 +66,7 @@ describe('Redaction Types', () => {
   // Requirement: RED-001
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies enum values directly
-      test('RED-001: ReplacementMode enum values are correct', () => {
+  test("RED-001: ReplacementMode enum values are correct", () => {
     expect("fixed" as ReplacementMode["kind"]).toBe("fixed");
     expect("labelled" as ReplacementMode["kind"]).toBe("labelled");
     expect("blank" as ReplacementMode["kind"]).toBe("blank");
@@ -76,7 +75,7 @@ describe('Redaction Types', () => {
   // Requirement: RED-001
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies enum values directly
-      test('RED-001: RedactionMode enum values are correct', () => {
+  test("RED-001: RedactionMode enum values are correct", () => {
     expect("irreversible" as RedactionMode).toBe("irreversible");
     expect("reversible" as RedactionMode).toBe("reversible");
   });

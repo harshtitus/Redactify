@@ -40,7 +40,8 @@ for (const [needle, rule] of [
 // The real backend sends the preview with matched values already hidden as a
 // bullet (PRD 9.5), so the screenshot must do the same.
 let masked = TEXT;
-for (const s of spans) masked = masked.slice(0, s.start) + "•".repeat(s.end - s.start) + masked.slice(s.end);
+for (const s of spans)
+  masked = masked.slice(0, s.start) + "•".repeat(s.end - s.start) + masked.slice(s.end);
 const matches = spans.map((s, i) => ({
   match_id: `m${i}`,
   rule_id: s.rule,
@@ -86,7 +87,10 @@ const responses = {
   scan_document: { job_id: "job-1", matches, warnings: [] },
 };
 
-const server = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { shell: true, stdio: "ignore" });
+const server = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], {
+  shell: true,
+  stdio: "ignore",
+});
 const up = async () => {
   for (let i = 0; i < 60; i++) {
     try {
@@ -100,11 +104,16 @@ const up = async () => {
 try {
   await up();
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 2,
+  });
   await page.addInitScript((given) => {
     window.__TAURI_INTERNALS__ = {
       invoke: (command) =>
-        Promise.resolve(Object.prototype.hasOwnProperty.call(given, command) ? given[command] : null),
+        Promise.resolve(
+          Object.prototype.hasOwnProperty.call(given, command) ? given[command] : null,
+        ),
       transformCallback: () => 0,
       metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
     };
@@ -115,12 +124,21 @@ try {
   await page.getByRole("button", { name: "Open File" }).click();
   await page.getByText("client-file.txt").first().waitFor();
   const field = page.getByLabel("Word, phrase or regular expression to obscure");
-  for (const term of ["Jane Citizen", "jane.citizen@example.com", "0400 000 000", "4111 1111 1111 1111"]) {
+  for (const term of [
+    "Jane Citizen",
+    "jane.citizen@example.com",
+    "0400 000 000",
+    "4111 1111 1111 1111",
+  ]) {
     await field.fill(term);
     await page.getByRole("button", { name: "Add", exact: true }).click();
   }
   await page.getByRole("button", { name: /Analyse Document/ }).click();
-  await page.getByText(/Matches \(\d+\)/).filter({ hasText: /[1-9]/ }).first().waitFor();
+  await page
+    .getByText(/Matches \(\d+\)/)
+    .filter({ hasText: /[1-9]/ })
+    .first()
+    .waitFor();
   await page.screenshot({ path: `${OUT}/02-rules-and-preview.png` });
   await browser.close();
   console.log("captured to", OUT);

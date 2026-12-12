@@ -153,8 +153,11 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
         return Err(RedactifyError::ResourceLimitExceeded);
     }
 
-    let (cancel, job) =
-        crate::commands::JobGuard::register(session, job_id, crate::commands::jobs::JobOperation::Scan)?;
+    let (cancel, job) = crate::commands::JobGuard::register(
+        session,
+        job_id,
+        crate::commands::jobs::JobOperation::Scan,
+    )?;
 
     cancel.check()?;
 
@@ -162,7 +165,7 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
     let rules = crate::commands::reference::active_rules(session)?;
 
     let mut adapter = crate::formats::select_adapter(&resolved)?;
-        adapter.set_cancel_token(&cancel);
+    adapter.set_cancel_token(&cancel);
     adapter.open()?;
 
     let mut matches = Vec::new();
@@ -182,7 +185,8 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
             // its confidence from the validator, as in the Python reference.
             // A custom rule's own `validator` field works the same way (D-120).
             let validator = crate::presets::validator_for_rule_id(&span.rule_id).or_else(|| {
-                rule.and_then(|rule| rule.validator.as_deref()).and_then(crate::presets::validator_from_name)
+                rule.and_then(|rule| rule.validator.as_deref())
+                    .and_then(crate::presets::validator_from_name)
             });
             let passed = validator.map(|v| crate::presets::validate(v, &span.text));
             let confidence = match passed {
@@ -210,7 +214,12 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
                     },
                     validator: validator.map(|v| crate::presets::validator_name(v).to_string()),
                     validator_passed: passed,
-                    context_excerpt: excerpt_around(&segment.content, &masked, span.start, span.end),
+                    context_excerpt: excerpt_around(
+                        &segment.content,
+                        &masked,
+                        span.start,
+                        span.end,
+                    ),
                     ocr_confidence: None,
                 },
             );
@@ -232,7 +241,14 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
                 category: rule.map(|rule| rule.category),
                 rule_version: rule.and_then(|rule| rule.rule_version),
                 confidence_band: Some(crate::models::confidence_band(confidence).to_string()),
-                confidence_kind: Some(if validator.is_some() { "validator" } else { "rule" }.to_string()),
+                confidence_kind: Some(
+                    if validator.is_some() {
+                        "validator"
+                    } else {
+                        "rule"
+                    }
+                    .to_string(),
+                ),
             });
         }
     }
@@ -275,7 +291,14 @@ fn excerpt_around(content: &str, masked: &str, start: usize, end: usize) -> Stri
     let from = content[..start].chars().count().saturating_sub(SIDE);
     let len = content[start..end].chars().count();
     let to = content[..start].chars().count() + len + SIDE;
-    masked.chars().skip(from).take(to - from).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
+    masked
+        .chars()
+        .skip(from)
+        .take(to - from)
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Evidence for one match of the last scan (TRD 17.1, DEF-4, D-115).
@@ -287,14 +310,21 @@ pub fn get_match_evidence(
     get_match_evidence_impl(&match_id, &session).map_err(Into::into)
 }
 
-pub fn get_match_evidence_impl(match_id: &str, session: &Session) -> Result<crate::models::MatchEvidence> {
+pub fn get_match_evidence_impl(
+    match_id: &str,
+    session: &Session,
+) -> Result<crate::models::MatchEvidence> {
     session
         .match_evidence
         .lock()
         .map_err(|_| RedactifyError::CommandNotPermitted)?
         .get(match_id)
         .cloned()
-        .ok_or_else(|| RedactifyError::InvalidRule("No evidence for that match; scan the document again.".to_string()))
+        .ok_or_else(|| {
+            RedactifyError::InvalidRule(
+                "No evidence for that match; scan the document again.".to_string(),
+            )
+        })
 }
 
 /// Apply the active rules and write the redacted document (PRD section 8.1).
@@ -351,13 +381,16 @@ pub fn apply_redactions_impl(
     // (restoring approved values into an AI-modified document). Fixed and blank
     // reversible jobs restore strictly only (exact hash match required).
     let reversible = request.mode != RedactionMode::Irreversible;
-    let labelled_reversible =
-        reversible && matches!(request.replacement_mode, Some(ReplacementMode::Labelled { .. }));
+    let labelled_reversible = reversible
+        && matches!(
+            request.replacement_mode,
+            Some(ReplacementMode::Labelled { .. })
+        );
     // D-66 (DEV-15, D-103): only a rated format is rehydration-capable. A
     // labelled reversible job in another format writes a standard container
     // (strict restore only) and says so in its warnings.
-    let rehydration_capable = labelled_reversible
-        && crate::restoration::is_rehydration_rated(&input);
+    let rehydration_capable =
+        labelled_reversible && crate::restoration::is_rehydration_rated(&input);
     // DEV-11 / DEV-12 (D-100): one syntax, one identity policy and one label
     // chain. The configuration is locked to the built-in one; only the prefix
     // varies, and it must be the labelled job's own prefix. Validated in Rust;
@@ -367,9 +400,11 @@ pub fn apply_redactions_impl(
         _ => crate::placeholder::PlaceholderConfig::default().prefix,
     };
     let placeholder_config = crate::placeholder::validation::locked_config(
-        &request.placeholder_config.clone().unwrap_or_else(|| crate::placeholder::PlaceholderConfig {
-            prefix: job_prefix.clone(),
-            ..Default::default()
+        &request.placeholder_config.clone().unwrap_or_else(|| {
+            crate::placeholder::PlaceholderConfig {
+                prefix: job_prefix.clone(),
+                ..Default::default()
+            }
         }),
         &job_prefix,
     )?;
@@ -415,8 +450,11 @@ pub fn apply_redactions_impl(
         ..Default::default()
     };
 
-    let (cancel, job) =
-        crate::commands::JobGuard::register(session, job_id, crate::commands::jobs::JobOperation::Redact)?;
+    let (cancel, job) = crate::commands::JobGuard::register(
+        session,
+        job_id,
+        crate::commands::jobs::JobOperation::Redact,
+    )?;
 
     cancel.check()?;
 
@@ -428,7 +466,9 @@ pub fn apply_redactions_impl(
                       document only."
             .to_string();
         if let Some(report) = outcome.verification.as_mut() {
-            report.warnings.push(crate::models::VerificationWarning::notice(notice.clone()));
+            report
+                .warnings
+                .push(crate::models::VerificationWarning::notice(notice.clone()));
         }
         outcome.warnings.push(notice);
     }
@@ -548,71 +588,79 @@ mod tests {
 
         let cancel = crate::engine::pipeline::CancelToken::new();
         cancel.cancel();
-        session.jobs.lock().expect("jobs").insert("job-x".to_string(), cancel);
+        session
+            .jobs
+            .lock()
+            .expect("jobs")
+            .insert("job-x".to_string(), cancel);
         let result = scan_document_impl(path.to_str().unwrap(), "job-x", &session);
         assert!(matches!(result, Err(RedactifyError::Cancelled)));
         assert!(session.jobs.lock().expect("jobs").is_empty());
     }
 
-                /// A pre-cancelled job (token cancelled before the job starts) returns
-                /// `Cancelled` and leaves the jobs registry empty. This tests the
-                /// cancellation plumbing, not OCR cancellation specifically (which is
-                /// covered by `formats::ocr::tests::recognise_with_cancel_returns_cancelled_when_token_pre_cancelled`,
-                /// `formats::image::tests::image_adapter_open_returns_cancelled_when_token_pre_cancelled`,
-                /// and `formats::docx::tests::docx_adapter_open_returns_cancelled_when_token_pre_cancelled`).
-        #[test]
-                fn a_pre_cancelled_job_returns_cancelled_and_leaves_jobs_empty() {
-            let session = Session::default();
-            let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join("in.png");
+    /// A pre-cancelled job (token cancelled before the job starts) returns
+    /// `Cancelled` and leaves the jobs registry empty. This tests the
+    /// cancellation plumbing, not OCR cancellation specifically (which is
+    /// covered by `formats::ocr::tests::recognise_with_cancel_returns_cancelled_when_token_pre_cancelled`,
+    /// `formats::image::tests::image_adapter_open_returns_cancelled_when_token_pre_cancelled`,
+    /// and `formats::docx::tests::docx_adapter_open_returns_cancelled_when_token_pre_cancelled`).
+    #[test]
+    fn a_pre_cancelled_job_returns_cancelled_and_leaves_jobs_empty() {
+        let session = Session::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.png");
 
-            // Create an image with text the OCR engine can read.
-            let image = crate::formats::ocr::test_support::text_image("SECRET");
-            image.save(&path).unwrap();
+        // Create an image with text the OCR engine can read.
+        let image = crate::formats::ocr::test_support::text_image("SECRET");
+        image.save(&path).unwrap();
 
-            // Add a rule that matches the text in the image.
-            session
-                .rules
-                .lock()
-                .expect("rules")
-                .push(crate::models::RedactionRule {
-                    id: "r1".to_string(),
-                    name: "secret".to_string(),
-                    pattern: "SECRET".to_string(),
-                    match_type: crate::models::MatchType::Literal,
-                    case_sensitive: true,
-                    whole_word: false,
-                    enabled: true,
-                    replacement: None,
-                    category: crate::models::RuleCategory::Custom,
-                    priority: 0,
-                    confidence: None,
-                    label: None,
-                    ..Default::default()
-                });
+        // Add a rule that matches the text in the image.
+        session
+            .rules
+            .lock()
+            .expect("rules")
+            .push(crate::models::RedactionRule {
+                id: "r1".to_string(),
+                name: "secret".to_string(),
+                pattern: "SECRET".to_string(),
+                match_type: crate::models::MatchType::Literal,
+                case_sensitive: true,
+                whole_word: false,
+                enabled: true,
+                replacement: None,
+                category: crate::models::RuleCategory::Custom,
+                priority: 0,
+                confidence: None,
+                label: None,
+                ..Default::default()
+            });
 
-            let cancel = crate::engine::pipeline::CancelToken::new();
-            cancel.cancel();
-            session.jobs.lock().expect("jobs").insert("job-ocr-cancelled".to_string(), cancel);
+        let cancel = crate::engine::pipeline::CancelToken::new();
+        cancel.cancel();
+        session
+            .jobs
+            .lock()
+            .expect("jobs")
+            .insert("job-ocr-cancelled".to_string(), cancel);
 
-            let request = RedactionRequest {
-                document_id: path.to_string_lossy().to_string(),
-                mode: crate::models::RedactionMode::Irreversible,
-                replacement_tag: "[REDACTED]".to_string(),
-                output_path: dir.path().join("out.png").to_string_lossy().to_string(),
-                password: None,
-                format_options: crate::formats::FormatOptions::default(),
-                replacement_mode: None,
-                ocr_enabled: true,
-                placeholder_config: None,
+        let request = RedactionRequest {
+            document_id: path.to_string_lossy().to_string(),
+            mode: crate::models::RedactionMode::Irreversible,
+            replacement_tag: "[REDACTED]".to_string(),
+            output_path: dir.path().join("out.png").to_string_lossy().to_string(),
+            password: None,
+            format_options: crate::formats::FormatOptions::default(),
+            replacement_mode: None,
+            ocr_enabled: true,
+            placeholder_config: None,
             residual_warnings_enabled: true,
             residual_name_threshold: 2,
-            };
+        };
 
-            let result = apply_redactions_impl(request, "job-ocr-cancelled", &session);
-                    assert!(matches!(result, Err(RedactifyError::Cancelled)));
-            assert!(session.jobs.lock().expect("jobs").is_empty());
-        }
+        let result = apply_redactions_impl(request, "job-ocr-cancelled", &session);
+        assert!(matches!(result, Err(RedactifyError::Cancelled)));
+        assert!(session.jobs.lock().expect("jobs").is_empty());
+    }
 
     #[test]
     fn a_scan_cancelled_from_another_thread_mid_flight_returns_cancelled() {
@@ -703,8 +751,8 @@ mod tests {
                 ..Default::default()
             });
 
-        let result = scan_document_impl(path.to_str().unwrap(), "job-loc", &session)
-            .expect("the scan runs");
+        let result =
+            scan_document_impl(path.to_str().unwrap(), "job-loc", &session).expect("the scan runs");
         assert_eq!(result.matches.len(), 2);
         let mut locations = result
             .matches
@@ -996,7 +1044,8 @@ mod tests {
         let password = "correct-horse-battery";
         let request = reversible_request(&input, &output, Some(password));
 
-        let response = apply_redactions_impl(request, "job-2", &session).expect("the job should run");
+        let response =
+            apply_redactions_impl(request, "job-2", &session).expect("the job should run");
         assert_eq!(response.match_count, 1, "the rule should match once");
 
         let redacted = std::fs::read_to_string(&output).expect("the output");
@@ -1039,7 +1088,8 @@ mod tests {
         let mut request = reversible_request(&input, &output, None);
         request.mode = crate::models::RedactionMode::Irreversible;
 
-        apply_redactions_impl(request, "job-1", &session).expect("an irreversible job needs no password");
+        apply_redactions_impl(request, "job-1", &session)
+            .expect("an irreversible job needs no password");
 
         assert!(output.is_file());
         assert!(
@@ -1168,7 +1218,11 @@ mod tests {
             .get(output.to_string_lossy().as_ref())
             .cloned()
             .expect("tags for the output");
-        assert_eq!(recorded.tags(), vec!["[SECOND]"], "the newest job's tags win");
+        assert_eq!(
+            recorded.tags(),
+            vec!["[SECOND]"],
+            "the newest job's tags win"
+        );
 
         // The text on disk no longer contains the first tag, so a verifier
         // holding the first job's tags would report a residual match for
@@ -1444,12 +1498,8 @@ mod tests {
         request.replacement_mode = Some(ReplacementMode::Labelled {
             prefix: crate::engine::replacement::DEFAULT_LABEL_PREFIX.to_string(),
         });
-        apply_redactions_impl(
-            request,
-            "job-docx-rehydrate-fit",
-            &session,
-        )
-        .expect("the job should run");
+        apply_redactions_impl(request, "job-docx-rehydrate-fit", &session)
+            .expect("the job should run");
         let fitted = docx_members(&redacted);
         let body = |members: &[(String, Vec<u8>)]| {
             members
@@ -1469,7 +1519,10 @@ mod tests {
         let response = ai_assisted_restore_impl(
             &AiRestoreRequest {
                 returned_path: redacted.to_string_lossy().to_string(),
-                recovery_path: redacted.with_extension("docx.rcpt").to_string_lossy().to_string(),
+                recovery_path: redacted
+                    .with_extension("docx.rcpt")
+                    .to_string_lossy()
+                    .to_string(),
                 password: password.into(),
                 output_path: restored.to_string_lossy().to_string(),
                 decisions: Vec::new(),
@@ -1525,9 +1578,17 @@ mod tests {
             .collect();
 
         assert_eq!(
-            check_restore_match_impl(&redacted.to_string_lossy(), &container_text, password, &session)
-                .expect("the check should run"),
-            RestoreMatch { matches: true, rehydration_capable: true },
+            check_restore_match_impl(
+                &redacted.to_string_lossy(),
+                &container_text,
+                password,
+                &session
+            )
+            .expect("the check should run"),
+            RestoreMatch {
+                matches: true,
+                rehydration_capable: true
+            },
             "the untouched redacted document is the one the container was made for"
         );
 
@@ -1537,16 +1598,32 @@ mod tests {
         bytes.push(b' ');
         std::fs::write(&edited, bytes).expect("the edited copy");
         assert_eq!(
-            check_restore_match_impl(&edited.to_string_lossy(), &container_text, password, &session)
-                .expect("the check should run"),
-            RestoreMatch { matches: false, rehydration_capable: true },
+            check_restore_match_impl(
+                &edited.to_string_lossy(),
+                &container_text,
+                password,
+                &session
+            )
+            .expect("the check should run"),
+            RestoreMatch {
+                matches: false,
+                rehydration_capable: true
+            },
             "an edited document must be reported before any restore"
         );
 
-        assert!(matches!(
-            check_restore_match_impl(&edited.to_string_lossy(), &container_text, "wrong-password", &session),
-            Err(RedactifyError::AuthenticationFailed)
-        ), "a wrong password is refused, as a restore would refuse it");
+        assert!(
+            matches!(
+                check_restore_match_impl(
+                    &edited.to_string_lossy(),
+                    &container_text,
+                    "wrong-password",
+                    &session
+                ),
+                Err(RedactifyError::AuthenticationFailed)
+            ),
+            "a wrong password is refused, as a restore would refuse it"
+        );
 
         let mut after: Vec<_> = std::fs::read_dir(directory.path())
             .expect("listing")
@@ -1635,7 +1712,8 @@ mod tests {
         // must still return every part to its original bytes.
         let reversible = directory.path().join("reversible.docx");
         let request = reversible_request(&input, &reversible, Some(password));
-        apply_redactions_impl(request, "job-docx-reversible", &session).expect("the job should run");
+        apply_redactions_impl(request, "job-docx-reversible", &session)
+            .expect("the job should run");
 
         let recorded = docx_members(&reversible);
         assert!(
@@ -1692,7 +1770,10 @@ mod def4_evidence {
     use super::*;
     use crate::commands::document::open_document_impl;
 
-    fn scan(body: &str, rules: Vec<crate::models::RedactionRule>) -> (Session, ScanResult, tempfile::TempDir) {
+    fn scan(
+        body: &str,
+        rules: Vec<crate::models::RedactionRule>,
+    ) -> (Session, ScanResult, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("doc.txt");
         std::fs::write(&path, body).unwrap();
@@ -1723,26 +1804,54 @@ mod def4_evidence {
             .into_iter()
             .find(|rule| rule.id.ends_with("fin-credit-card"))
             .unwrap();
-        let (_s, result, _d) = scan("Pay 4111 1111 1111 1111 or 4111 1111 1111 1112.", vec![card]);
+        let (_s, result, _d) = scan(
+            "Pay 4111 1111 1111 1111 or 4111 1111 1111 1112.",
+            vec![card],
+        );
         let bands: Vec<(&str, &str)> = result
             .matches
             .iter()
-            .map(|m| (m.confidence_band.as_deref().unwrap(), m.confidence_kind.as_deref().unwrap()))
+            .map(|m| {
+                (
+                    m.confidence_band.as_deref().unwrap(),
+                    m.confidence_kind.as_deref().unwrap(),
+                )
+            })
             .collect();
         assert_eq!(bands, [("high", "validator"), ("medium", "validator")]);
         assert_eq!(result.matches[0].preset_id.as_deref(), Some("financial"));
-        assert_eq!(result.matches[0].category, Some(crate::models::RuleCategory::Financial));
+        assert_eq!(
+            result.matches[0].category,
+            Some(crate::models::RuleCategory::Financial)
+        );
     }
 
     #[test]
     fn evidence_masks_the_value_and_withholds_a_literal_pattern() {
-        let (session, result, _d) = scan("Write to Ana Lima about Omar soon.", vec![literal("Ana Lima"), crate::models::RedactionRule { id: "o".into(), ..literal("Omar") }]);
+        let (session, result, _d) = scan(
+            "Write to Ana Lima about Omar soon.",
+            vec![
+                literal("Ana Lima"),
+                crate::models::RedactionRule {
+                    id: "o".into(),
+                    ..literal("Omar")
+                },
+            ],
+        );
         assert_eq!(result.matches[0].confidence_band.as_deref(), Some("low"));
         let evidence = get_match_evidence_impl(&result.matches[0].match_id, &session).unwrap();
         assert_eq!(evidence.pattern_kind, "literal");
         assert_eq!(evidence.pattern, None, "a literal pattern is the value");
-        assert!(evidence.context_excerpt.contains("Write to"), "{}", evidence.context_excerpt);
-        assert!(!evidence.context_excerpt.contains("Ana") && !evidence.context_excerpt.contains("Omar"), "{}", evidence.context_excerpt);
+        assert!(
+            evidence.context_excerpt.contains("Write to"),
+            "{}",
+            evidence.context_excerpt
+        );
+        assert!(
+            !evidence.context_excerpt.contains("Ana") && !evidence.context_excerpt.contains("Omar"),
+            "{}",
+            evidence.context_excerpt
+        );
         let json = serde_json::to_string(&evidence).unwrap();
         assert!(!json.contains("Ana Lima"), "{json}");
     }
@@ -1754,4 +1863,3 @@ mod def4_evidence {
         assert!(get_match_evidence_impl(&result.matches[0].match_id, &session).is_err());
     }
 }
-

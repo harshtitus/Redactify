@@ -5,9 +5,9 @@
  * Oracle: Independent - verifies behavior via DOM state
  */
 
-import { render, screen } from '@testing-library/react';
-import { VerificationPanel } from './VerificationPanel';
-import type { VerificationReport } from '../../types/redaction';
+import { render, screen } from "@testing-library/react";
+import { VerificationPanel } from "./VerificationPanel";
+import type { VerificationReport } from "../../types/redaction";
 // Technique: requirements_based_testing
 // Oracle: Independent - verifies output via independent text comparison
 // Technique: equivalence_partitioning
@@ -19,12 +19,11 @@ import type { VerificationReport } from '../../types/redaction';
 
 // Oracle: Independent - verifies behavior via DOM state
 
-
-describe('VerificationPanel', () => {
+describe("VerificationPanel", () => {
   // Requirement: UI-002
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies status text via screen query
-  test('OUTPUT_VALIDATION: UI-002: shows passed state', () => {
+  test("OUTPUT_VALIDATION: UI-002: shows passed state", () => {
     const report: VerificationReport = {
       passed: true,
       checked_rules: 1,
@@ -35,12 +34,7 @@ describe('VerificationPanel', () => {
       warnings: [],
     };
 
-    render(<VerificationPanel
-      report={report}
-      onRun={() => {}}
-      busy={false}
-      canRun={true}
-    />);
+    render(<VerificationPanel report={report} onRun={() => {}} busy={false} canRun={true} />);
 
     // The panel shows multiple checks; verify the overall status
     // Use getAllByText since there are multiple VERIFIED badges
@@ -54,7 +48,7 @@ describe('VerificationPanel', () => {
   // Requirement: UI-002
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies status text and warning via screen query
-  test('OUTPUT_VALIDATION: UI-002: shows failed state', () => {
+  test("OUTPUT_VALIDATION: UI-002: shows failed state", () => {
     const report: VerificationReport = {
       passed: false,
       checked_rules: 1,
@@ -62,20 +56,15 @@ describe('VerificationPanel', () => {
       metadata_checked: true,
       raw_content_checked: true,
       ocr_checked: false,
-      warnings: [{ code: 'RESIDUAL_MATCH', count: 1, message: 'Residual match found' }],
+      warnings: [{ code: "RESIDUAL_MATCH", count: 1, message: "Residual match found" }],
     };
 
-    render(<VerificationPanel
-      report={report}
-      onRun={() => {}}
-      busy={false}
-      canRun={true}
-    />);
+    render(<VerificationPanel report={report} onRun={() => {}} busy={false} canRun={true} />);
 
     // Use getAllByText since there are multiple FAILED badges
     const failedBadges = screen.getAllByText(/FAILED/i);
     expect(failedBadges.length).toBeGreaterThan(0);
     expect(screen.getByText(/1 remaining/i)).toBeInTheDocument();
-    expect(screen.getByText('Residual match found')).toBeInTheDocument();
+    expect(screen.getByText("Residual match found")).toBeInTheDocument();
   });
 });

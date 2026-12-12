@@ -27,7 +27,8 @@ fn checked(name: &str, expected: &str) -> PathBuf {
         .unwrap_or_else(|error| panic!("{name} is required at {}: {error}", path.display()));
     let actual = format!("{:x}", Sha256::digest(&bytes));
     assert_eq!(
-        actual, expected,
+        actual,
+        expected,
         "{} is not the reference document (see docs/CLAUDE_BUILD_HASHES.md)",
         path.display()
     );

@@ -179,7 +179,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
         // A missing value keeps the previous behaviour rather than flipping a
         // user's choice: the settings file predates both fields.
         caseSensitiveDefault: loaded.settings.case_sensitive_default ?? false,
-    showMatchEvidence: loaded.settings.show_match_evidence ?? false,
+        showMatchEvidence: loaded.settings.show_match_evidence ?? false,
         formatOptions: storedFormatOptions,
         labelPrefix: loaded.settings.label_prefix ?? DEFAULT_LABEL_PREFIX,
         theme,

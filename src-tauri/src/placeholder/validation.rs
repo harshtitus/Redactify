@@ -224,17 +224,31 @@ mod d100_locked_config {
     fn every_other_knob_is_locked() {
         let base = PlaceholderConfig::default();
         let variants = [
-            PlaceholderConfig { separator: "_".to_string(), ..base.clone() },
-            PlaceholderConfig { sequence_width: 6, ..base.clone() },
-            PlaceholderConfig { grouping_policy: "per_occurrence".to_string(), ..base.clone() },
             PlaceholderConfig {
-                categories: [("default".to_string(), "THING".to_string())].into_iter().collect(),
+                separator: "_".to_string(),
+                ..base.clone()
+            },
+            PlaceholderConfig {
+                sequence_width: 6,
+                ..base.clone()
+            },
+            PlaceholderConfig {
+                grouping_policy: "per_occurrence".to_string(),
+                ..base.clone()
+            },
+            PlaceholderConfig {
+                categories: [("default".to_string(), "THING".to_string())]
+                    .into_iter()
+                    .collect(),
                 ..base.clone()
             },
         ];
         for variant in variants {
-            assert_eq!(locked_config(&variant, "RDT").unwrap_err().code(), "INVALID_SETTINGS", "{variant:?}");
+            assert_eq!(
+                locked_config(&variant, "RDT").unwrap_err().code(),
+                "INVALID_SETTINGS",
+                "{variant:?}"
+            );
         }
     }
 }
-

@@ -99,7 +99,8 @@ impl ValueKeys {
                 if !matched.contains(&span.rule_id) {
                     matched.push(span.rule_id.clone());
                 }
-                keys.by_span.insert((segment_id.clone(), span.start, span.end), key);
+                keys.by_span
+                    .insert((segment_id.clone(), span.start, span.end), key);
             }
         }
         keys
@@ -198,7 +199,11 @@ impl LabelNumbers {
             ) {
                 found += 1;
                 let bare = crate::placeholder::identifier::unbracketed(&token);
-                if let Some(number) = bare.rsplit('-').next().and_then(|n| n.parse::<usize>().ok()) {
+                if let Some(number) = bare
+                    .rsplit('-')
+                    .next()
+                    .and_then(|n| n.parse::<usize>().ok())
+                {
                     self.reserved.insert(number);
                 }
             }

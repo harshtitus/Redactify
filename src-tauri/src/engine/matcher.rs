@@ -90,7 +90,11 @@ pub fn compile_rule(rule: &RedactionRule) -> Result<Option<Regex>> {
         // prefix meets a word boundary (probe1b matched 1 of 4), while the
         // inline (?im) form matches all four (probe2), so the flags are
         // written into the pattern.
-        let flags = if !rule.case_sensitive { "(?im)" } else { "(?m)" };
+        let flags = if !rule.case_sensitive {
+            "(?im)"
+        } else {
+            "(?m)"
+        };
         let compiled = build(&format!("{flags}{}", rule.pattern))?;
         return Ok(Some(compiled));
     }
@@ -111,7 +115,11 @@ pub fn compile_rule(rule: &RedactionRule) -> Result<Option<Regex>> {
         body = whole_word_wrap(&normalized_pattern, &body);
     }
 
-    let flags = if !rule.case_sensitive { "(?im)" } else { "(?m)" };
+    let flags = if !rule.case_sensitive {
+        "(?im)"
+    } else {
+        "(?m)"
+    };
     let compiled = build(&format!("{flags}{body}"))?;
     Ok(Some(compiled))
 }
@@ -172,7 +180,11 @@ fn word_bounds(text: &str, start: usize, end: usize) -> (usize, usize) {
 }
 
 /// Find every match of every rule in `text`.
-pub fn find_matches(text: &str, rules: &[RedactionRule], cancel: &CancelToken) -> Result<Vec<MatchSpan>> {
+pub fn find_matches(
+    text: &str,
+    rules: &[RedactionRule],
+    cancel: &CancelToken,
+) -> Result<Vec<MatchSpan>> {
     // Matching runs on the NFC form so a rule written `é` matches a document
     // that stores `e` + U+0301 (TRD section 15, UI spec section 23). Every span
     // is mapped back to the original bytes before it leaves this function, so a
@@ -200,8 +212,7 @@ pub fn find_matches(text: &str, rules: &[RedactionRule], cancel: &CancelToken) -
                 // fancy-regex yields Result<Captures>: an error is a pattern
                 // fault, mapped like a compile fault (it cannot be a text
                 // fault, so failing the job is the safe outcome).
-                let captures = captured
-                    .map_err(match_error)?;
+                let captures = captured.map_err(match_error)?;
                 let Some(found) = captures.get(group) else {
                     continue;
                 };
@@ -234,8 +245,7 @@ pub fn find_matches(text: &str, rules: &[RedactionRule], cancel: &CancelToken) -
         let mut previous_end = 0;
         for found in pattern.find_iter(haystack) {
             cancel.check()?;
-            let found =
-                found.map_err(match_error)?;
+            let found = found.map_err(match_error)?;
             if found.end() == found.start() {
                 // A zero-width match has nothing to redact.
                 continue;
@@ -321,7 +331,8 @@ mod tests {
     #[test]
     fn word_extension_respects_multibyte_characters() {
         let cancel = CancelToken::new();
-        let spans = find_matches("é café naïveté", &[literal("r", "af")], &cancel).expect("matches");
+        let spans =
+            find_matches("é café naïveté", &[literal("r", "af")], &cancel).expect("matches");
         assert_eq!(spans[0].text, "café");
     }
 
@@ -374,7 +385,8 @@ mod tests {
     #[test]
     fn ascii_matching_is_unchanged_by_normalisation() {
         let cancel = CancelToken::new();
-        let spans = find_matches("a Proposal here", &[literal("r", "Proposal")], &cancel).expect("matches");
+        let spans =
+            find_matches("a Proposal here", &[literal("r", "Proposal")], &cancel).expect("matches");
         assert_eq!(spans.len(), 1);
         assert_eq!(spans[0].text, "Proposal");
         assert_eq!((spans[0].start, spans[0].end), (2, 10));
@@ -573,9 +585,18 @@ mod dev5_bounded_execution {
             .expect_err("the limit stops it");
         let elapsed = started.elapsed();
         assert_eq!(error.code(), "REGEX_ERROR");
-        assert!(error.to_string().contains("too much backtracking"), "{error}");
-        assert!(!error.to_string().contains("aaaa"), "the text is not echoed");
-        assert!(elapsed < std::time::Duration::from_secs(10), "took {elapsed:?}");
+        assert!(
+            error.to_string().contains("too much backtracking"),
+            "{error}"
+        );
+        assert!(
+            !error.to_string().contains("aaaa"),
+            "the text is not echoed"
+        );
+        assert!(
+            elapsed < std::time::Duration::from_secs(10),
+            "took {elapsed:?}"
+        );
     }
 
     #[test]
@@ -596,4 +617,3 @@ mod dev5_bounded_execution {
         assert!(COMPILED_SIZE_LIMIT > 0 && DFA_SIZE_LIMIT > 0);
     }
 }
-

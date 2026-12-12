@@ -29,9 +29,7 @@ use std::sync::OnceLock;
 use pdfium_render::prelude::*;
 
 use crate::error::{RedactifyError, Result};
-use crate::formats::traits::{
-    ContentSegment, DocumentAdapter, RestorePair, UnsupportedContent,
-};
+use crate::formats::traits::{ContentSegment, DocumentAdapter, RestorePair, UnsupportedContent};
 use crate::models::{BoundingBox, DocumentLocation};
 
 /// Operator override for the library's folder, mirroring `REDACTIFY_OCR_MODELS`.
@@ -46,7 +44,10 @@ fn library_dirs() -> Vec<PathBuf> {
         dirs.push(PathBuf::from(dir));
     }
     dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium"));
-    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) {
+    if let Some(exe_dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+    {
         dirs.push(exe_dir.join("pdfium"));
     }
     dirs
@@ -178,7 +179,12 @@ impl DocumentAdapter for PdfRehydrationAdapter {
                 content: text.clone(),
                 location: DocumentLocation::Pdf {
                     page: *number,
-                    bounds: BoundingBox { x: 0.0, y: 0.0, width: 0.0, height: 0.0 },
+                    bounds: BoundingBox {
+                        x: 0.0,
+                        y: 0.0,
+                        width: 0.0,
+                        height: 0.0,
+                    },
                 },
                 segment_type: "pdf_text".to_string(),
             })
@@ -196,7 +202,10 @@ impl DocumentAdapter for PdfRehydrationAdapter {
         restored_text: &str,
         pairs: &[RestorePair],
     ) -> Result<()> {
-        let Some(number) = segment_id.strip_prefix("page").and_then(|n| n.parse::<u32>().ok()) else {
+        let Some(number) = segment_id
+            .strip_prefix("page")
+            .and_then(|n| n.parse::<u32>().ok())
+        else {
             return Ok(());
         };
         let Some((_, content)) = self.pages.iter().find(|(n, _)| *n == number) else {
@@ -227,7 +236,8 @@ impl DocumentAdapter for PdfRehydrationAdapter {
                 continue;
             };
             let placed = apply_edits(&mut document, &mut page, edits)?;
-            self.unplaced.set(self.unplaced.get() + edits.len().saturating_sub(placed));
+            self.unplaced
+                .set(self.unplaced.get() + edits.len().saturating_sub(placed));
         }
         document
             .save_to_file(destination)
@@ -236,7 +246,11 @@ impl DocumentAdapter for PdfRehydrationAdapter {
     }
 
     fn unsupported_content(&self) -> Vec<UnsupportedContent> {
-        let blank = self.pages.iter().filter(|(_, text)| text.trim().is_empty()).count();
+        let blank = self
+            .pages
+            .iter()
+            .filter(|(_, text)| text.trim().is_empty())
+            .count();
         if blank == 0 {
             return Vec::new();
         }
@@ -269,12 +283,20 @@ fn plan_object_changes(page: &PdfPage<'_>, edits: &[PageEdit]) -> (Vec<ObjectCha
     let mut placed = 0usize;
     let objects = page.objects();
     for index in 0..objects.len() {
-        let Ok(object) = objects.get(index) else { continue };
-        let Some(text_object) = object.as_text_object() else { continue };
+        let Ok(object) = objects.get(index) else {
+            continue;
+        };
+        let Some(text_object) = object.as_text_object() else {
+            continue;
+        };
         let text = text_object.text();
         // Every approved tag in this object, left to right.
         let mut hits: Vec<(usize, &PageEdit)> = Vec::new();
-        for tag in edits.iter().map(|edit| edit.tag.as_str()).collect::<std::collections::BTreeSet<_>>() {
+        for tag in edits
+            .iter()
+            .map(|edit| edit.tag.as_str())
+            .collect::<std::collections::BTreeSet<_>>()
+        {
             for (start, _) in text.match_indices(tag) {
                 let counter = seen.entry(tag).or_default();
                 let occurrence = *counter;
@@ -322,7 +344,10 @@ fn system_font_bytes(family: &str, bold: bool, italic: bool) -> Option<Vec<u8>> 
         properties.style = Style::Italic;
     }
     let handle = SystemSource::new()
-        .select_best_match(&[FamilyName::Title(name.to_string()), FamilyName::SansSerif], &properties)
+        .select_best_match(
+            &[FamilyName::Title(name.to_string()), FamilyName::SansSerif],
+            &properties,
+        )
         .ok()?;
     let font = handle.load().ok()?;
     font.copy_font_data().map(|data| data.as_ref().clone())
@@ -342,8 +367,12 @@ fn apply_edits<'a>(
         std::collections::HashMap::new();
 
     for change in changes {
-        let Ok(mut object) = page.objects_mut().get(change.index) else { continue };
-        let Some(text_object) = object.as_text_object_mut() else { continue };
+        let Ok(mut object) = page.objects_mut().get(change.index) else {
+            continue;
+        };
+        let Some(text_object) = object.as_text_object_mut() else {
+            continue;
+        };
 
         // A font that is not embedded is resolved by name at draw time, so
         // `set_text` can write any letter. An embedded subset holds only the
@@ -357,7 +386,10 @@ fn apply_edits<'a>(
         let family = text_object.font().family();
         let bold = matches!(
             text_object.font().weight(),
-            Ok(PdfFontWeight::Weight600 | PdfFontWeight::Weight700Bold | PdfFontWeight::Weight800 | PdfFontWeight::Weight900)
+            Ok(PdfFontWeight::Weight600
+                | PdfFontWeight::Weight700Bold
+                | PdfFontWeight::Weight800
+                | PdfFontWeight::Weight900)
         );
         let italic = text_object.font().is_italic();
         let size = text_object.unscaled_font_size();
@@ -368,9 +400,12 @@ fn apply_edits<'a>(
         let token = match fallback.get(&key) {
             Some(token) => *token,
             None => {
-                let token = match system_font_bytes(&family, bold, italic)
-                    .and_then(|bytes| document.fonts_mut().load_true_type_from_bytes(&bytes, wide).ok())
-                {
+                let token = match system_font_bytes(&family, bold, italic).and_then(|bytes| {
+                    document
+                        .fonts_mut()
+                        .load_true_type_from_bytes(&bytes, wide)
+                        .ok()
+                }) {
                     Some(token) => token,
                     None => document.fonts_mut().helvetica(),
                 };
@@ -395,7 +430,8 @@ fn apply_edits<'a>(
             .remove_object(object)
             .map_err(|_| RedactifyError::CorruptedDocument)?;
     }
-    page.regenerate_content().map_err(|_| RedactifyError::CorruptedDocument)?;
+    page.regenerate_content()
+        .map_err(|_| RedactifyError::CorruptedDocument)?;
     Ok(placed)
 }
 
@@ -404,7 +440,10 @@ mod tests {
     use super::*;
 
     fn pair(tag: &str, original: &str) -> RestorePair {
-        RestorePair { tag: tag.to_string(), original: original.to_string() }
+        RestorePair {
+            tag: tag.to_string(),
+            original: original.to_string(),
+        }
     }
 
     #[test]
@@ -414,7 +453,11 @@ mod tests {
         let edits = PdfRehydrationAdapter::plan_edits(
             content,
             restored,
-            &[pair("[T1]", "one"), pair("[T2]", "two"), pair("[T1]", "one")],
+            &[
+                pair("[T1]", "one"),
+                pair("[T2]", "two"),
+                pair("[T1]", "one"),
+            ],
         );
         let indexes: Vec<(&str, usize)> = edits.iter().map(|e| (e.tag.as_str(), e.index)).collect();
         assert_eq!(indexes, vec![("[T1]", 0), ("[T2]", 0), ("[T1]", 1)]);

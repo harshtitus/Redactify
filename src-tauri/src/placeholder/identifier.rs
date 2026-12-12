@@ -91,7 +91,11 @@ pub fn validate_identifier(identifier: &str, config: &PlaceholderConfig) -> Resu
     let expected_prefix = if config.prefix.is_empty() {
         String::new()
     } else {
-        format!("{prefix}{separator}", prefix = config.prefix, separator = separator)
+        format!(
+            "{prefix}{separator}",
+            prefix = config.prefix,
+            separator = separator
+        )
     };
     let Some(rest) = identifier.strip_prefix(&expected_prefix) else {
         return Err(RedactifyError::InvalidSettings(
@@ -106,9 +110,7 @@ pub fn validate_identifier(identifier: &str, config: &PlaceholderConfig) -> Resu
         .next()
         .ok_or_else(|| invalid("the placeholder identifier has no sequence segment"))?;
     if segments.next().is_some() {
-        return Err(invalid(
-            "the placeholder identifier has too many segments",
-        ));
+        return Err(invalid("the placeholder identifier has too many segments"));
     }
     if !is_valid_category(category) {
         return Err(invalid(
@@ -137,7 +139,10 @@ mod tests {
 
     #[test]
     fn builds_the_recommended_format() {
-        assert_eq!(build_identifier(&config(), "PERSON", 1), "[RDT-PERSON-0001]");
+        assert_eq!(
+            build_identifier(&config(), "PERSON", 1),
+            "[RDT-PERSON-0001]"
+        );
         assert_eq!(
             build_identifier(&config(), "PERSON", 42),
             "[RDT-PERSON-0042]"
@@ -178,7 +183,10 @@ mod tests {
             "RDT-PERSON-AB",
             "RDT-PER SON-001",
         ] {
-            assert!(validate_identifier(bad, &config).is_err(), "{bad:?} must be rejected");
+            assert!(
+                validate_identifier(bad, &config).is_err(),
+                "{bad:?} must be rejected"
+            );
         }
     }
 

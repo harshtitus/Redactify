@@ -6,8 +6,8 @@
  * Technique: equivalence_partitioning
  */
 
-import { render, screen } from '@testing-library/react';
-import { ErrorBoundary } from './ErrorBoundary';
+import { render, screen } from "@testing-library/react";
+import { ErrorBoundary } from "./ErrorBoundary";
 // Technique: error_guessing
 // Oracle: Independent - verifies output via independent text comparison
 // Technique: equivalence_partitioning
@@ -19,33 +19,34 @@ import { ErrorBoundary } from './ErrorBoundary';
 
 // Oracle: Independent - verifies behavior via DOM state
 
-
-describe('ErrorBoundary', () => {
+describe("ErrorBoundary", () => {
   // Requirement: UI-001
   // Technique: state_transition_testing
   // Oracle: Independent - verifies child rendering via screen query
-  test('UI-001: renders children when no error', () => {
+  test("UI-001: renders children when no error", () => {
     render(
       <ErrorBoundary>
         <div>Child content</div>
-      </ErrorBoundary>
+      </ErrorBoundary>,
     );
 
-    expect(screen.getByText('Child content')).toBeInTheDocument();
+    expect(screen.getByText("Child content")).toBeInTheDocument();
   });
 
   // Requirement: UI-001
   // Technique: error_guessing
   // Oracle: Independent - verifies fallback rendering via screen query
-  test('UI-001: renders fallback when error thrown', () => {
-    const ThrowError = () => { throw new Error('Test error'); };
+  test("UI-001: renders fallback when error thrown", () => {
+    const ThrowError = () => {
+      throw new Error("Test error");
+    };
 
     render(
       <ErrorBoundary>
         <ThrowError />
-      </ErrorBoundary>
+      </ErrorBoundary>,
     );
 
-    expect(screen.getByText('The interface stopped responding')).toBeInTheDocument();
+    expect(screen.getByText("The interface stopped responding")).toBeInTheDocument();
   });
 });

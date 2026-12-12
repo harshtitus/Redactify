@@ -26,7 +26,8 @@ export type PlaceholderStatus =
   | "unsupported_location";
 
 /** The overall reconciliation outcome (TRD 1.3 section 45.10). */
-export type ReconciliationStatus = "ready" | "ready_with_warnings" | "requires_user_review" | "blocked";
+export type ReconciliationStatus =
+  "ready" | "ready_with_warnings" | "requires_user_review" | "blocked";
 
 /** The analysis of one placeholder (TRD 1.3 section 45.9). */
 export interface PlaceholderReconciliationResult {
@@ -62,10 +63,7 @@ export interface ReconciliationReport {
 
 /** A user's decision about one placeholder (TRD 1.3 section 46.4). */
 export type ConflictDecision =
-  | "confirm_association"
-  | "reject_association"
-  | "leave_unresolved"
-  | "exclude_from_restoration";
+  "confirm_association" | "reject_association" | "leave_unresolved" | "exclude_from_restoration";
 
 /** One decision sent to the backend. It names placeholders, never values. */
 export interface RestorationDecision {
@@ -76,11 +74,7 @@ export interface RestorationDecision {
 
 /** The overall restoration outcome (TRD 1.3 section 46.5). */
 export type RestorationStatus =
-  | "complete"
-  | "complete_with_warnings"
-  | "partial"
-  | "failed"
-  | "cancelled";
+  "complete" | "complete_with_warnings" | "partial" | "failed" | "cancelled";
 
 /** How one decision was applied, as the report records it. */
 export interface RestorationDecisionRecord {

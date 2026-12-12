@@ -22,9 +22,18 @@ fn main() {
         .expect("REDACTIFY_REGIONS must be set")
         .split(';')
         .map(|text| {
-            let n: Vec<f64> = text.split(',').map(|v| v.trim().parse().expect("a number")).collect();
+            let n: Vec<f64> = text
+                .split(',')
+                .map(|v| v.trim().parse().expect("a number"))
+                .collect();
             assert_eq!(n.len(), 5, "page,x,y,width,height");
-            Region { page: n[0] as u32, x: n[1], y: n[2], width: n[3], height: n[4] }
+            Region {
+                page: n[0] as u32,
+                x: n[1],
+                y: n[2],
+                width: n[3],
+                height: n[4],
+            }
         })
         .collect();
     assert!(input.is_file(), "no such input: {}", input.display());
@@ -56,8 +65,16 @@ fn main() {
         verification.map(|v| v.passed),
         verification.map_or(0, |v| v.warnings.len())
     );
-    for warning in verification.map(|v| v.warnings.as_slice()).unwrap_or_default() {
+    for warning in verification
+        .map(|v| v.warnings.as_slice())
+        .unwrap_or_default()
+    {
         // Codes and the report's own sentences: they never carry content.
-        println!("  {} x{}: {}", warning.code, warning.count, warning.message.chars().take(160).collect::<String>());
+        println!(
+            "  {} x{}: {}",
+            warning.code,
+            warning.count,
+            warning.message.chars().take(160).collect::<String>()
+        );
     }
 }

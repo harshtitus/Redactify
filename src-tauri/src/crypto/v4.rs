@@ -89,7 +89,9 @@ pub fn canonical_json<T: serde::Serialize>(value: &T) -> Result<Vec<u8>> {
                 }
                 serde_json::Value::Object(out)
             }
-            serde_json::Value::Array(items) => serde_json::Value::Array(items.into_iter().map(sorted).collect()),
+            serde_json::Value::Array(items) => {
+                serde_json::Value::Array(items.into_iter().map(sorted).collect())
+            }
             other => other,
         }
     }
@@ -228,7 +230,8 @@ pub fn encrypt(payload: &[u8], password: &str, params: KdfParams) -> Result<Vec<
         suite: SUITE.to_string(),
     };
     let header_json = serde_json::to_vec(&header).map_err(|_| RedactifyError::EncryptionError)?;
-    let header_len = u32::try_from(header_json.len()).map_err(|_| RedactifyError::EncryptionError)?;
+    let header_len =
+        u32::try_from(header_json.len()).map_err(|_| RedactifyError::EncryptionError)?;
 
     let mut container = Vec::with_capacity(64 + header_json.len() + payload.len());
     container.extend_from_slice(MAGIC);
@@ -255,7 +258,9 @@ pub fn encrypt(payload: &[u8], password: &str, params: KdfParams) -> Result<Vec<
 
 /// Whether `container` is a format 4 envelope (without validating it).
 pub fn is_v4(container: &[u8]) -> bool {
-    container.len() > MAGIC.len() && &container[..MAGIC.len()] == MAGIC && container[MAGIC.len()] == ENVELOPE_V4
+    container.len() > MAGIC.len()
+        && &container[..MAGIC.len()] == MAGIC
+        && container[MAGIC.len()] == ENVELOPE_V4
 }
 
 /// Parse and validate a format 4 header without any key derivation.
@@ -367,7 +372,9 @@ mod tests {
         let salt: Vec<u8> = (0x00u8..=0x0c).collect();
         let info: Vec<u8> = (0xf0u8..=0xf9).collect();
         let mut okm = [0u8; 42];
-        Hkdf::<Sha256>::new(Some(&salt), &ikm).expand(&info, &mut okm).unwrap();
+        Hkdf::<Sha256>::new(Some(&salt), &ikm)
+            .expand(&info, &mut okm)
+            .unwrap();
         assert_eq!(
             hex(&okm),
             "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"
@@ -389,13 +396,19 @@ mod tests {
     fn a_format_four_container_round_trips() {
         let container = encrypt(b"recovery payload", "pw", A2ID1_MIN).unwrap();
         assert!(is_v4(&container));
-        assert_eq!(decrypt(&container, "pw").unwrap().as_slice(), b"recovery payload");
+        assert_eq!(
+            decrypt(&container, "pw").unwrap().as_slice(),
+            b"recovery payload"
+        );
     }
 
     #[test]
     fn a_wrong_password_fails_authentication_without_plaintext() {
         let container = encrypt(b"secret", "right", A2ID1_MIN).unwrap();
-        assert!(matches!(decrypt(&container, "wrong"), Err(RedactifyError::AuthenticationFailed)));
+        assert!(matches!(
+            decrypt(&container, "wrong"),
+            Err(RedactifyError::AuthenticationFailed)
+        ));
     }
 
     /// D-73: the header MAC covers the manifest. Editing a header byte while
@@ -404,12 +417,18 @@ mod tests {
     fn an_edited_header_fails_the_header_mac() {
         let mut container = encrypt(b"payload", "pw", A2ID1_MIN).unwrap();
         let start = MAGIC.len() + 1 + 4;
-        let header_len = u32::from_le_bytes(container[MAGIC.len() + 1..start].try_into().unwrap()) as usize;
-        let header = std::str::from_utf8(&container[start..start + header_len]).unwrap().to_string();
+        let header_len =
+            u32::from_le_bytes(container[MAGIC.len() + 1..start].try_into().unwrap()) as usize;
+        let header = std::str::from_utf8(&container[start..start + header_len])
+            .unwrap()
+            .to_string();
         let at = header.find("\"nonce\":\"").unwrap() + "\"nonce\":\"".len();
         let flipped = if &header[at..=at] == "0" { "1" } else { "0" };
         container[start + at..start + at + 1].copy_from_slice(flipped.as_bytes());
-        assert!(matches!(decrypt(&container, "pw"), Err(RedactifyError::AuthenticationFailed)));
+        assert!(matches!(
+            decrypt(&container, "pw"),
+            Err(RedactifyError::AuthenticationFailed)
+        ));
     }
 
     #[test]
@@ -417,7 +436,10 @@ mod tests {
         let mut container = encrypt(b"payload", "pw", A2ID1_MIN).unwrap();
         let last = container.len() - 1;
         container[last] ^= 0xFF;
-        assert!(matches!(decrypt(&container, "pw"), Err(RedactifyError::AuthenticationFailed)));
+        assert!(matches!(
+            decrypt(&container, "pw"),
+            Err(RedactifyError::AuthenticationFailed)
+        ));
     }
 
     /// Section 48.5.4: anything outside the one allowed combination fails
@@ -428,14 +450,29 @@ mod tests {
         let good = encrypt(b"payload", "pw", A2ID1_MIN).unwrap();
         let (header, _) = parse_header(&good).unwrap();
         let mut forgeries: Vec<Header> = Vec::new();
-        forgeries.push(Header { suite: "RCS-0".into(), ..header.clone() });
-        forgeries.push(Header { kdf_profile: "a2id-0".into(), ..header.clone() });
-        forgeries.push(Header { format_version: 5, ..header.clone() });
+        forgeries.push(Header {
+            suite: "RCS-0".into(),
+            ..header.clone()
+        });
+        forgeries.push(Header {
+            kdf_profile: "a2id-0".into(),
+            ..header.clone()
+        });
+        forgeries.push(Header {
+            format_version: 5,
+            ..header.clone()
+        });
         let mut manifest = header.manifest.clone();
         manifest.insert("payload".into(), "redactify.recovery.payload/9".into());
-        forgeries.push(Header { manifest, ..header.clone() });
+        forgeries.push(Header {
+            manifest,
+            ..header.clone()
+        });
         // Below the a2id-1 floor: today's 19 MiB parameters.
-        forgeries.push(Header { kdf: KdfParams::default().into(), ..header.clone() });
+        forgeries.push(Header {
+            kdf: KdfParams::default().into(),
+            ..header.clone()
+        });
         for forged in forgeries {
             let json = serde_json::to_vec(&forged).unwrap();
             let mut container = Vec::new();
@@ -445,7 +482,10 @@ mod tests {
             container.extend_from_slice(&json);
             container.extend_from_slice(&[0u8; MAC_LEN + TAG_LEN + 8]);
             assert!(
-                matches!(decrypt(&container, "pw"), Err(RedactifyError::InvalidRecoveryFile)),
+                matches!(
+                    decrypt(&container, "pw"),
+                    Err(RedactifyError::InvalidRecoveryFile)
+                ),
                 "{forged:?} must be refused"
             );
         }
@@ -458,9 +498,24 @@ mod tests {
         let (header, end) = parse_header(&container).unwrap();
         let text = std::str::from_utf8(&container[MAGIC.len() + 5..end]).unwrap();
         assert!(!text.contains(' ') && !text.contains('\n'), "{text}");
-        let keys: Vec<&str> = ["format_version", "kdf", "kdf_profile", "manifest", "nonce", "salt", "suite"].to_vec();
-        let positions: Vec<usize> = keys.iter().map(|k| text.find(&format!("\"{k}\"")).unwrap()).collect();
-        assert!(positions.windows(2).all(|w| w[0] < w[1]), "keys not sorted: {text}");
+        let keys: Vec<&str> = [
+            "format_version",
+            "kdf",
+            "kdf_profile",
+            "manifest",
+            "nonce",
+            "salt",
+            "suite",
+        ]
+        .to_vec();
+        let positions: Vec<usize> = keys
+            .iter()
+            .map(|k| text.find(&format!("\"{k}\"")).unwrap())
+            .collect();
+        assert!(
+            positions.windows(2).all(|w| w[0] < w[1]),
+            "keys not sorted: {text}"
+        );
         assert_eq!(header.manifest, allowed_manifest());
     }
 
@@ -476,7 +531,10 @@ mod tests {
         container.extend_from_slice(&(padded.len() as u32).to_le_bytes());
         container.extend_from_slice(&padded);
         container.extend_from_slice(&[0u8; MAC_LEN + TAG_LEN + 8]);
-        assert!(matches!(decrypt(&container, "pw"), Err(RedactifyError::InvalidRecoveryFile)));
+        assert!(matches!(
+            decrypt(&container, "pw"),
+            Err(RedactifyError::InvalidRecoveryFile)
+        ));
     }
 
     #[test]
@@ -513,10 +571,16 @@ mod dev18_canonical {
         let mut first = std::collections::HashMap::new();
         let mut second = std::collections::HashMap::new();
         for key in ["zeta", "alpha", "mu", "beta"] {
-            first.insert(key.to_string(), serde_json::json!({"y": 1, "b": [ {"k": 2, "a": 3} ]}));
+            first.insert(
+                key.to_string(),
+                serde_json::json!({"y": 1, "b": [ {"k": 2, "a": 3} ]}),
+            );
         }
         for key in ["beta", "mu", "alpha", "zeta"] {
-            second.insert(key.to_string(), serde_json::json!({"b": [ {"a": 3, "k": 2} ], "y": 1}));
+            second.insert(
+                key.to_string(),
+                serde_json::json!({"b": [ {"a": 3, "k": 2} ], "y": 1}),
+            );
         }
         let a = canonical_json(&first).unwrap();
         assert_eq!(a, canonical_json(&second).unwrap());
@@ -530,8 +594,13 @@ mod dev18_canonical {
     fn the_manifest_names_the_mapping_version_the_validator_checks() {
         assert_eq!(
             allowed_manifest().get("mapping").map(String::as_str),
-            Some(format!("redactify.recovery.mapping/{}", crate::placeholder::MAPPING_VERSION).as_str())
+            Some(
+                format!(
+                    "redactify.recovery.mapping/{}",
+                    crate::placeholder::MAPPING_VERSION
+                )
+                .as_str()
+            )
         );
     }
 }
-

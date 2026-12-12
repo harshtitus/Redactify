@@ -41,12 +41,21 @@ export function describeParts(parts: PartsOutcome | undefined): string {
   const restored: string[] = [];
   if (parts.images_restored > 0) restored.push(plural(parts.images_restored, "image", "images"));
   if (parts.properties_restored > 0) {
-    restored.push(plural(parts.properties_restored, "document-properties part", "document-properties parts"));
+    restored.push(
+      plural(parts.properties_restored, "document-properties part", "document-properties parts"),
+    );
   }
   const missed: string[] = [];
-  if (parts.images_not_restored > 0) missed.push(plural(parts.images_not_restored, "image", "images"));
+  if (parts.images_not_restored > 0)
+    missed.push(plural(parts.images_not_restored, "image", "images"));
   if (parts.properties_not_restored > 0) {
-    missed.push(plural(parts.properties_not_restored, "document-properties part", "document-properties parts"));
+    missed.push(
+      plural(
+        parts.properties_not_restored,
+        "document-properties part",
+        "document-properties parts",
+      ),
+    );
   }
   let text = restored.length > 0 ? ` Also restored: ${restored.join(" and ")}.` : "";
   if (missed.length > 0) {

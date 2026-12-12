@@ -121,10 +121,7 @@ pub fn reconcile_document_impl(
     // format check above compares the document's declared format; this
     // compares the engine that wrote it.
     if let Some(meta) = &payload.format_metadata {
-        if !meta
-            .adapter
-            .eq_ignore_ascii_case(adapter.format_name())
-        {
+        if !meta.adapter.eq_ignore_ascii_case(adapter.format_name()) {
             report.warnings.push(format!(
                 "Adapter mismatch: the recovery package was written by the '{}' adapter but the returned document was read by '{}'. Confirm the package belongs to this document.",
                 meta.adapter,
@@ -165,11 +162,10 @@ pub fn ai_assisted_restore_impl(
     // D-66 (DEV-15, D-103): refuse an unrated format before anything opens it.
     crate::restoration::ensure_rehydration_path(&returned)?;
     let container = validate_path(&request.recovery_path, allowed_root.as_deref())?;
-    let destination =
-        validate_output_path(
-            &crate::commands::beside_when_bare(&request.output_path, &returned),
-            allowed_root.as_deref(),
-        )?;
+    let destination = validate_output_path(
+        &crate::commands::beside_when_bare(&request.output_path, &returned),
+        allowed_root.as_deref(),
+    )?;
 
     let payload = crate::recovery::read_recovery_file(&container, &request.password)?;
     if payload.recovery_mode != crate::recovery::RecoveryMode::RehydrationCapable {
@@ -191,8 +187,11 @@ pub fn ai_assisted_restore_impl(
     // A job-scoped token the Cancel control can reach (TRD 1.3 section
     // 46.4). The guard removes the entry however the job ends, so a reused id
     // can never inherit a stale cancellation.
-    let (cancel, job) =
-        crate::commands::JobGuard::register(session, job_id, crate::commands::jobs::JobOperation::Restore)?;
+    let (cancel, job) = crate::commands::JobGuard::register(
+        session,
+        job_id,
+        crate::commands::jobs::JobOperation::Restore,
+    )?;
     // A cancellation before the run is reported the same way as one during it
     // (TRD 46.5, DEV-20, D-111): the engine returns a Cancelled report.
 
@@ -236,7 +235,9 @@ pub fn preview_rehydration_impl(
     // D-66 (DEV-15, D-103): refuse an unrated format before anything opens it.
     crate::restoration::ensure_rehydration_path(&returned)?;
     let container = validate_path(&request.recovery_path, allowed_root.as_deref())?;
-    let format_name = select_rehydration_adapter(&returned)?.format_name().to_string();
+    let format_name = select_rehydration_adapter(&returned)?
+        .format_name()
+        .to_string();
     let payload = crate::recovery::read_recovery_file(&container, &request.password)?;
     if payload.recovery_mode != crate::recovery::RecoveryMode::RehydrationCapable {
         return Err(RedactifyError::RecoveryModeMismatch);
@@ -343,7 +344,7 @@ mod tests {
             &CancelToken::new(),
         )
         .unwrap();
-                let container = directory.path().join("s.rcpt");
+        let container = directory.path().join("s.rcpt");
         create_recovery_file(&container, &outcome.recovery_mapping.unwrap(), "pw").unwrap();
         let payload = read_recovery_file(&container, "pw").unwrap();
 
@@ -362,15 +363,22 @@ mod tests {
         );
         // D-111 (owner-approved test change): a Cancelled report, not an error.
         let report = result.expect("a cancelled restoration reports");
-        assert_eq!(report.status, crate::restoration::RestorationStatus::Cancelled);
+        assert_eq!(
+            report.status,
+            crate::restoration::RestorationStatus::Cancelled
+        );
         assert!(!directory.path().join("restored.txt").exists());
 
         // The session-level path must register the token so `cancel_job` can
         // reach a running restoration. The registry is the contract the
         // Cancel control uses (see `commands::JobGuard`).
         let session = Session::default();
-        let (_token, _guard) =
-            crate::commands::JobGuard::register(&session, "job-ai-restore", crate::commands::jobs::JobOperation::Restore).unwrap();
+        let (_token, _guard) = crate::commands::JobGuard::register(
+            &session,
+            "job-ai-restore",
+            crate::commands::jobs::JobOperation::Restore,
+        )
+        .unwrap();
         assert!(session.jobs.lock().unwrap().contains_key("job-ai-restore"));
     }
 
@@ -425,7 +433,7 @@ mod tests {
             &CancelToken::new(),
         )
         .unwrap();
-                let container = directory.path().join("s.rcpt");
+        let container = directory.path().join("s.rcpt");
         create_recovery_file(&container, &outcome.recovery_mapping.unwrap(), "pw").unwrap();
 
         // The token is cancelled BEFORE registration is attempted... the
@@ -458,7 +466,10 @@ mod tests {
         let result = ai_assisted_restore_impl(&request, "job-ai-1", &session);
         // D-111 (owner-approved test change): a Cancelled report, not an error.
         assert_eq!(
-            result.expect("a cancelled restoration reports").report.status,
+            result
+                .expect("a cancelled restoration reports")
+                .report
+                .status,
             crate::restoration::RestorationStatus::Cancelled
         );
         // The JobGuard removed the entry on drop.

@@ -14,8 +14,8 @@
         "title": "Redactify",
         "width": 1500,
         "height": 600,
-          "minWidth": 1000,
-          "minHeight": 560,
+        "minWidth": 1000,
+        "minHeight": 560,
         "resizable": true,
         "fullscreen": false,
         "decorations": true

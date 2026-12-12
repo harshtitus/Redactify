@@ -74,7 +74,12 @@ function EvidenceButton({ matchId }: { matchId: string }): JSX.Element {
   if (evidence === null) {
     return (
       <>
-        <button type="button" className="ghost" aria-label={`Evidence for ${matchId}`} onClick={() => void load()}>
+        <button
+          type="button"
+          className="ghost"
+          aria-label={`Evidence for ${matchId}`}
+          onClick={() => void load()}
+        >
           Evidence
         </button>
         {problem !== null && <span role="alert">{problem}</span>}
@@ -137,8 +142,15 @@ export function MatchViewer({ matches, page }: MatchViewerProps): JSX.Element {
                   </span>
                 )}{" "}
                 {describeLocation(match)}
-                {match.preset_id !== undefined && <span className="match-list__preset"> · {match.preset_id}</span>}
-                {showEvidence && <> <EvidenceButton matchId={match.match_id} /></>}
+                {match.preset_id !== undefined && (
+                  <span className="match-list__preset"> · {match.preset_id}</span>
+                )}
+                {showEvidence && (
+                  <>
+                    {" "}
+                    <EvidenceButton matchId={match.match_id} />
+                  </>
+                )}
                 {review && <span className="visually-hidden"> — needs review</span>}
               </span>
             </li>

@@ -18,10 +18,19 @@ fn write_pdf_with_text(destination: &std::path::Path, text: &str) {
     let font = document.fonts_mut().helvetica();
     let mut page = document
         .pages_mut()
-        .create_page_at_end(PdfPagePaperSize::Custom(PdfPoints::new(400.0), PdfPoints::new(80.0)))
+        .create_page_at_end(PdfPagePaperSize::Custom(
+            PdfPoints::new(400.0),
+            PdfPoints::new(80.0),
+        ))
         .expect("page");
     page.objects_mut()
-        .create_text_object(PdfPoints::new(20.0), PdfPoints::new(28.0), text, font, PdfPoints::new(30.0))
+        .create_text_object(
+            PdfPoints::new(20.0),
+            PdfPoints::new(28.0),
+            text,
+            font,
+            PdfPoints::new(30.0),
+        )
         .expect("text");
     drop(page);
     document.save_to_file(destination).expect("pdf");

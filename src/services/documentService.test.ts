@@ -7,7 +7,7 @@
  * Note: The documentService is tested indirectly via App.test.tsx integration tests.
  */
 
-import { openDocument, closeDocument, getDocumentPreview } from './documentService';
+import { openDocument, closeDocument, getDocumentPreview } from "./documentService";
 // Technique: requirements_based_testing
 // Technique: requirements_based_testing
 // Oracle: Independent - verifies output via independent text comparison
@@ -20,14 +20,13 @@ import { openDocument, closeDocument, getDocumentPreview } from './documentServi
 
 // Oracle: Independent - verifies behavior via DOM state
 
-
-describe('documentService', () => {
+describe("documentService", () => {
   // Requirement: FR-001
   // Technique: requirements_based_testing
   // Oracle: Independent - verifies all exported functions exist
-  test('FR-001: all documentService functions are exported', () => {
-    expect(typeof openDocument).toBe('function');
-    expect(typeof closeDocument).toBe('function');
-    expect(typeof getDocumentPreview).toBe('function');
+  test("FR-001: all documentService functions are exported", () => {
+    expect(typeof openDocument).toBe("function");
+    expect(typeof closeDocument).toBe("function");
+    expect(typeof getDocumentPreview).toBe("function");
   });
 });

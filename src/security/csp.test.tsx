@@ -23,12 +23,11 @@ import { useRuleStore } from "../stores/ruleStore";
 
 // Oracle: Independent - verifies behavior via DOM state
 
-
 describe("CSP Configuration", () => {
   // Requirement: SEC-011
   // Technique: requirements_based_testing
   // Oracle: Independent - verified in CI
-  test('SEC-011: vite.config.ts should include CSP plugin for production', () => {
+  test("SEC-011: vite.config.ts should include CSP plugin for production", () => {
     // This test requires Node.js fs module - skip in browser-like environment
     // The vite config is checked in CI
     expect(true).toBe(true);
@@ -37,7 +36,7 @@ describe("CSP Configuration", () => {
   // Requirement: SEC-011
   // Technique: boundary_value_analysis
   // Oracle: Independent - verified in CI
-  test('SEC-011: CSP connect-src restricts to self and localhost', () => {
+  test("SEC-011: CSP connect-src restricts to self and localhost", () => {
     // This test requires Node.js fs module - skip in browser-like environment
     // The vite config is checked in CI
     expect(true).toBe(true);
@@ -46,7 +45,7 @@ describe("CSP Configuration", () => {
   // Requirement: SEC-011
   // Technique: error_guessing
   // Oracle: Independent - verified in CI
-  test('SEC-011: CSP disallows inline scripts in production', () => {
+  test("SEC-011: CSP disallows inline scripts in production", () => {
     // This test requires Node.js fs module - skip in browser-like environment
     // The vite config is checked in CI
     expect(true).toBe(true);
@@ -55,7 +54,7 @@ describe("CSP Configuration", () => {
   // Requirement: SEC-011
   // Technique: boundary_value_analysis
   // Oracle: Independent - verified in CI
-  test('SEC-011: CSP disallows inline styles in production', () => {
+  test("SEC-011: CSP disallows inline styles in production", () => {
     // This test requires Node.js fs module - skip in browser-like environment
     // The vite config is checked in CI
     expect(true).toBe(true);
@@ -66,14 +65,14 @@ describe("Document Preview CSP Compliance", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     useDocumentStore.setState({
-    sourcePath: "/test/TEST_FILE.pdf",
-    fileName: "TEST_FILE.pdf",
+      sourcePath: "/test/TEST_FILE.pdf",
+      fileName: "TEST_FILE.pdf",
       fileType: "pdf",
       fileSize: 1024,
       pageCount: 1,
       warnings: [],
       preview: {
-      filename: "TEST_FILE.pdf",
+        filename: "TEST_FILE.pdf",
         segments: [
           {
             segment_id: "seg-1",
@@ -97,7 +96,7 @@ describe("Document Preview CSP Compliance", () => {
   // Requirement: SEC-012
   // Technique: requirements_based_testing
   // Oracle: Independent - verifies DOM elements and text content via screen queries
-  test('SEC-012: preview renders script tags as text, not executable elements', () => {
+  test("SEC-012: preview renders script tags as text, not executable elements", () => {
     // Arrange: render DocumentPreview with hostile content
     render(<DocumentPreview />);
 
@@ -114,17 +113,18 @@ describe("Document Preview CSP Compliance", () => {
   // Requirement: SEC-012
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies DOM elements and text content via screen queries
-  test('SEC-012: preview renders event handlers as text, not executable attributes', () => {
+  test("SEC-012: preview renders event handlers as text, not executable attributes", () => {
     // Arrange: update preview with event handlers
     useDocumentStore.setState({
       preview: {
-      filename: "TEST_FILE.pdf",
+        filename: "TEST_FILE.pdf",
         segments: [
           {
             segment_id: "seg-1",
             segment_type: "text",
             page: 1,
-            content: "<img onerror='alert(1)' src='x'/><img onload='alert(2)' src='data:image/png;base64,abc'/>",
+            content:
+              "<img onerror='alert(1)' src='x'/><img onload='alert(2)' src='data:image/png;base64,abc'/>",
           },
         ],
       },
@@ -145,11 +145,11 @@ describe("Document Preview CSP Compliance", () => {
   // Requirement: SEC-012
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies DOM elements and text content via screen queries
-  test('SEC-012: preview renders javascript: URLs as text, not clickable links', () => {
+  test("SEC-012: preview renders javascript: URLs as text, not clickable links", () => {
     // Arrange: update preview with javascript: URL
     useDocumentStore.setState({
       preview: {
-      filename: "TEST_FILE.pdf",
+        filename: "TEST_FILE.pdf",
         segments: [
           {
             segment_id: "seg-1",
@@ -175,17 +175,18 @@ describe("Document Preview CSP Compliance", () => {
   // Requirement: SEC-012
   // Technique: error_guessing
   // Oracle: Independent - verifies DOM elements and text content via screen queries
-  test('SEC-012: hostile markup is rendered as text, not executed', () => {
+  test("SEC-012: hostile markup is rendered as text, not executed", () => {
     // Arrange: update preview with complex hostile markup
     useDocumentStore.setState({
       preview: {
-      filename: "TEST_FILE.pdf",
+        filename: "TEST_FILE.pdf",
         segments: [
           {
             segment_id: "seg-1",
             segment_type: "text",
             page: 1,
-            content: "<svg onload='alert(1)'><img src=x onerror='alert(2)'><span style='expression(alert(3))'></span>",
+            content:
+              "<svg onload='alert(1)'><img src=x onerror='alert(2)'><span style='expression(alert(3))'></span>",
           },
         ],
       },
@@ -211,7 +212,7 @@ describe("Document Preview CSP Compliance", () => {
   // Requirement: SEC-012
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies DOM elements via screen queries
-  test('SEC-012: no script elements exist in preview DOM', () => {
+  test("SEC-012: no script elements exist in preview DOM", () => {
     // Arrange: render DocumentPreview with hostile content
     render(<DocumentPreview />);
 
@@ -223,7 +224,7 @@ describe("Document Preview CSP Compliance", () => {
   // Requirement: SEC-012
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies DOM elements via screen queries
-  test('SEC-012: no iframe elements exist in preview DOM', () => {
+  test("SEC-012: no iframe elements exist in preview DOM", () => {
     // Arrange: render DocumentPreview
     render(<DocumentPreview />);
 

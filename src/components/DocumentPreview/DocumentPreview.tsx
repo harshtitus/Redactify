@@ -138,7 +138,10 @@ export function DocumentPreview(): JSX.Element {
 
   const labelPrefix = useSettingsStore((state) => state.labelPrefix);
   const replacementTag = useSettingsStore((state) => state.replacementTag);
-  const tags = useMemo(() => tagPattern(labelPrefix, replacementTag), [labelPrefix, replacementTag]);
+  const tags = useMemo(
+    () => tagPattern(labelPrefix, replacementTag),
+    [labelPrefix, replacementTag],
+  );
 
   const matches = useRuleStore((state) => state.matches);
   const warnings = useRuleStore((state) => state.warnings);

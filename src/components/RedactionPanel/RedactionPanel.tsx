@@ -50,7 +50,21 @@ interface RedactionPanelProps {
 }
 
 /** Formats rated for rehydration (TRD 1.4 section 37.5, D-E, D-66). */
-const RATED_FORMATS: readonly string[] = ["docx", "txt", "md", "markdown", "csv", "tsv", "json", "html", "htm", "pptx", "xlsx", "xlsm", "pdf"];
+const RATED_FORMATS: readonly string[] = [
+  "docx",
+  "txt",
+  "md",
+  "markdown",
+  "csv",
+  "tsv",
+  "json",
+  "html",
+  "htm",
+  "pptx",
+  "xlsx",
+  "xlsm",
+  "pdf",
+];
 
 export function RedactionPanel({
   report,
@@ -154,11 +168,12 @@ export function RedactionPanel({
             </span>
             <span className="md">
               Creates an encrypted recovery file containing the information required to restore the
-              original. {rehydrationCapable ? "Labelled tags enable AI rehydration." : "Fixed/blank tags: exact restore only."}
+              original.{" "}
+              {rehydrationCapable
+                ? "Labelled tags enable AI rehydration."
+                : "Fixed/blank tags: exact restore only."}
             </span>
           </button>
-
-          
         </div>
       </div>
 
@@ -174,24 +189,24 @@ export function RedactionPanel({
           <strong>Rehydration workflow.</strong> After converting, give the sanitised document to
           your external AI tool yourself. Redactify never sends documents anywhere, and you are
           responsible for that service&apos;s data handling terms. When the tool returns the
-          document, use <em>Restore</em> in the action bar to reconcile its placeholders and
-          restore the values you approve. A recovery file with the placeholder mapping is written
-          beside the sanitised document.
+          document, use <em>Restore</em> in the action bar to reconcile its placeholders and restore
+          the values you approve. A recovery file with the placeholder mapping is written beside the
+          sanitised document.
         </div>
       )}
 
       {reversible && !isImage && !labelledReversible && (
         <div className="notice notice--warning" role="status">
-          Rehydration requires <strong>labelled</strong> replacement mode. With fixed or blank
-          tags, only exact restore (hash match) is available.
+          Rehydration requires <strong>labelled</strong> replacement mode. With fixed or blank tags,
+          only exact restore (hash match) is available.
         </div>
       )}
 
       {labelledReversible && !isImage && !formatRated && (
         <div className="notice notice--warning" role="status">
           This document&apos;s format ({fileType?.toUpperCase()}) is not rated for rehydration, so
-          AI rehydration is unavailable: only exact restore (hash match) works. Rehydration is
-          rated for DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX and XLSX.
+          AI rehydration is unavailable: only exact restore (hash match) works. Rehydration is rated
+          for DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX and XLSX.
         </div>
       )}
 
@@ -201,8 +216,8 @@ export function RedactionPanel({
           <ul className="placeholder-list">
             {placeholders.map((summary) => (
               <li key={summary.placeholder}>
-                <code>{summary.placeholder}</code> ? {summary.category},{" "}
-                {summary.occurrence_count} occurrence(s)
+                <code>{summary.placeholder}</code> ? {summary.category}, {summary.occurrence_count}{" "}
+                occurrence(s)
               </li>
             ))}
           </ul>
@@ -337,8 +352,8 @@ export function RedactionPanel({
             : passwordProblem !== null && passwordSpent
               ? "The recovery password was cleared after the job. Enter a password again to convert another time."
               : passwordProblem !== null
-              ? passwordProblem
-              : `At least ${MIN_RECOVERY_PASSWORD_LENGTH} characters. Strength: ${passwordStrength(password)}.`}
+                ? passwordProblem
+                : `At least ${MIN_RECOVERY_PASSWORD_LENGTH} characters. Strength: ${passwordStrength(password)}.`}
         </div>
 
         <div className="hint">

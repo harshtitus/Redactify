@@ -57,7 +57,10 @@ export function CandidateRow({
           aria-label={`Include ${name}`}
           onChange={() => onToggle(candidate.index)}
         />
-        <span className="candidate__value" aria-label={`Masked value, ${candidate.value_length} characters`}>
+        <span
+          className="candidate__value"
+          aria-label={`Masked value, ${candidate.value_length} characters`}
+        >
           {maskedValue(candidate.value_length)}
         </span>
         <span className="candidate__length">{candidate.value_length} characters</span>

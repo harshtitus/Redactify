@@ -8,12 +8,8 @@
       "category": "functional",
       "severity": "CRITICAL",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Document contains the exact keyword"
-      ],
-      "inputs": [
-        "Text document with keyword"
-      ],
+      "preconditions": ["Document contains the exact keyword"],
+      "inputs": ["Text document with keyword"],
       "expected_behavior": [
         "Keyword is detected",
         "Keyword is replaced",
@@ -26,9 +22,7 @@
         "Unexpected text modified"
       ],
       "verification_method": "Check output document for proper replacement and integrity",
-      "assumptions": [
-        "Implementation supports exact string matching"
-      ],
+      "assumptions": ["Implementation supports exact string matching"],
       "ambiguities": [],
       "trd_reference": "TRD \u00a716"
     },
@@ -40,23 +34,15 @@
       "category": "functional",
       "severity": "CRITICAL",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Document contains multiple instances of the keyword"
-      ],
-      "inputs": [
-        "Text document with repeated keyword"
-      ],
-      "expected_behavior": [
-        "All occurrences are redacted"
-      ],
+      "preconditions": ["Document contains multiple instances of the keyword"],
+      "inputs": ["Text document with repeated keyword"],
+      "expected_behavior": ["All occurrences are redacted"],
       "forbidden_behavior": [
         "Some occurrences not redacted",
         "Non-occurrences incorrectly redacted"
       ],
       "verification_method": "Verify all instances of keyword are replaced in output",
-      "assumptions": [
-        "Implementation can handle multiple matches"
-      ],
+      "assumptions": ["Implementation can handle multiple matches"],
       "ambiguities": [],
       "trd_reference": "TRD \u00a716"
     },
@@ -68,24 +54,12 @@
       "category": "functional",
       "severity": "MEDIUM",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Document does not contain the keyword"
-      ],
-      "inputs": [
-        "Text document without keyword"
-      ],
-      "expected_behavior": [
-        "No changes to document",
-        "No errors"
-      ],
-      "forbidden_behavior": [
-        "Document modified",
-        "Errors thrown"
-      ],
+      "preconditions": ["Document does not contain the keyword"],
+      "inputs": ["Text document without keyword"],
+      "expected_behavior": ["No changes to document", "No errors"],
+      "forbidden_behavior": ["Document modified", "Errors thrown"],
       "verification_method": "Compare input and output documents for equality",
-      "assumptions": [
-        "Implementation handles absence of matches gracefully"
-      ],
+      "assumptions": ["Implementation handles absence of matches gracefully"],
       "ambiguities": [],
       "trd_reference": "TRD \u00a716"
     },
@@ -97,24 +71,12 @@
       "category": "functional",
       "severity": "CRITICAL",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Implementation supports case-insensitive matching"
-      ],
-      "inputs": [
-        "Text with keyword in various cases"
-      ],
-      "expected_behavior": [
-        "All case variants detected",
-        "All case variants replaced"
-      ],
-      "forbidden_behavior": [
-        "Some case variants missed",
-        "Incorrect replacement"
-      ],
+      "preconditions": ["Implementation supports case-insensitive matching"],
+      "inputs": ["Text with keyword in various cases"],
+      "expected_behavior": ["All case variants detected", "All case variants replaced"],
+      "forbidden_behavior": ["Some case variants missed", "Incorrect replacement"],
       "verification_method": "Verify all case variants of keyword are replaced",
-      "assumptions": [
-        "Case-insensitive matching is required functionality"
-      ],
+      "assumptions": ["Case-insensitive matching is required functionality"],
       "ambiguities": [],
       "trd_reference": "TRD \u00a716"
     },
@@ -126,24 +88,15 @@
       "category": "functional",
       "severity": "CRITICAL",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Implementation supports case-sensitive matching"
-      ],
-      "inputs": [
-        "Text with keyword in mixed cases"
-      ],
-      "expected_behavior": [
-        "Only exact case match detected",
-        "Only exact case match replaced"
-      ],
+      "preconditions": ["Implementation supports case-sensitive matching"],
+      "inputs": ["Text with keyword in mixed cases"],
+      "expected_behavior": ["Only exact case match detected", "Only exact case match replaced"],
       "forbidden_behavior": [
         "Incorrect case variants detected",
         "Incorrect case variants replaced"
       ],
       "verification_method": "Verify only exact case matches are replaced",
-      "assumptions": [
-        "Case-sensitive matching is required functionality"
-      ],
+      "assumptions": ["Case-sensitive matching is required functionality"],
       "ambiguities": [],
       "trd_reference": "TRD \u00a716"
     },
@@ -155,24 +108,12 @@
       "category": "functional",
       "severity": "CRITICAL",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Implementation supports multi-word phrase matching"
-      ],
-      "inputs": [
-        "Text containing target phrase"
-      ],
-      "expected_behavior": [
-        "Exact phrase detected",
-        "Exact phrase replaced"
-      ],
-      "forbidden_behavior": [
-        "Partial phrase matched",
-        "Incorrect boundaries"
-      ],
+      "preconditions": ["Implementation supports multi-word phrase matching"],
+      "inputs": ["Text containing target phrase"],
+      "expected_behavior": ["Exact phrase detected", "Exact phrase replaced"],
+      "forbidden_behavior": ["Partial phrase matched", "Incorrect boundaries"],
       "verification_method": "Verify target phrase is replaced as a unit",
-      "assumptions": [
-        "Phrase matching treats space as literal character"
-      ],
+      "assumptions": ["Phrase matching treats space as literal character"],
       "ambiguities": [],
       "trd_reference": "TRD \u00a714, \u00a716"
     },
@@ -184,12 +125,8 @@
       "category": "functional",
       "severity": "CRITICAL",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Implementation has word boundary configuration"
-      ],
-      "inputs": [
-        "Text containing target word and words containing it as substring"
-      ],
+      "preconditions": ["Implementation has word boundary configuration"],
+      "inputs": ["Text containing target word and words containing it as substring"],
       "expected_behavior": [
         "Only standalone word matches when boundary enabled",
         "Substring matches when boundary disabled"
@@ -199,12 +136,8 @@
         "Missing standalone matches with boundary disabled"
       ],
       "verification_method": "Test with words containing target as substring",
-      "assumptions": [
-        "Word boundary behavior is configurable"
-      ],
-      "ambiguities": [
-        "Whether word boundary is enabled by default"
-      ],
+      "assumptions": ["Word boundary behavior is configurable"],
+      "ambiguities": ["Whether word boundary is enabled by default"],
       "trd_reference": "TRD \u00a716"
     },
     {
@@ -215,12 +148,8 @@
       "category": "functional",
       "severity": "CRITICAL",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Implementation distinguishes literal vs regex patterns"
-      ],
-      "inputs": [
-        "Text containing special character sequences"
-      ],
+      "preconditions": ["Implementation distinguishes literal vs regex patterns"],
+      "inputs": ["Text containing special character sequences"],
       "expected_behavior": [
         "Special characters treated as literal when not regex",
         "Regex patterns processed when marked as such"
@@ -230,9 +159,7 @@
         "Regex syntax not processed when marked"
       ],
       "verification_method": "Test with known special character patterns",
-      "assumptions": [
-        "Implementation has explicit literal/regex mode selection"
-      ],
+      "assumptions": ["Implementation has explicit literal/regex mode selection"],
       "ambiguities": [],
       "trd_reference": "TRD \u00a716, \u00a719"
     },
@@ -244,24 +171,12 @@
       "category": "functional",
       "severity": "CRITICAL",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Implementation handles UTF-8 encoding"
-      ],
-      "inputs": [
-        "Unicode text with target patterns"
-      ],
-      "expected_behavior": [
-        "Unicode patterns detected correctly",
-        "Surrounding Unicode preserved"
-      ],
-      "forbidden_behavior": [
-        "Unicode patterns missed",
-        "Surrounding Unicode corrupted"
-      ],
+      "preconditions": ["Implementation handles UTF-8 encoding"],
+      "inputs": ["Unicode text with target patterns"],
+      "expected_behavior": ["Unicode patterns detected correctly", "Surrounding Unicode preserved"],
+      "forbidden_behavior": ["Unicode patterns missed", "Surrounding Unicode corrupted"],
       "verification_method": "Verify Unicode handling and surround preservation",
-      "assumptions": [
-        "Implementation uses UTF-8 internally"
-      ],
+      "assumptions": ["Implementation uses UTF-8 internally"],
       "ambiguities": [],
       "trd_reference": "TRD \u00a716"
     },
@@ -273,27 +188,17 @@
       "category": "functional",
       "severity": "MEDIUM",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Implementation receives empty pattern"
-      ],
-      "inputs": [
-        "Any text document"
-      ],
+      "preconditions": ["Implementation receives empty pattern"],
+      "inputs": ["Any text document"],
       "expected_behavior": [
         "Empty pattern handled safely",
         "No crash",
         "No infinite loop",
         "No unintended modifications"
       ],
-      "forbidden_behavior": [
-        "Application crash",
-        "Infinite loop",
-        "Document corrupted"
-      ],
+      "forbidden_behavior": ["Application crash", "Infinite loop", "Document corrupted"],
       "verification_method": "Attempt to add empty pattern and observe behavior",
-      "assumptions": [
-        "Implementation receives rule configuration externally"
-      ],
+      "assumptions": ["Implementation receives rule configuration externally"],
       "ambiguities": [],
       "trd_reference": "TRD \u00a713.0.1"
     },
@@ -305,13 +210,8 @@
       "category": "functional",
       "severity": "MEDIUM",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Implementation receives very long pattern"
-      ],
-      "inputs": [
-        "Text document",
-        "Very long pattern (>10k characters)"
-      ],
+      "preconditions": ["Implementation receives very long pattern"],
+      "inputs": ["Text document", "Very long pattern (>10k characters)"],
       "expected_behavior": [
         "Pattern processed within resource limits",
         "No crash",
@@ -325,9 +225,7 @@
         "Resource exhaustion"
       ],
       "verification_method": "Apply very long pattern and monitor resource usage",
-      "assumptions": [
-        "Implementation has reasonable limits on pattern length"
-      ],
+      "assumptions": ["Implementation has reasonable limits on pattern length"],
       "ambiguities": [
         "What constitutes \"excessive\" memory allocation",
         "What are the specific resource limits"
@@ -343,9 +241,7 @@
       "severity": "CRITICAL",
       "source_section": "93",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "A file whose extension does not match its actual content is supplied"
-      ],
+      "preconditions": ["A file whose extension does not match its actual content is supplied"],
       "inputs": [
         "Text content named .pdf",
         "Executable content named .png",
@@ -366,12 +262,8 @@
         "Over-strict rejection of valid content"
       ],
       "verification_method": "Submit files with mismatched extension/signature pairs and assert rejection or acceptance based on leading bytes",
-      "assumptions": [
-        "A detectable magic-number signature exists for each supported format"
-      ],
-      "ambiguities": [
-        "Whether content sniffing or strict signature matching is required"
-      ],
+      "assumptions": ["A detectable magic-number signature exists for each supported format"],
+      "ambiguities": ["Whether content sniffing or strict signature matching is required"],
       "trd_reference": "TRD \u00a761"
     },
     {
@@ -383,9 +275,7 @@
       "severity": "CRITICAL",
       "source_section": "94",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "A structurally invalid document is supplied"
-      ],
+      "preconditions": ["A structurally invalid document is supplied"],
       "inputs": [
         "Truncated PDF object tree",
         "ZIP header with no central directory",
@@ -408,12 +298,8 @@
         "Empty error message"
       ],
       "verification_method": "Feed each malformed fixture, assert typed failure, byte-compare the original, and assert no partial output exists",
-      "assumptions": [
-        "Failures are surfaced as exceptions or explicit result.error values"
-      ],
-      "ambiguities": [
-        "Whether a zero-byte file is an error or a valid empty document"
-      ],
+      "assumptions": ["Failures are surfaced as exceptions or explicit result.error values"],
+      "ambiguities": ["Whether a zero-byte file is an error or a valid empty document"],
       "trd_reference": "TRD \u00a761, \u00a754.7"
     },
     {
@@ -425,12 +311,8 @@
       "severity": "HIGH",
       "source_section": "114",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "A redaction operation has produced an output document"
-      ],
-      "inputs": [
-        "Exported txt, pdf, json, docx, xlsx, pptx, png files"
-      ],
+      "preconditions": ["A redaction operation has produced an output document"],
+      "inputs": ["Exported txt, pdf, json, docx, xlsx, pptx, png files"],
       "expected_behavior": [
         "Output reopens successfully in an independent parser",
         "Non-sensitive structure is intact"
@@ -441,9 +323,7 @@
         "Unknown file type assumed valid"
       ],
       "verification_method": "Reopen each export with an independent library (pypdf, python-docx, openpyxl, PIL) and assert it parses",
-      "assumptions": [
-        "Independent parsers are available in the test environment"
-      ],
+      "assumptions": ["Independent parsers are available in the test environment"],
       "ambiguities": [],
       "trd_reference": "TRD \u00a769"
     },
@@ -456,9 +336,7 @@
       "severity": "CRITICAL",
       "source_section": "141",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "A file is valid in one format and contains a payload of another"
-      ],
+      "preconditions": ["A file is valid in one format and contains a payload of another"],
       "inputs": [
         "PDF followed by a ZIP archive",
         "ZIP containing word/document.xml without [Content_Types].xml",
@@ -475,12 +353,8 @@
         "Valid input rejected by an over-strict validator"
       ],
       "verification_method": "Build polyglot fixtures, redact, then assert the embedded payload bytes are absent from the output",
-      "assumptions": [
-        "Redaction rewrites the container rather than preserving trailing bytes"
-      ],
-      "ambiguities": [
-        "Whether embedded non-text payloads must be stripped or merely ignored"
-      ],
+      "assumptions": ["Redaction rewrites the container rather than preserving trailing bytes"],
+      "ambiguities": ["Whether embedded non-text payloads must be stripped or merely ignored"],
       "trd_reference": "TRD \u00a724, \u00a761"
     },
     {
@@ -492,9 +366,7 @@
       "severity": "CRITICAL",
       "source_section": "143",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Document contains non-ASCII content alongside an ASCII target"
-      ],
+      "preconditions": ["Document contains non-ASCII content alongside an ASCII target"],
       "inputs": [
         "UTF-8 BOM prefix",
         "NFC and NFD accents",
@@ -517,12 +389,8 @@
         "BOM injected"
       ],
       "verification_method": "Redact each sample and assert the non-target remainder equals the input with the target removed",
-      "assumptions": [
-        "Replacement is length-preserving so offsets remain comparable"
-      ],
-      "ambiguities": [
-        "Whether normalization form must be preserved exactly or only semantically"
-      ],
+      "assumptions": ["Replacement is length-preserving so offsets remain comparable"],
+      "ambiguities": ["Whether normalization form must be preserved exactly or only semantically"],
       "trd_reference": "TRD \u00a716, \u00a725"
     },
     {
@@ -534,9 +402,7 @@
       "severity": "CRITICAL",
       "source_section": "144",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "Document contains sensitive and non-sensitive content interleaved"
-      ],
+      "preconditions": ["Document contains sensitive and non-sensitive content interleaved"],
       "inputs": [
         "Three-sentence document with a secret in the middle",
         "Repeated targets with surrounding tokens",
@@ -553,12 +419,8 @@
         "Leading or trailing text lost"
       ],
       "verification_method": "Compare preserved regions against the original and assert exact length in length-preserving mode",
-      "assumptions": [
-        "Default replacement is length-preserving"
-      ],
-      "ambiguities": [
-        "Whether a non-length-preserving mode is supported"
-      ],
+      "assumptions": ["Default replacement is length-preserving"],
+      "ambiguities": ["Whether a non-length-preserving mode is supported"],
       "trd_reference": "TRD \u00a720, \u00a738.1"
     },
     {
@@ -570,12 +432,8 @@
       "severity": "CRITICAL",
       "source_section": "150",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "The cryptographic primitive is available"
-      ],
-      "inputs": [
-        "NIST AES-256-GCM vector: fixed key, 96-bit nonce, plaintext, AAD"
-      ],
+      "preconditions": ["The cryptographic primitive is available"],
+      "inputs": ["NIST AES-256-GCM vector: fixed key, 96-bit nonce, plaintext, AAD"],
       "expected_behavior": [
         "Ciphertext matches the published vector",
         "128-bit tag matches the published vector",
@@ -592,9 +450,7 @@
       "assumptions": [
         "A standards-compliant AES-GCM implementation is used rather than a custom construction"
       ],
-      "ambiguities": [
-        "Whether a specific KDF iteration count is mandated"
-      ],
+      "ambiguities": ["Whether a specific KDF iteration count is mandated"],
       "trd_reference": "TRD \u00a749, \u00a750, \u00a751"
     },
     {
@@ -606,13 +462,8 @@
       "severity": "HIGH",
       "source_section": "6, 8",
       "testability": "EXECUTABLE",
-      "preconditions": [
-        "The test adapter is instantiated"
-      ],
-      "inputs": [
-        "Unconfigured adapter",
-        "Validation module fixtures"
-      ],
+      "preconditions": ["The test adapter is instantiated"],
+      "inputs": ["Unconfigured adapter", "Validation module fixtures"],
       "expected_behavior": [
         "Adapter refuses to operate when no implementation is configured",
         "Adapter is not a mock subclass",
@@ -624,9 +475,7 @@
         "Real personal data in fixtures"
       ],
       "verification_method": "Assert EngineUnavailable is raised when unconfigured and scan fixtures against a deny-list",
-      "assumptions": [
-        "The adapter is the only path tests use to reach the application"
-      ],
+      "assumptions": ["The adapter is the only path tests use to reach the application"],
       "ambiguities": [],
       "trd_reference": "TRD \u00a762"
     },

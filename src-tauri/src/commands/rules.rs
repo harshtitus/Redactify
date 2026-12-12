@@ -57,7 +57,10 @@ pub fn unseal(mut rule: RedactionRule, session: &Session) -> Result<RedactionRul
             rule.pattern = value;
             Ok(rule)
         }
-        None if rule.id.starts_with(crate::commands::candidates::CANDIDATE_RULE_PREFIX) => {
+        None if rule
+            .id
+            .starts_with(crate::commands::candidates::CANDIDATE_RULE_PREFIX) =>
+        {
             Err(RedactifyError::InvalidRule(
                 "This candidate is no longer available. Scan the document again.".to_string(),
             ))
@@ -77,7 +80,10 @@ fn reseal(mut rule: RedactionRule, session: &Session) -> Result<RedactionRule> {
 }
 
 fn unseal_all(rules: Vec<RedactionRule>, session: &Session) -> Result<Vec<RedactionRule>> {
-    rules.into_iter().map(|rule| unseal(rule, session)).collect()
+    rules
+        .into_iter()
+        .map(|rule| unseal(rule, session))
+        .collect()
 }
 
 /// Validate one rule without touching a session (PRD FR-008).
@@ -194,7 +200,9 @@ pub fn add_rule_impl(rule: RedactionRule, session: &Session) -> Result<Vec<Strin
 /// a rule never looks more capable than it is.
 pub fn validate_rule_fields(rule: &RedactionRule) -> Result<()> {
     if rule.rule_version == Some(0) {
-        return Err(RedactifyError::InvalidRule("A rule version starts at 1.".to_string()));
+        return Err(RedactifyError::InvalidRule(
+            "A rule version starts at 1.".to_string(),
+        ));
     }
     if let Some(name) = rule.validator.as_deref() {
         if crate::presets::validator_from_name(name).is_none() {
@@ -206,7 +214,9 @@ pub fn validate_rule_fields(rule: &RedactionRule) -> Result<()> {
     if let Some(list) = rule.reference_list.as_deref() {
         let well_formed = !list.is_empty()
             && list.chars().count() <= 64
-            && list.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+            && list
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
         if !well_formed {
             return Err(RedactifyError::InvalidRule(
                 "A reference-list name is 1 to 64 letters, digits, '-' or '_'.".to_string(),
@@ -358,7 +368,10 @@ pub fn list_rules_impl(session: &Session) -> Result<Vec<RedactionRule>> {
         .lock()
         .map_err(|_| RedactifyError::CommandNotPermitted)?
         .clone();
-    guard.into_iter().map(|rule| reseal(rule, session)).collect()
+    guard
+        .into_iter()
+        .map(|rule| reseal(rule, session))
+        .collect()
 }
 
 #[cfg(test)]
@@ -479,7 +492,8 @@ mod tests {
         let err = validate_label(Some(""), "x").expect_err("empty label must be rejected");
         assert!(matches!(err, RedactifyError::InvalidRule(_)));
 
-        let err = validate_label(Some("   "), "x").expect_err("whitespace-only label must be rejected");
+        let err =
+            validate_label(Some("   "), "x").expect_err("whitespace-only label must be rejected");
         assert!(matches!(err, RedactifyError::InvalidRule(_)));
 
         // Absent label is still accepted
@@ -587,7 +601,11 @@ mod tests {
         assert!(!result.valid);
         assert!(result.error.is_some());
         let error = result.error.unwrap();
-        assert!(error.contains("label"), "error should mention label: {}", error);
+        assert!(
+            error.contains("label"),
+            "error should mention label: {}",
+            error
+        );
     }
 
     #[test]
@@ -696,7 +714,10 @@ mod tests {
         // out and tested with constructed labels: the same check a typed label
         // goes through, applied to the suggested one.
         assert_eq!(safe_suggestion(Some("TOTAL".to_string()), "total"), None);
-        assert_eq!(safe_suggestion(Some("ACCOUNT-NO".to_string()), "account"), None);
+        assert_eq!(
+            safe_suggestion(Some("ACCOUNT-NO".to_string()), "account"),
+            None
+        );
     }
 
     #[test]
@@ -732,7 +753,8 @@ mod tests {
             // take turns: cargo runs tests in parallel threads.
             static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
             let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            let dir = std::env::temp_dir().join(format!("redactify-fr015-{tag}-{}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("redactify-fr015-{tag}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             std::env::set_var("REDACTIFY_CONFIG_DIR", &dir);
@@ -758,10 +780,14 @@ mod tests {
     fn a_custom_preset_can_be_deleted() {
         let (session, _sandbox) = a_saved_preset("delete", "Mine");
         delete_custom_preset_impl("Mine", &session).unwrap();
-        assert!(!list_custom_presets_impl(&session).unwrap().contains(&"Mine".to_string()));
+        assert!(!list_custom_presets_impl(&session)
+            .unwrap()
+            .contains(&"Mine".to_string()));
         // The deletion reached the disk too: a fresh session must not see it.
         let cold = Session::default();
-        assert!(!list_custom_presets_impl(&cold).unwrap().contains(&"Mine".to_string()));
+        assert!(!list_custom_presets_impl(&cold)
+            .unwrap()
+            .contains(&"Mine".to_string()));
     }
 
     #[test]
@@ -769,7 +795,9 @@ mod tests {
         let (session, _sandbox) = a_saved_preset("delete-unknown", "Mine");
         assert!(delete_custom_preset_impl("Other", &session).is_err());
         // The named preset survives a failed delete.
-        assert!(list_custom_presets_impl(&session).unwrap().contains(&"Mine".to_string()));
+        assert!(list_custom_presets_impl(&session)
+            .unwrap()
+            .contains(&"Mine".to_string()));
     }
 
     #[test]
@@ -811,7 +839,8 @@ mod tests {
     #[test]
     fn a_preset_can_be_exported_and_imported_again() {
         let (session, _sandbox) = a_saved_preset("roundtrip", "Travelling");
-        let dir = std::env::temp_dir().join(format!("redactify-fr015-export-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("redactify-fr015-export-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("travelling.json");
@@ -821,14 +850,17 @@ mod tests {
         let fresh = Session::default();
         let imported = import_custom_preset_impl(&file.to_string_lossy(), &fresh).unwrap();
         assert_eq!(imported, "Travelling");
-        assert!(list_custom_presets_impl(&fresh).unwrap().contains(&"Travelling".to_string()));
+        assert!(list_custom_presets_impl(&fresh)
+            .unwrap()
+            .contains(&"Travelling".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn an_exported_preset_carries_its_schema_and_rules() {
         let (session, _sandbox) = a_saved_preset("export-shape", "Shaped");
-        let dir = std::env::temp_dir().join(format!("redactify-fr015-shape-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("redactify-fr015-shape-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("shaped.json");
@@ -859,7 +891,9 @@ mod tests {
         )
         .unwrap();
         assert!(import_custom_preset_impl(&file.to_string_lossy(), &session).is_err());
-        assert!(!list_custom_presets_impl(&session).unwrap().contains(&"Bad".to_string()));
+        assert!(!list_custom_presets_impl(&session)
+            .unwrap()
+            .contains(&"Bad".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -899,11 +933,19 @@ pub fn load_presets(
 pub fn load_presets_impl(session: &Session) -> Result<serde_json::Value> {
     let mut value = crate::presets::as_json();
     value["presets_folder"] = crate::presets_extra::folder()
-        .map_or(serde_json::Value::Null, |path| path.to_string_lossy().into_owned().into());
-    if let Some(presets) = value.get_mut("presets").and_then(|node| node.as_array_mut()) {
+        .map_or(serde_json::Value::Null, |path| {
+            path.to_string_lossy().into_owned().into()
+        });
+    if let Some(presets) = value
+        .get_mut("presets")
+        .and_then(|node| node.as_array_mut())
+    {
         for preset in presets {
             let id = preset["id"].as_str().unwrap_or_default().to_string();
-            let category = preset["rules"][0]["category"].as_str().unwrap_or("pii").to_string();
+            let category = preset["rules"][0]["category"]
+                .as_str()
+                .unwrap_or("pii")
+                .to_string();
             let extra = crate::presets_extra::load(&id, &category);
             preset["extra_words"] = extra.words.into();
             preset["extra_words_problem"] = extra.problem.into();
@@ -1134,18 +1176,25 @@ pub struct PresetFileInfo {
 fn preset_file_sha256(path: &str) -> Result<String> {
     use sha2::{Digest, Sha256};
     let file = preset_import_path(path)?;
-    let size = std::fs::metadata(&file).map_err(|_| RedactifyError::IoError)?.len();
+    let size = std::fs::metadata(&file)
+        .map_err(|_| RedactifyError::IoError)?
+        .len();
     if size > MAX_PRESET_IMPORT_BYTES {
         return Err(RedactifyError::ResourceLimitExceeded);
     }
     let bytes = std::fs::read(&file).map_err(|_| RedactifyError::IoError)?;
-    Ok(Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect())
+    Ok(Sha256::digest(&bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
 }
 
 /// Hash a preset file and look it up in the trust pins.
 pub fn inspect_preset_file_impl(path: &str) -> Result<PresetFileInfo> {
     let sha256 = preset_file_sha256(path)?;
-    let trusted = crate::storage::load_settings().trusted_preset_hashes.contains(&sha256);
+    let trusted = crate::storage::load_settings()
+        .trusted_preset_hashes
+        .contains(&sha256);
     Ok(PresetFileInfo { sha256, trusted })
 }
 
@@ -1161,7 +1210,10 @@ pub fn trust_preset_file_impl(path: &str) -> Result<PresetFileInfo> {
         crate::commands::settings::validate_settings(&settings)?;
         crate::storage::save_settings(&settings)?;
     }
-    Ok(PresetFileInfo { sha256, trusted: true })
+    Ok(PresetFileInfo {
+        sha256,
+        trusted: true,
+    })
 }
 
 /// Remove one pin. Removing a pin that is not there is not an error.
@@ -1176,12 +1228,16 @@ pub fn untrust_preset_hash_impl(sha256: &str) -> Result<()> {
 }
 
 #[tauri::command]
-pub fn inspect_preset_file(path: String) -> std::result::Result<PresetFileInfo, crate::error::ErrorPayload> {
+pub fn inspect_preset_file(
+    path: String,
+) -> std::result::Result<PresetFileInfo, crate::error::ErrorPayload> {
     inspect_preset_file_impl(&path).map_err(Into::into)
 }
 
 #[tauri::command]
-pub fn trust_preset_file(path: String) -> std::result::Result<PresetFileInfo, crate::error::ErrorPayload> {
+pub fn trust_preset_file(
+    path: String,
+) -> std::result::Result<PresetFileInfo, crate::error::ErrorPayload> {
     trust_preset_file_impl(&path).map_err(Into::into)
 }
 
@@ -1194,7 +1250,9 @@ pub fn import_custom_preset_impl(path: &str, session: &Session) -> Result<String
     let file = preset_import_path(path)?;
     // DEV-8 (D-98): bounded before it is read, so an oversized file is never
     // loaded into memory.
-    let size = std::fs::metadata(&file).map_err(|_| RedactifyError::IoError)?.len();
+    let size = std::fs::metadata(&file)
+        .map_err(|_| RedactifyError::IoError)?
+        .len();
     if size > MAX_PRESET_IMPORT_BYTES {
         return Err(RedactifyError::ResourceLimitExceeded);
     }
@@ -1248,7 +1306,10 @@ pub const PRESET_SCHEMA_VERSION: u64 = 1;
 fn preset_import_path(path: &str) -> Result<std::path::PathBuf> {
     let file = std::path::PathBuf::from(path);
     if file.components().any(|component| {
-        matches!(component, std::path::Component::ParentDir | std::path::Component::CurDir)
+        matches!(
+            component,
+            std::path::Component::ParentDir | std::path::Component::CurDir
+        )
     }) {
         return Err(RedactifyError::PathNotPermitted);
     }
@@ -1290,7 +1351,10 @@ pub fn export_custom_preset_impl(name: &str, path: &str, session: &Session) -> R
 
     let file = std::path::PathBuf::from(path);
     if file.components().any(|component| {
-        matches!(component, std::path::Component::ParentDir | std::path::Component::CurDir)
+        matches!(
+            component,
+            std::path::Component::ParentDir | std::path::Component::CurDir
+        )
     }) {
         return Err(RedactifyError::PathNotPermitted);
     }
@@ -1309,7 +1373,6 @@ pub fn export_custom_preset_impl(name: &str, path: &str, session: &Session) -> R
     let text = serde_json::to_string_pretty(&payload).map_err(|_| RedactifyError::IoError)?;
     std::fs::write(&file, text).map_err(|_| RedactifyError::IoError)?;
     Ok(())
-
 }
 
 #[cfg(test)]
@@ -1378,7 +1441,10 @@ mod dev1_sealed_rules {
         let validation =
             validate_rule_in_session(sealed("candidate-0-1", Some("AURORA")), &session)
                 .expect("runs");
-        assert!(!validation.valid, "a label that prints the value is refused");
+        assert!(
+            !validation.valid,
+            "a label that prints the value is refused"
+        );
         let validation =
             validate_rule_in_session(sealed("candidate-0-1", Some("PROJECT")), &session)
                 .expect("runs");
@@ -1408,23 +1474,34 @@ mod dev8_import_limits {
 
     #[test]
     fn a_file_over_one_mebibyte_is_refused_before_it_is_read() {
-        let body = format!(r#"{{"schema":1,"name":"big","rules":[],"pad":"{}"}}"#, "x".repeat(1 << 20));
+        let body = format!(
+            r#"{{"schema":1,"name":"big","rules":[],"pad":"{}"}}"#,
+            "x".repeat(1 << 20)
+        );
         assert_eq!(import(&body).unwrap_err().code(), "RESOURCE_LIMIT_EXCEEDED");
     }
 
     #[test]
     fn more_than_a_thousand_rules_is_refused() {
         let rules: Vec<String> = (0..=MAX_PRESET_IMPORT_RULES).map(rule_json).collect();
-        let body = format!(r#"{{"schema":1,"name":"many","rules":[{}]}}"#, rules.join(","));
+        let body = format!(
+            r#"{{"schema":1,"name":"many","rules":[{}]}}"#,
+            rules.join(",")
+        );
         assert_eq!(import(&body).unwrap_err().code(), "RESOURCE_LIMIT_EXCEEDED");
     }
 
     #[test]
     fn an_unknown_schema_version_is_refused() {
-        let body = format!(r#"{{"schema":2,"name":"future","rules":[{}]}}"#, rule_json(1));
+        let body = format!(
+            r#"{{"schema":2,"name":"future","rules":[{}]}}"#,
+            rule_json(1)
+        );
         assert_eq!(import(&body).unwrap_err().code(), "INVALID_DOCUMENT");
-        let body = format!(r#"{{"schema":"1","name":"text","rules":[{}]}}"#, rule_json(1));
+        let body = format!(
+            r#"{{"schema":"1","name":"text","rules":[{}]}}"#,
+            rule_json(1)
+        );
         assert_eq!(import(&body).unwrap_err().code(), "INVALID_DOCUMENT");
     }
 }
-

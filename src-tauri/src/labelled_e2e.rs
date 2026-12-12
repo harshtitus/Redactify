@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use crate::engine::replacement::{DEFAULT_LABEL_PREFIX, ReplacementMode};
+use crate::engine::replacement::{ReplacementMode, DEFAULT_LABEL_PREFIX};
 use crate::models::{MatchType, RedactionRule, RuleCategory};
 
 fn labelled_rule(id: &str, pattern: &str, label: &str) -> RedactionRule {
@@ -92,7 +92,10 @@ fn both_reported_words_through_the_editor_shape() {
         .expect("the scan runs")
         .matches
         .len();
-    assert!(scanned > 0, "the scan found nothing, so Convert would be a no-op");
+    assert!(
+        scanned > 0,
+        "the scan found nothing, so Convert would be a no-op"
+    );
 
     let response = apply_redactions(
         RedactionRequest {
@@ -106,7 +109,7 @@ fn both_reported_words_through_the_editor_shape() {
                 value: "[REDACTED]".to_string(),
             }),
             ocr_enabled: true,
-                placeholder_config: None,
+            placeholder_config: None,
             residual_warnings_enabled: true,
             residual_name_threshold: 2,
         },
@@ -173,7 +176,10 @@ fn the_gui_command_path_removes_whole_word_matches() {
         .expect("the scan runs")
         .matches
         .len();
-    assert!(scanned > 0, "the scan found nothing, so Convert would be a no-op");
+    assert!(
+        scanned > 0,
+        "the scan found nothing, so Convert would be a no-op"
+    );
 
     let response = apply_redactions(
         RedactionRequest {
@@ -188,7 +194,7 @@ fn the_gui_command_path_removes_whole_word_matches() {
                 value: "[REDACTED]".to_string(),
             }),
             ocr_enabled: true,
-                placeholder_config: None,
+            placeholder_config: None,
             residual_warnings_enabled: true,
             residual_name_threshold: 2,
         },
@@ -240,7 +246,10 @@ fn the_reported_words_are_removed() {
         .expect("the scan runs")
         .matches
         .len();
-    assert!(scanned > 0, "the scan found nothing, so Convert would be a no-op");
+    assert!(
+        scanned > 0,
+        "the scan found nothing, so Convert would be a no-op"
+    );
 
     let response = apply_redactions(
         RedactionRequest {
@@ -253,7 +262,7 @@ fn the_reported_words_are_removed() {
             // Labelled mode with the default prefix (RDT, D-H B)
             replacement_mode: Some(crate::engine::replacement::labelled_with_default_prefix()),
             ocr_enabled: true,
-                placeholder_config: None,
+            placeholder_config: None,
             residual_warnings_enabled: true,
             residual_name_threshold: 2,
         },
@@ -354,7 +363,10 @@ fn labelled_end_to_end() {
         .expect("the scan runs")
         .matches
         .len();
-    assert!(scanned > 0, "the scan found nothing, so Convert would be a no-op");
+    assert!(
+        scanned > 0,
+        "the scan found nothing, so Convert would be a no-op"
+    );
 
     let response = apply_redactions(
         RedactionRequest {
@@ -368,7 +380,7 @@ fn labelled_end_to_end() {
                 prefix: "REDACTED".to_string(),
             }),
             ocr_enabled: true,
-                placeholder_config: None,
+            placeholder_config: None,
             residual_warnings_enabled: true,
             residual_name_threshold: 2,
         },
@@ -524,7 +536,10 @@ fn labelled_tag_is_written_in_place_of_the_value() {
         .expect("the scan runs")
         .matches
         .len();
-    assert!(scanned > 0, "the scan found nothing, so Convert would be a no-op");
+    assert!(
+        scanned > 0,
+        "the scan found nothing, so Convert would be a no-op"
+    );
 
     let response = apply_redactions(
         RedactionRequest {
@@ -536,7 +551,7 @@ fn labelled_tag_is_written_in_place_of_the_value() {
             format_options: Default::default(),
             replacement_mode: Some(crate::engine::replacement::labelled_with_default_prefix()),
             ocr_enabled: true,
-                placeholder_config: None,
+            placeholder_config: None,
             residual_warnings_enabled: true,
             residual_name_threshold: 2,
         },

@@ -48,7 +48,8 @@ pub struct Session {
     pub candidate_scans: std::sync::atomic::AtomicU64,
     /// Job-scoped reference lists (DEF-3, D-B A, D-115), keyed by name. Held
     /// for the open document only and cleared when a document opens or closes.
-    pub reference_lists: Mutex<std::collections::HashMap<String, crate::commands::reference::ReferenceList>>,
+    pub reference_lists:
+        Mutex<std::collections::HashMap<String, crate::commands::reference::ReferenceList>>,
     /// Evidence for the last scan's matches, keyed by match id (TRD 17.1,
     /// DEF-4, D-115). Replaced by each scan and cleared when a document opens
     /// or closes; holds no value (excerpts are masked).
@@ -112,7 +113,11 @@ pub fn open_document(
 pub fn open_document_impl(path: &str, session: &Session) -> Result<OpenDocument> {
     // A new document is a new job: its reference lists start empty (D-B).
     crate::commands::reference::clear_all(session)?;
-    session.match_evidence.lock().map_err(|_| RedactifyError::CommandNotPermitted)?.clear();
+    session
+        .match_evidence
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?
+        .clear();
     crate::commands::regions::clear_all(session)?;
     let allowed_root = session
         .allowed_root
@@ -168,7 +173,11 @@ pub fn close_document(
 /// Clear the current document (PRD FR-002).
 pub fn close_document_impl(session: &Session) -> Result<()> {
     crate::commands::reference::clear_all(session)?;
-    session.match_evidence.lock().map_err(|_| RedactifyError::CommandNotPermitted)?.clear();
+    session
+        .match_evidence
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?
+        .clear();
     crate::commands::regions::clear_all(session)?;
     let mut guard = session
         .document
@@ -322,7 +331,11 @@ impl PreviewMask {
             }
         }
         if let Some(candidates) = &self.candidates {
-            spans.extend(candidates.find_iter(text).map(|found| (found.start(), found.end())));
+            spans.extend(
+                candidates
+                    .find_iter(text)
+                    .map(|found| (found.start(), found.end())),
+            );
         }
         if spans.is_empty() {
             return Ok(text.to_string());
@@ -394,7 +407,11 @@ mod dev28_masked_preview {
     }
 
     fn text(preview: &DocumentPreview) -> String {
-        preview.segments.iter().map(|s| s.content.as_str()).collect()
+        preview
+            .segments
+            .iter()
+            .map(|s| s.content.as_str())
+            .collect()
     }
 
     #[test]
@@ -403,8 +420,14 @@ mod dev28_masked_preview {
         *session.rules.lock().expect("lock") = vec![literal("r", "Aurora")];
         let shown = text(&get_document_preview_impl(None, &session).expect("preview"));
         assert!(!shown.contains("Aurora"), "{shown}");
-        assert!(shown.contains("Project \u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022} continues"), "{shown}");
-        assert!(shown.contains("ali.khan@example.org"), "undetected text is still plain");
+        assert!(
+            shown.contains("Project \u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022} continues"),
+            "{shown}"
+        );
+        assert!(
+            shown.contains("ali.khan@example.org"),
+            "undetected text is still plain"
+        );
     }
 
     #[test]
@@ -412,8 +435,8 @@ mod dev28_masked_preview {
         let (session, _dir, path) = open(BODY);
         crate::commands::candidates::scan_candidates_impl(Default::default(), &session)
             .expect("scan");
-        let by_path = get_document_preview_impl(Some(&path.to_string_lossy()), &session)
-            .expect("preview");
+        let by_path =
+            get_document_preview_impl(Some(&path.to_string_lossy()), &session).expect("preview");
         let shown = text(&by_path);
         assert!(!shown.contains("ali.khan@example.org"), "{shown}");
         assert!(!shown.contains("Aurora"), "{shown}");
@@ -423,7 +446,10 @@ mod dev28_masked_preview {
     #[test]
     fn a_preview_with_nothing_detected_is_unchanged() {
         let (session, _dir, _) = open(BODY);
-        assert_eq!(text(&get_document_preview_impl(None, &session).expect("preview")), BODY);
+        assert_eq!(
+            text(&get_document_preview_impl(None, &session).expect("preview")),
+            BODY
+        );
     }
 
     #[test]
@@ -435,6 +461,9 @@ mod dev28_masked_preview {
         let shown = text(
             &get_document_preview_impl(Some(&other.to_string_lossy()), &session).expect("preview"),
         );
-        assert_eq!(shown, "Aurora survived.", "a residual in an output must stay visible");
+        assert_eq!(
+            shown, "Aurora survived.",
+            "a residual in an output must stay visible"
+        );
     }
 }

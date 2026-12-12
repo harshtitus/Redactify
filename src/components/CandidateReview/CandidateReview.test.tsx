@@ -15,8 +15,8 @@
  * Technique: equivalence_partitioning
  */
 
-import { render, screen } from '@testing-library/react';
-import { CandidateReview } from './CandidateReview';
+import { render, screen } from "@testing-library/react";
+import { CandidateReview } from "./CandidateReview";
 // Technique: requirements_based_testing
 
 // Oracle: Independent - verifies behavior via DOM state
@@ -24,11 +24,11 @@ import { CandidateReview } from './CandidateReview';
 // Technique: requirements_based_testing
 // Oracle: Independent - verifies behavior via DOM state
 
-describe('CandidateReview', () => {
+describe("CandidateReview", () => {
   // Requirement: FR-022
   // Technique: requirements_based_testing
   // Oracle: Independent - verifies candidate list header via screen query
-  test('FR-022: renders candidate list', () => {
+  test("FR-022: renders candidate list", () => {
     // CandidateReview is a self-contained component - no props needed
     render(<CandidateReview />);
 

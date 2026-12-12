@@ -33,7 +33,9 @@ pub struct Extra {
 
 /// The folder the user keeps their words files in.
 pub fn folder() -> Option<PathBuf> {
-    crate::storage::config_dir().ok().map(|directory| directory.join("presets"))
+    crate::storage::config_dir()
+        .ok()
+        .map(|directory| directory.join("presets"))
 }
 
 /// The distinct words in a file's text, or the line and reason it is refused.
@@ -47,15 +49,21 @@ pub fn parse_words(text: &str) -> Result<Vec<String>, String> {
             continue;
         }
         if word.chars().count() > MAX_WORD_CHARS {
-            return Err(format!("line {number}: a word is longer than {MAX_WORD_CHARS} characters."));
+            return Err(format!(
+                "line {number}: a word is longer than {MAX_WORD_CHARS} characters."
+            ));
         }
         if word.chars().any(char::is_control) {
-            return Err(format!("line {number}: a word contains a control character (such as a tab)."));
+            return Err(format!(
+                "line {number}: a word contains a control character (such as a tab)."
+            ));
         }
         if seen.insert(word.to_lowercase()) {
             words.push(word.to_string());
             if words.len() > MAX_WORDS {
-                return Err(format!("line {number}: the file has more than {MAX_WORDS} words."));
+                return Err(format!(
+                    "line {number}: the file has more than {MAX_WORDS} words."
+                ));
             }
         }
     }
@@ -65,7 +73,11 @@ pub fn parse_words(text: &str) -> Result<Vec<String>, String> {
 /// The words of a file's bytes, or the reason it is refused.
 fn decode(bytes: &[u8]) -> Result<Vec<String>, String> {
     let text = std::str::from_utf8(bytes).map_err(|error| {
-        let line = bytes[..error.valid_up_to()].iter().filter(|&&byte| byte == b'\n').count() + 1;
+        let line = bytes[..error.valid_up_to()]
+            .iter()
+            .filter(|&&byte| byte == b'\n')
+            .count()
+            + 1;
         format!("line {line}: the file is not UTF-8 text. Save it as UTF-8.")
     })?;
     parse_words(text)
@@ -79,7 +91,9 @@ struct Store {
 }
 
 fn store_path() -> Option<PathBuf> {
-    crate::storage::config_dir().ok().map(|directory| directory.join("preset-words.json"))
+    crate::storage::config_dir()
+        .ok()
+        .map(|directory| directory.join("preset-words.json"))
 }
 
 /// A missing or damaged store is an empty one: it only ever backs up the files.
@@ -106,7 +120,11 @@ fn save_words(preset_id: &str, words: &[String]) -> std::io::Result<()> {
 /// preset already finds, then any words.
 fn file_text(preset_id: &str, words: &[String]) -> String {
     let presets = crate::presets::as_json();
-    let preset = presets["presets"].as_array().into_iter().flatten().find(|p| p["id"] == preset_id);
+    let preset = presets["presets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|p| p["id"] == preset_id);
     let name = preset.and_then(|p| p["name"].as_str()).unwrap_or(preset_id);
     let found: Vec<&str> = preset
         .and_then(|p| p["rules"].as_array())
@@ -164,10 +182,17 @@ fn sync(preset_id: &str) -> (Vec<String>, Option<String>) {
                 Err(_) => "It could not be recreated.",
             };
             let count = saved.len();
-            return (saved, Some(format!("{name} was missing. Using the {count} words saved earlier. {outcome}")));
+            return (
+                saved,
+                Some(format!(
+                    "{name} was missing. Using the {count} words saved earlier. {outcome}"
+                )),
+            );
         }
         Err(_) => return keep("could not be read.".to_string()),
-        Ok(metadata) if metadata.len() > MAX_FILE_BYTES => return keep("is larger than 1 MiB.".to_string()),
+        Ok(metadata) if metadata.len() > MAX_FILE_BYTES => {
+            return keep("is larger than 1 MiB.".to_string())
+        }
         Ok(_) => match std::fs::read(&path) {
             Ok(bytes) => bytes,
             Err(_) => return keep("could not be read.".to_string()),
@@ -179,7 +204,9 @@ fn sync(preset_id: &str) -> (Vec<String>, Option<String>) {
             let problem = (words != saved)
                 .then(|| save_words(preset_id, &words).err())
                 .flatten()
-                .map(|_| format!("{name} was read, but a saved copy of its words could not be written."));
+                .map(|_| {
+                    format!("{name} was read, but a saved copy of its words could not be written.")
+                });
             (words, problem)
         }
     }
@@ -189,7 +216,9 @@ fn sync(preset_id: &str) -> (Vec<String>, Option<String>) {
 pub fn load(preset_id: &str, category: &str) -> Extra {
     // `load_presets` may run twice at once; the store is one file.
     static STORE: Mutex<()> = Mutex::new(());
-    let _guard = STORE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = STORE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let (words, problem) = sync(preset_id);
 
     let label = format!("{}-TERM", preset_id.to_uppercase());
@@ -211,7 +240,11 @@ pub fn load(preset_id: &str, category: &str) -> Extra {
             })
         })
         .collect();
-    Extra { rules, words: words.len(), problem }
+    Extra {
+        rules,
+        words: words.len(),
+        problem,
+    }
 }
 
 fn is_word_char(c: char) -> bool {
@@ -230,8 +263,16 @@ pub fn patterns_for(words: &[String]) -> Vec<String> {
     for word in words {
         let text = crate::engine::normalize::normalize(word).text;
         let escaped = regex::escape(&text);
-        let start = if text.chars().next().is_some_and(is_word_char) { "\\b" } else { "" };
-        let end = if text.chars().last().is_some_and(is_word_char) { "\\b" } else { "" };
+        let start = if text.chars().next().is_some_and(is_word_char) {
+            "\\b"
+        } else {
+            ""
+        };
+        let end = if text.chars().last().is_some_and(is_word_char) {
+            "\\b"
+        } else {
+            ""
+        };
         let alternative = format!("{start}{escaped}{end}");
         if length + alternative.len() > MAX_PATTERN_CHARS && !current.is_empty() {
             patterns.push(format!("(?:{})", current.join("|")));
@@ -270,7 +311,10 @@ mod tests {
 
     #[test]
     fn patterns_are_literal_whole_word_and_within_the_limit() {
-        let words: Vec<String> = ["cat", "C++", "a.b", "(x"].iter().map(|w| w.to_string()).collect();
+        let words: Vec<String> = ["cat", "C++", "a.b", "(x"]
+            .iter()
+            .map(|w| w.to_string())
+            .collect();
         let pattern = patterns_for(&words).remove(0);
         let re = fancy_regex::Regex::new(&format!("(?im){pattern}")).unwrap();
         assert!(re.is_match("a CAT sat").unwrap());
@@ -279,9 +323,13 @@ mod tests {
         assert!(re.is_match("a.b").unwrap() && !re.is_match("axb").unwrap());
         assert!(re.is_match("see (x)").unwrap());
 
-        let long: Vec<String> = (0..MAX_WORDS).map(|n| format!("word-number-{n:04}-{}", "z".repeat(60))).collect();
+        let long: Vec<String> = (0..MAX_WORDS)
+            .map(|n| format!("word-number-{n:04}-{}", "z".repeat(60)))
+            .collect();
         let patterns = patterns_for(&long);
         assert!(patterns.len() > 1);
-        assert!(patterns.iter().all(|p| p.len() <= 4096 && fancy_regex::Regex::new(p).is_ok()));
+        assert!(patterns
+            .iter()
+            .all(|p| p.len() <= 4096 && fancy_regex::Regex::new(p).is_ok()));
     }
 }

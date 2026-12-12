@@ -110,13 +110,18 @@ impl From<String> for Secret {
 }
 
 impl serde::Serialize for Secret {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.0)
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Secret {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
         String::deserialize(deserializer).map(Self)
     }
 }
@@ -227,8 +232,7 @@ pub fn encrypt(payload: &[u8], password: &str, params: KdfParams) -> Result<Vec<
     // A u32 length field cannot represent a payload above 4 GiB. Silently
     // truncating the stored length would write a container that could never
     // authenticate again, so the caller is refused instead.
-    let payload_len = u32::try_from(payload.len())
-        .map_err(|_| RedactifyError::EncryptionError)?;
+    let payload_len = u32::try_from(payload.len()).map_err(|_| RedactifyError::EncryptionError)?;
 
     let mut header = Vec::with_capacity(64);
     header.extend_from_slice(MAGIC);
@@ -450,9 +454,15 @@ mod tests {
     fn a_secret_keeps_the_ipc_shape_and_never_prints() {
         let secret: Secret = serde_json::from_str("\"correct-horse-battery\"").unwrap();
         assert_eq!(secret.expose(), "correct-horse-battery");
-        assert_eq!(serde_json::to_string(&secret).unwrap(), "\"correct-horse-battery\"");
+        assert_eq!(
+            serde_json::to_string(&secret).unwrap(),
+            "\"correct-horse-battery\""
+        );
         let shown = format!("{secret:?} {:?}", Some(secret.clone()));
-        assert!(!shown.contains("horse"), "Debug leaked the password: {shown}");
+        assert!(
+            !shown.contains("horse"),
+            "Debug leaked the password: {shown}"
+        );
     }
 
     /// D-72: the KDF parameters are read before the header is authenticated,

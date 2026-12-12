@@ -298,7 +298,9 @@ export function SettingsDialog({ onClose }: SettingsDialogProps): JSX.Element {
               type="checkbox"
               className="switch"
               checked={residualEnabled}
-              onChange={(event) => saveSettings({ residual_warnings_enabled: event.target.checked })}
+              onChange={(event) =>
+                saveSettings({ residual_warnings_enabled: event.target.checked })
+              }
             />
             <span>
               <span className="settings__mode-label">Report residual-risk warnings</span>
@@ -325,7 +327,8 @@ export function SettingsDialog({ onClose }: SettingsDialogProps): JSX.Element {
               }}
             />
             <span className="field__hint">
-              A name-like value left unredacted must appear at least this many times before it is flagged.
+              A name-like value left unredacted must appear at least this many times before it is
+              flagged.
             </span>
           </div>
 
@@ -370,7 +373,9 @@ export function SettingsDialog({ onClose }: SettingsDialogProps): JSX.Element {
                     disabled={!toggleable}
                     onChange={(event) => {
                       if (feature.setting === undefined) return;
-                      saveSettings({ [feature.setting]: event.target.checked } as Partial<Settings>);
+                      saveSettings({
+                        [feature.setting]: event.target.checked,
+                      } as Partial<Settings>);
                     }}
                   />
                   <span>

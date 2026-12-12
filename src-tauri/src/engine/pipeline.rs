@@ -85,7 +85,10 @@ impl CancelToken {
 
     /// (done, total); total is 0 while unknown.
     pub fn progress(&self) -> (u64, u64) {
-        (self.progress.done.load(Ordering::SeqCst), self.progress.total.load(Ordering::SeqCst))
+        (
+            self.progress.done.load(Ordering::SeqCst),
+            self.progress.total.load(Ordering::SeqCst),
+        )
     }
 
     /// Call `listener` whenever the progress changes.
@@ -96,7 +99,12 @@ impl CancelToken {
     }
 
     fn notify(&self) {
-        let listener = self.progress.listener.lock().ok().and_then(|slot| slot.clone());
+        let listener = self
+            .progress
+            .listener
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone());
         if let Some(listener) = listener {
             let (done, total) = self.progress();
             listener(done, total);
@@ -135,11 +143,11 @@ pub struct PipelineOptions {
     /// Run the rehydration-capable reversible workflow (TRD 1.4 sections 40 and 48):
     /// every selected value is replaced by a generated placeholder and the
     /// recovery payload carries the placeholder mapping at version 3.
-        /// Only takes effect when `reversible` is true and `replacement_mode` is
-        /// `Labelled`. Fixed and blank reversible jobs restore strictly only.
-        pub rehydration_capable: bool,
+    /// Only takes effect when `reversible` is true and `replacement_mode` is
+    /// `Labelled`. Fixed and blank reversible jobs restore strictly only.
+    pub rehydration_capable: bool,
     /// The placeholder identifier configuration. Validated before the job
-        /// starts; ignored unless `rehydration_capable` is set.
+    /// starts; ignored unless `rehydration_capable` is set.
     pub placeholder_config: crate::placeholder::PlaceholderConfig,
     /// Residual-risk warnings (TRD 1.4 section 59.7). On by default.
     pub residual: crate::engine::residual::ResidualRiskOptions,
@@ -346,8 +354,10 @@ pub fn run_pipeline(
     let mut existing_tags = 0usize;
     if !options.rehydration_capable {
         if let ReplacementMode::Labelled { prefix } = &options.replacement_mode {
-            existing_tags = numbers
-                .reserve_document_tokens(segments.iter().map(|segment| segment.content.as_str()), prefix);
+            existing_tags = numbers.reserve_document_tokens(
+                segments.iter().map(|segment| segment.content.as_str()),
+                prefix,
+            );
         }
     }
     let mut placeholder_collisions = 0usize;
@@ -358,9 +368,9 @@ pub fn run_pipeline(
     // entity receives a placeholder, which is the tag each of its occurrences
     // is replaced by. Assignment happens before the tag loop so the loop sees
     // a complete per-span tag map, exactly as it does for `Labelled`.
-        // Only takes effect when `reversible` is true and `replacement_mode` is
-        // `Labelled`. Fixed and blank reversible jobs restore strictly only.
-        let placeholder_mapping = if options.rehydration_capable {
+    // Only takes effect when `reversible` is true and `replacement_mode` is
+    // `Labelled`. Fixed and blank reversible jobs restore strictly only.
+    let placeholder_mapping = if options.rehydration_capable {
         Some(assign_placeholders(
             input,
             &per_segment,
@@ -393,7 +403,10 @@ pub fn run_pipeline(
                 // DEV-11 (D-100): one label chain for both paths, the
                 // reversible one: the rule's own label, else ENTITY.
                 let label_of = |rule: &RedactionRule| {
-                    Some(placeholder_category(Some(rule), &options.placeholder_config))
+                    Some(placeholder_category(
+                        Some(rule),
+                        &options.placeholder_config,
+                    ))
                 };
                 let value_key = value_keys
                     .key_of(segment_id, span.start, span.end)
@@ -425,14 +438,20 @@ pub fn run_pipeline(
     // a fixed or blank one (TRD 48.2, DEV-19, D-111).
     if let ReplacementMode::Labelled { prefix } = &options.replacement_mode {
         for entry in &mut mapping.entries {
-            let inner = entry.replacement.trim_start_matches('[').trim_end_matches(']');
+            let inner = entry
+                .replacement
+                .trim_start_matches('[')
+                .trim_end_matches(']');
             let rest = if prefix.is_empty() {
                 inner
             } else {
                 inner.strip_prefix(&format!("{prefix}-")).unwrap_or("")
             };
             if let Some((label, number)) = rest.rsplit_once('-') {
-                if !label.is_empty() && !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()) {
+                if !label.is_empty()
+                    && !number.is_empty()
+                    && number.chars().all(|c| c.is_ascii_digit())
+                {
                     entry.label = Some(label.to_string());
                 }
             }
@@ -537,7 +556,7 @@ pub fn run_pipeline(
 
         // A rehydration-capable job also resolves one tag per span -- the entity's
         // placeholder -- so it takes the same path as `Labelled`.
-                let replaced = if options.rehydration_capable
+        let replaced = if options.rehydration_capable
             || matches!(options.replacement_mode, ReplacementMode::Labelled { .. })
         {
             // Apply each span's own tag, right to left so earlier offsets stay
@@ -704,12 +723,15 @@ pub fn run_pipeline(
                 )));
             }
             if let Some(reason) = check.unchecked {
-                report.warnings.push(crate::models::VerificationWarning::notice(format!(
-                    "The drawn boxes could not be checked in the output: {reason}."
-                )));
+                report
+                    .warnings
+                    .push(crate::models::VerificationWarning::notice(format!(
+                        "The drawn boxes could not be checked in the output: {reason}."
+                    )));
             }
             if adapter.format_name() == "pdf" {
-                let mut pages: Vec<u32> = options.regions.iter().map(|region| region.page).collect();
+                let mut pages: Vec<u32> =
+                    options.regions.iter().map(|region| region.page).collect();
                 pages.sort_unstable();
                 pages.dedup();
                 report.warnings.push(crate::models::VerificationWarning::notice(format!(
@@ -719,9 +741,12 @@ pub fn run_pipeline(
         }
         // DEV-7 / DEV-9 notices reach the interface through the report, which
         // is what it displays; the job's own list only travels as a count.
-        report
-            .warnings
-            .extend(notices.iter().cloned().map(crate::models::VerificationWarning::notice));
+        report.warnings.extend(
+            notices
+                .iter()
+                .cloned()
+                .map(crate::models::VerificationWarning::notice),
+        );
         // TRD 1.4 section 71.1: after AI-assisted redaction, verification
         // confirms the expected placeholders are present. A placeholder the
         // mapping records but the saved output does not contain cannot be
@@ -730,7 +755,9 @@ pub fn run_pipeline(
             let missing = missing_placeholders(output, &placeholder_summaries, options);
             if missing > 0 {
                 report.passed = false;
-                report.warnings.push(crate::models::VerificationWarning::general(format!(
+                report
+                    .warnings
+                    .push(crate::models::VerificationWarning::general(format!(
                     "{missing} expected placeholder(s) are missing from the saved output, so it \
                      cannot be fully reconciled or restored and is not marked as verified."
                 )));
@@ -754,20 +781,20 @@ pub fn run_pipeline(
             segments
                 .iter()
                 .find(|segment| &segment.segment_id == segment_id)
-                .map(|segment| {
-                    crate::engine::residual::describe_location(&segment.location)
-                })
+                .map(|segment| crate::engine::residual::describe_location(&segment.location))
                 .unwrap_or_else(|| segment_id.clone())
         })
         .collect();
     let residual_inputs: Vec<crate::engine::residual::SegmentInput<'_>> = replaced_texts
         .iter()
         .zip(&residual_locations)
-        .map(|((segment_id, text), location)| crate::engine::residual::SegmentInput {
-            segment_id,
-            location,
-            replaced_text: text,
-        })
+        .map(
+            |((segment_id, text), location)| crate::engine::residual::SegmentInput {
+                segment_id,
+                location,
+                replaced_text: text,
+            },
+        )
         .collect();
     let low_confidence = adapter.low_confidence_ocr_words(options.residual.ocr_confidence_floor);
     let residual_warnings = crate::engine::residual::assess(
@@ -779,9 +806,16 @@ pub fn run_pipeline(
         &options.residual,
         cancel,
     )?;
-    warnings.extend(residual_warnings.iter().map(|warning| warning.message.clone()));
+    warnings.extend(
+        residual_warnings
+            .iter()
+            .map(|warning| warning.message.clone()),
+    );
     if options.reversible {
-        let messages = residual_warnings.iter().map(|warning| warning.message.clone()).collect();
+        let messages = residual_warnings
+            .iter()
+            .map(|warning| warning.message.clone())
+            .collect();
         mapping.residual_warnings = Some(messages);
     }
 
@@ -865,11 +899,12 @@ fn assign_placeholders(
                     // Label precedence (D-J A): the category comes from the
                     // highest-priority rule that matched this value, not from
                     // whichever matched first.
-                    let rule = if grouping_policy == "per_occurrence" || grouping_policy == "per_rule" {
-                        rules.iter().find(|rule| rule.id == span.rule_id)
-                    } else {
-                        value_keys.winner(&value_key, rules, |_| true)
-                    };
+                    let rule =
+                        if grouping_policy == "per_occurrence" || grouping_policy == "per_rule" {
+                            rules.iter().find(|rule| rule.id == span.rule_id)
+                        } else {
+                            value_keys.winner(&value_key, rules, |_| true)
+                        };
                     let category = placeholder_category(rule, &options.placeholder_config);
                     let (placeholder, collided) = generator.generate(&category)?;
                     if collided {
@@ -888,24 +923,26 @@ fn assign_placeholders(
             };
             let entity = &mut entities[index];
             occurrence_number += 1;
-            entity.occurrences.push(crate::placeholder::PlaceholderOccurrence {
-                occurrence_id: format!("occurrence-{:03}", occurrence_number),
-                // Format-aware where the adapter can say more than an offset
-                // (TRD 1.3 section 41.2), falling back to the segment's own
-                // location.
-                location: adapter
-                    .location_for_offset(segment_id, span.start)
-                    .or_else(|| segment.map(|s| s.location.clone()))
-                    .unwrap_or(DocumentLocation::TextOffset {
-                        start: span.start,
-                        end: span.end,
-                    }),
-                segment_id: segment_id.clone(),
-                original_context_hash: None,
-                // The entity groups by normalised value, so this occurrence's
-                // own text is kept for an exact restore (TRD 1.4 section 41.2).
-                original_text: Some(span.text.clone()),
-            });
+            entity
+                .occurrences
+                .push(crate::placeholder::PlaceholderOccurrence {
+                    occurrence_id: format!("occurrence-{:03}", occurrence_number),
+                    // Format-aware where the adapter can say more than an offset
+                    // (TRD 1.3 section 41.2), falling back to the segment's own
+                    // location.
+                    location: adapter
+                        .location_for_offset(segment_id, span.start)
+                        .or_else(|| segment.map(|s| s.location.clone()))
+                        .unwrap_or(DocumentLocation::TextOffset {
+                            start: span.start,
+                            end: span.end,
+                        }),
+                    segment_id: segment_id.clone(),
+                    original_context_hash: None,
+                    // The entity groups by normalised value, so this occurrence's
+                    // own text is kept for an exact restore (TRD 1.4 section 41.2).
+                    original_text: Some(span.text.clone()),
+                });
             tags.insert(
                 (segment_id.clone(), span.start, span.end),
                 entity.placeholder.clone(),
@@ -919,7 +956,10 @@ fn assign_placeholders(
     let original_sha256 = crate::recovery::hash_file(input).unwrap_or_default();
 
     Ok(crate::placeholder::PlaceholderMapping {
-        mapping_id: format!("mapping-{}", &original_sha256[..original_sha256.len().min(16)]),
+        mapping_id: format!(
+            "mapping-{}",
+            &original_sha256[..original_sha256.len().min(16)]
+        ),
         document_id: crate::recovery::document_id_for(&original_sha256),
         entities,
         mapping_version: crate::placeholder::MAPPING_VERSION,
@@ -996,7 +1036,10 @@ fn written_tag_record(
             record.segments.insert(
                 segment_id.clone(),
                 crate::verification::SegmentTags {
-                    text_sha256: format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(text.as_bytes())),
+                    text_sha256: format!(
+                        "{:x}",
+                        <sha2::Sha256 as sha2::Digest>::digest(text.as_bytes())
+                    ),
                     ranges,
                 },
             );
@@ -1300,7 +1343,8 @@ mod tests {
 
         let segments = vec![segment("page1", page_one), segment("page2", page_two)];
 
-        let matched = match_segments(&segments, &[rule("guidelines")], &CancelToken::new()).unwrap();
+        let matched =
+            match_segments(&segments, &[rule("guidelines")], &CancelToken::new()).unwrap();
 
         // Both pages must keep their own match. They are separate documents and
         // cannot overlap, however their offsets compare numerically.
@@ -1320,7 +1364,8 @@ mod tests {
 
         let segments = vec![segment("page1", page_one), segment("page2", page_two)];
 
-        let matched = match_segments(&segments, &[rule("guidelines")], &CancelToken::new()).unwrap();
+        let matched =
+            match_segments(&segments, &[rule("guidelines")], &CancelToken::new()).unwrap();
 
         for (segment_id, spans) in &matched {
             let text = if segment_id == "page1" {
@@ -1344,7 +1389,8 @@ mod tests {
         let text = "The guidelines guidelines apply.";
         let segments = vec![segment("page1", text)];
 
-        let matched = match_segments(&segments, &[rule("guidelines")], &CancelToken::new()).unwrap();
+        let matched =
+            match_segments(&segments, &[rule("guidelines")], &CancelToken::new()).unwrap();
 
         // Two non-overlapping occurrences must both survive.
         assert_eq!(matched.len(), 1);
@@ -1540,7 +1586,6 @@ mod tests {
         );
     }
 
-
     /// The category is chosen once for the rule, so every occurrence carries the
     /// same label. The number still counts distinct values, which is why the
     /// plural takes the next one.
@@ -1577,7 +1622,6 @@ mod tests {
             "The [RDT-ENTITY-0001] was approved. The [RDT-ENTITY-0002] were rejected."
         );
     }
-
 
     /// Only `Labelled` mode writes a label, so every other mode keeps its own
     /// tag rather than gaining a category it never asked for.
@@ -1635,10 +1679,11 @@ mod tests {
         )
         .unwrap();
         // D-100 (owner-approved test change): one label chain, rule label else ENTITY.
-        assert_eq!(std::fs::read_to_string(&output).unwrap(), "SSN [RDT-ENTITY-0001]");
+        assert_eq!(
+            std::fs::read_to_string(&output).unwrap(),
+            "SSN [RDT-ENTITY-0001]"
+        );
     }
-
-
 
     /// A JSON property name is out of scope unless the job asks for it.
     #[test]
@@ -1722,13 +1767,24 @@ mod dev4_staged_output {
         let staging;
         {
             let staged = StagedOutput::beside(&destination).unwrap();
-            assert_eq!(staged.path().extension().unwrap(), "docx", "keeps the adapter's extension");
-            assert_ne!(staged.path().parent(), destination.parent(), "never beside the destination (D-96)");
+            assert_eq!(
+                staged.path().extension().unwrap(),
+                "docx",
+                "keeps the adapter's extension"
+            );
+            assert_ne!(
+                staged.path().parent(),
+                destination.parent(),
+                "never beside the destination (D-96)"
+            );
             std::fs::write(staged.path(), b"partial").unwrap();
             staging = staged.path().to_path_buf();
         }
         assert!(!staging.exists(), "the staging file is deleted on drop");
-        assert!(!staging.parent().unwrap().exists(), "and so is its directory");
+        assert!(
+            !staging.parent().unwrap().exists(),
+            "and so is its directory"
+        );
         assert!(names(dir.path()).is_empty(), "{:?}", names(dir.path()));
     }
 
@@ -1741,7 +1797,10 @@ mod dev4_staged_output {
         let staging_dir = staged.path().parent().unwrap().to_path_buf();
         staged.commit(&destination).unwrap();
         assert_eq!(std::fs::read(&destination).unwrap(), b"done");
-        assert!(!staging_dir.exists(), "the temporary directory is removed after commit");
+        assert!(
+            !staging_dir.exists(),
+            "the temporary directory is removed after commit"
+        );
         assert_eq!(names(dir.path()), vec!["out.txt".to_string()]);
     }
 
@@ -1751,9 +1810,18 @@ mod dev4_staged_output {
         let input = dir.path().join("in.txt");
         let output = dir.path().join("out.txt");
         std::fs::write(&input, "The SECRET code").unwrap();
-        run_pipeline(&input, &output, &[rule("SECRET")], &PipelineOptions::default(), &CancelToken::new())
-            .expect("the job runs");
-        assert_eq!(names(dir.path()), vec!["in.txt".to_string(), "out.txt".to_string()]);
+        run_pipeline(
+            &input,
+            &output,
+            &[rule("SECRET")],
+            &PipelineOptions::default(),
+            &CancelToken::new(),
+        )
+        .expect("the job runs");
+        assert_eq!(
+            names(dir.path()),
+            vec!["in.txt".to_string(), "out.txt".to_string()]
+        );
         assert!(!std::fs::read_to_string(&output).unwrap().contains("SECRET"));
     }
 
@@ -1767,7 +1835,13 @@ mod dev4_staged_output {
         std::fs::write(&input, "The SECRET code").unwrap();
         let token = CancelToken::new();
         token.cancel();
-        let _ = run_pipeline(&input, &output, &[rule("SECRET")], &PipelineOptions::default(), &token);
+        let _ = run_pipeline(
+            &input,
+            &output,
+            &[rule("SECRET")],
+            &PipelineOptions::default(),
+            &token,
+        );
         assert_eq!(names(dir.path()), vec!["in.txt".to_string()]);
     }
 }
@@ -1779,7 +1853,13 @@ mod dev10_numbering {
     use crate::engine::replacement::ReplacementMode;
     use crate::models::{MatchType, RuleCategory};
 
-    fn rule(id: &str, pattern: &str, case_sensitive: bool, priority: u32, label: Option<&str>) -> RedactionRule {
+    fn rule(
+        id: &str,
+        pattern: &str,
+        case_sensitive: bool,
+        priority: u32,
+        label: Option<&str>,
+    ) -> RedactionRule {
         RedactionRule {
             id: id.to_string(),
             name: id.to_string(),
@@ -1805,7 +1885,9 @@ mod dev10_numbering {
         let output = dir.path().join("out.txt");
         std::fs::write(&input, body).unwrap();
         let options = PipelineOptions {
-            replacement_mode: ReplacementMode::Labelled { prefix: "RDT".to_string() },
+            replacement_mode: ReplacementMode::Labelled {
+                prefix: "RDT".to_string(),
+            },
             ..PipelineOptions::default()
         };
         run_pipeline(&input, &output, rules, &options, &CancelToken::new()).expect("the job runs");
@@ -1839,12 +1921,18 @@ mod dev10_numbering {
                 rule("loose", "proposal", false, 0, Some("DOC")),
             ],
         );
-        assert!(out.contains("[RDT-DOC-0001]") && out.contains("[RDT-DOC-0002]"), "{out}");
+        assert!(
+            out.contains("[RDT-DOC-0001]") && out.contains("[RDT-DOC-0002]"),
+            "{out}"
+        );
     }
 
     #[test]
     fn case_insensitive_rules_alone_fold_case() {
-        let out = run("Proposal then PROPOSAL.", &[rule("loose", "proposal", false, 0, Some("DOC"))]);
+        let out = run(
+            "Proposal then PROPOSAL.",
+            &[rule("loose", "proposal", false, 0, Some("DOC"))],
+        );
         assert_eq!(out.matches("[RDT-DOC-0001]").count(), 2, "{out}");
         assert!(!out.contains("0002"), "{out}");
     }
@@ -1903,8 +1991,13 @@ mod dev7_extension_mismatch {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("notes.txt");
         std::fs::write(&path, b"%PDF-1.7\nsecret body").unwrap();
-        let warning = extension_mismatch_warning(&path).unwrap().expect("a mismatch warning");
-        assert!(warning.contains(".txt") && warning.contains("PDF"), "{warning}");
+        let warning = extension_mismatch_warning(&path)
+            .unwrap()
+            .expect("a mismatch warning");
+        assert!(
+            warning.contains(".txt") && warning.contains("PDF"),
+            "{warning}"
+        );
         assert!(!warning.contains("secret"), "{warning}");
     }
 
@@ -1913,7 +2006,11 @@ mod dev7_extension_mismatch {
         let dir = tempfile::tempdir().unwrap();
         let png = dir.path().join("photo.jpg");
         std::fs::write(&png, b"\x89PNG\r\n\x1a\n....").unwrap();
-        assert_eq!(extension_mismatch_warning(&png).unwrap(), None, "both are images");
+        assert_eq!(
+            extension_mismatch_warning(&png).unwrap(),
+            None,
+            "both are images"
+        );
         let text = dir.path().join("notes.md");
         std::fs::write(&text, b"# heading").unwrap();
         assert_eq!(extension_mismatch_warning(&text).unwrap(), None);
@@ -1960,10 +2057,13 @@ mod dev9_collisions {
         let output = dir.path().join("out.txt");
         std::fs::write(&input, "Template [RDT-NAME-0001] then Ana.").unwrap();
         let options = PipelineOptions {
-            replacement_mode: ReplacementMode::Labelled { prefix: "RDT".to_string() },
+            replacement_mode: ReplacementMode::Labelled {
+                prefix: "RDT".to_string(),
+            },
             ..PipelineOptions::default()
         };
-        let outcome = run_pipeline(&input, &output, &[rule()], &options, &CancelToken::new()).unwrap();
+        let outcome =
+            run_pipeline(&input, &output, &[rule()], &options, &CancelToken::new()).unwrap();
         let text = std::fs::read_to_string(&output).unwrap();
         assert_eq!(text, "Template [RDT-NAME-0001] then [RDT-NAME-0002].");
         let warning = outcome
@@ -1972,7 +2072,10 @@ mod dev9_collisions {
             .find(|warning| warning.contains("tag-shaped"))
             .expect("the user is warned");
         assert!(warning.contains("1 tag-shaped"), "{warning}");
-        assert!(!warning.contains("RDT-NAME-0001"), "the text is not repeated: {warning}");
+        assert!(
+            !warning.contains("RDT-NAME-0001"),
+            "the text is not repeated: {warning}"
+        );
     }
 
     #[test]
@@ -1982,12 +2085,20 @@ mod dev9_collisions {
         let output = dir.path().join("out.txt");
         std::fs::write(&input, "Only Ana here.").unwrap();
         let options = PipelineOptions {
-            replacement_mode: ReplacementMode::Labelled { prefix: "RDT".to_string() },
+            replacement_mode: ReplacementMode::Labelled {
+                prefix: "RDT".to_string(),
+            },
             ..PipelineOptions::default()
         };
-        let outcome = run_pipeline(&input, &output, &[rule()], &options, &CancelToken::new()).unwrap();
-        assert!(!outcome.warnings.iter().any(|warning| warning.contains("tag-shaped")));
-        assert!(std::fs::read_to_string(&output).unwrap().contains("[RDT-NAME-0001]"));
+        let outcome =
+            run_pipeline(&input, &output, &[rule()], &options, &CancelToken::new()).unwrap();
+        assert!(!outcome
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("tag-shaped")));
+        assert!(std::fs::read_to_string(&output)
+            .unwrap()
+            .contains("[RDT-NAME-0001]"));
     }
 }
 
@@ -2020,17 +2131,25 @@ mod dev13_job_nonce {
             let input = dir.path().join("in.txt");
             std::fs::write(&input, "Ana here.").unwrap();
             let options = PipelineOptions {
-                replacement_mode: ReplacementMode::Labelled { prefix: "RDT".to_string() },
+                replacement_mode: ReplacementMode::Labelled {
+                    prefix: "RDT".to_string(),
+                },
                 reversible: true,
                 rehydration_capable: true,
                 ..PipelineOptions::default()
             };
-            run_pipeline(&input, &dir.path().join("out.txt"), &[rule.clone()], &options, &CancelToken::new())
-                .unwrap()
-                .recovery_mapping
-                .expect("a reversible job keeps a mapping")
-                .job_nonce
-                .expect("a rehydration job has a nonce")
+            run_pipeline(
+                &input,
+                &dir.path().join("out.txt"),
+                &[rule.clone()],
+                &options,
+                &CancelToken::new(),
+            )
+            .unwrap()
+            .recovery_mapping
+            .expect("a reversible job keeps a mapping")
+            .job_nonce
+            .expect("a rehydration job has a nonce")
         };
         let first = nonce();
         assert_eq!(first.len(), 64, "32 bytes, hex encoded: {first}");
@@ -2051,10 +2170,14 @@ mod dev19_reason {
         use lopdf::{Dictionary, Document, Object};
         let mut document = Document::with_version("1.7");
         let stream = format!("BT /F1 12 Tf 1 0 0 1 40 750 Tm ({text}) Tj ET");
-        let content_id = document.add_object(lopdf::Stream::new(Dictionary::new(), stream.into_bytes()));
+        let content_id =
+            document.add_object(lopdf::Stream::new(Dictionary::new(), stream.into_bytes()));
         let mut page = Dictionary::new();
         page.set("Type", Object::Name(b"Page".to_vec()));
-        page.set("MediaBox", Object::Array(vec![0.into(), 0.into(), 612.into(), 792.into()]));
+        page.set(
+            "MediaBox",
+            Object::Array(vec![0.into(), 0.into(), 612.into(), 792.into()]),
+        );
         page.set("Contents", Object::Reference(content_id));
         let page_id = document.add_object(page);
         let mut pages = Dictionary::new();
@@ -2075,14 +2198,21 @@ mod dev19_reason {
         bytes
     }
 
-    fn payload_for(name: &str, body: &str, mode: ReplacementMode) -> crate::recovery::RecoveryPayload {
+    fn payload_for(
+        name: &str,
+        body: &str,
+        mode: ReplacementMode,
+    ) -> crate::recovery::RecoveryPayload {
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join(name);
         std::fs::write(&input, body).unwrap();
         payload_for_path(&input, mode)
     }
 
-    fn payload_for_path(input: &std::path::Path, mode: ReplacementMode) -> crate::recovery::RecoveryPayload {
+    fn payload_for_path(
+        input: &std::path::Path,
+        mode: ReplacementMode,
+    ) -> crate::recovery::RecoveryPayload {
         let dir = tempfile::tempdir().unwrap();
         let input = input.to_path_buf();
         let ext = input.extension().unwrap().to_string_lossy().to_string();
@@ -2097,12 +2227,22 @@ mod dev19_reason {
             label: Some("PASSWORD".to_string()),
             ..Default::default()
         };
-        let options = PipelineOptions { replacement_mode: mode, reversible: true, ..PipelineOptions::default() };
-        run_pipeline(&input, &dir.path().join(format!("out.{ext}")), &[rule], &options, &CancelToken::new())
-            .unwrap()
-            .recovery_mapping
-            .unwrap()
-            .to_payload()
+        let options = PipelineOptions {
+            replacement_mode: mode,
+            reversible: true,
+            ..PipelineOptions::default()
+        };
+        run_pipeline(
+            &input,
+            &dir.path().join(format!("out.{ext}")),
+            &[rule],
+            &options,
+            &CancelToken::new(),
+        )
+        .unwrap()
+        .recovery_mapping
+        .unwrap()
+        .to_payload()
     }
 
     #[test]
@@ -2113,11 +2253,18 @@ mod dev19_reason {
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("report.pdf");
         std::fs::write(&input, pdf_bytes("key hunter2")).unwrap();
-        let mut payload = payload_for_path(&input, ReplacementMode::Labelled { prefix: "RDT".to_string() });
+        let mut payload = payload_for_path(
+            &input,
+            ReplacementMode::Labelled {
+                prefix: "RDT".to_string(),
+            },
+        );
         assert_eq!(payload.redactions[0].label.as_deref(), Some("PASSWORD"));
         // PDF is rated now: it is not reported as an unrated format.
         assert_ne!(
-            crate::recovery::rehydration_support_for(&payload).reason.as_deref(),
+            crate::recovery::rehydration_support_for(&payload)
+                .reason
+                .as_deref(),
             Some("format_not_rated")
         );
         payload.document.original_format = "png".to_string();
@@ -2128,9 +2275,19 @@ mod dev19_reason {
 
     #[test]
     fn a_fixed_job_still_says_standard_job() {
-        let payload = payload_for("data.csv", "k,v\nkey,hunter2\n", ReplacementMode::Fixed { value: "[RDT]".to_string() });
+        let payload = payload_for(
+            "data.csv",
+            "k,v\nkey,hunter2\n",
+            ReplacementMode::Fixed {
+                value: "[RDT]".to_string(),
+            },
+        );
         assert_eq!(payload.redactions[0].label, None);
-        assert_eq!(crate::recovery::rehydration_support_for(&payload).reason.as_deref(), Some("standard_job"));
+        assert_eq!(
+            crate::recovery::rehydration_support_for(&payload)
+                .reason
+                .as_deref(),
+            Some("standard_job")
+        );
     }
 }
-

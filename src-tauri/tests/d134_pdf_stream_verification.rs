@@ -7,7 +7,9 @@
 use lopdf::{Dictionary, Document, Object};
 use redactify_lib::engine::replacement::ReplacementMode;
 use redactify_lib::models::{MatchType, RedactionMode, RedactionRule, VerificationReport};
-use redactify_lib::service::{apply_redactions, open_document, set_rules, RedactionRequest, Session};
+use redactify_lib::service::{
+    apply_redactions, open_document, set_rules, RedactionRequest, Session,
+};
 
 const SECRET: &str = "ZEBRAQUARTZ";
 
@@ -47,12 +49,23 @@ fn build(path: &std::path::Path, filters: &[&str], content: Vec<u8>) {
     let body = d.add_object(lopdf::Stream::new(Dictionary::new(), body));
     let mut dictionary = Dictionary::new();
     if !filters.is_empty() {
-        dictionary.set("Filter", Object::Array(filters.iter().map(|f| Object::Name(f.as_bytes().to_vec())).collect()));
+        dictionary.set(
+            "Filter",
+            Object::Array(
+                filters
+                    .iter()
+                    .map(|f| Object::Name(f.as_bytes().to_vec()))
+                    .collect(),
+            ),
+        );
     }
     let carried = d.add_object(lopdf::Stream::new(dictionary, content).with_compression(false));
     let mut page = Dictionary::new();
     page.set("Type", Object::Name(b"Page".to_vec()));
-    page.set("MediaBox", Object::Array(vec![0.into(), 0.into(), 612.into(), 792.into()]));
+    page.set(
+        "MediaBox",
+        Object::Array(vec![0.into(), 0.into(), 612.into(), 792.into()]),
+    );
     page.set("Contents", Object::Reference(body));
     let page = d.add_object(page);
     let mut pages = Dictionary::new();
@@ -100,7 +113,9 @@ fn verify(filters: &[&str], content: Vec<u8>) -> VerificationReport {
             output_path: dir.path().join("out.pdf").to_string_lossy().to_string(),
             password: None,
             format_options: Default::default(),
-            replacement_mode: Some(ReplacementMode::Fixed { value: "[RDT]".into() }),
+            replacement_mode: Some(ReplacementMode::Fixed {
+                value: "[RDT]".into(),
+            }),
             ocr_enabled: false,
             placeholder_config: None,
             residual_warnings_enabled: true,
@@ -144,7 +159,10 @@ fn a_stream_that_cannot_be_read_is_not_verified_and_says_so() {
         let report = verify(filters, content);
         assert!(!report.passed, "{filters:?}: {report:?}");
         assert!(
-            report.warnings.iter().any(|w| w.message.contains("could not be decoded")),
+            report
+                .warnings
+                .iter()
+                .any(|w| w.message.contains("could not be decoded")),
             "{filters:?}: {report:?}"
         );
     }

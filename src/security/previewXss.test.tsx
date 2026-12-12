@@ -22,7 +22,6 @@ import { useRuleStore } from "../stores/ruleStore";
 
 // Oracle: Independent - verifies behavior via DOM state
 
-
 describe("Preview XSS Prevention", () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -59,7 +58,7 @@ describe("Preview XSS Prevention", () => {
   // Requirement: SEC-017
   // Technique: requirements_based_testing
   // Oracle: Independent - verifies DOM elements and text content via screen queries
-  test('SEC-017: script tags are rendered as text, not executed', () => {
+  test("SEC-017: script tags are rendered as text, not executed", () => {
     // Arrange: render DocumentPreview with hostile content
     render(<DocumentPreview />);
 
@@ -77,7 +76,7 @@ describe("Preview XSS Prevention", () => {
   // Requirement: SEC-018
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies DOM elements and text content via screen queries
-  test('SEC-018: event handlers are rendered as text, not executed', () => {
+  test("SEC-018: event handlers are rendered as text, not executed", () => {
     // Arrange: update preview with event handlers
     useDocumentStore.setState({
       preview: {
@@ -87,7 +86,8 @@ describe("Preview XSS Prevention", () => {
             segment_id: "seg-1",
             segment_type: "text",
             page: 1,
-            content: "<img onerror='alert(1)' src='x'/><img onload='alert(2)' src='data:image/png;base64,abc'/>",
+            content:
+              "<img onerror='alert(1)' src='x'/><img onload='alert(2)' src='data:image/png;base64,abc'/>",
           },
         ],
       },
@@ -109,7 +109,7 @@ describe("Preview XSS Prevention", () => {
   // Requirement: SEC-019
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies DOM elements and text content via screen queries
-  test('SEC-019: javascript: URLs are rendered as text, not executed', () => {
+  test("SEC-019: javascript: URLs are rendered as text, not executed", () => {
     // Arrange: update preview with javascript: URL
     useDocumentStore.setState({
       preview: {
@@ -140,7 +140,7 @@ describe("Preview XSS Prevention", () => {
   // Requirement: SEC-020
   // Technique: error_guessing
   // Oracle: Independent - verifies DOM elements and text content via screen queries
-  test('SEC-020: hostile markup is rendered as text, not executed', () => {
+  test("SEC-020: hostile markup is rendered as text, not executed", () => {
     // Arrange: update preview with complex hostile markup
     useDocumentStore.setState({
       preview: {
@@ -150,7 +150,8 @@ describe("Preview XSS Prevention", () => {
             segment_id: "seg-1",
             segment_type: "text",
             page: 1,
-            content: "<svg onload='alert(1)'><img src=x onerror='alert(2)'><span style='expression(alert(3))'></span>",
+            content:
+              "<svg onload='alert(1)'><img src=x onerror='alert(2)'><span style='expression(alert(3))'></span>",
           },
         ],
       },
@@ -176,7 +177,7 @@ describe("Preview XSS Prevention", () => {
   // Requirement: SEC-017
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies DOM elements via screen queries
-  test('SEC-017: no script elements exist in preview DOM', () => {
+  test("SEC-017: no script elements exist in preview DOM", () => {
     // Arrange: render DocumentPreview with hostile content
     render(<DocumentPreview />);
 
@@ -188,7 +189,7 @@ describe("Preview XSS Prevention", () => {
   // Requirement: SEC-018
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies DOM elements via screen queries
-  test('SEC-018: no iframe elements exist in preview DOM', () => {
+  test("SEC-018: no iframe elements exist in preview DOM", () => {
     // Arrange: render DocumentPreview
     render(<DocumentPreview />);
 
@@ -197,35 +198,35 @@ describe("Preview XSS Prevention", () => {
     expect(iframes).toHaveLength(0);
   });
 
-    // Requirement: SEC-024
-    // Technique: error_guessing
-    // Oracle: Independent - verifies DOM elements via screen queries
-    test('SEC-024: data: URLs with script content are rendered as text, not executed', () => {
-      // Arrange: update preview with data: URL containing script
-      useDocumentStore.setState({
-        preview: {
-          filename: "TEST_FILE.pdf",
-          segments: [
-            {
-              segment_id: "seg-1",
-              segment_type: "text",
-              page: 1,
-              content: "<a href=\"data:text/html,<script>alert('xss')</script>\">click me</a>",
-            },
-          ],
-        },
-      });
-
-      // Render preview
-      render(<DocumentPreview />);
-
-      // Assert: data: URLs with script content appear as text, not as clickable links
-      const bodyText = document.body.textContent ?? "";
-      expect(bodyText).toContain("<a");
-      expect(bodyText).toContain("data:text/html");
-      expect(bodyText).toContain("<script>");
-      // No actual anchor elements in DOM
-      const links = document.querySelectorAll("a");
-      expect(links).toHaveLength(0);
+  // Requirement: SEC-024
+  // Technique: error_guessing
+  // Oracle: Independent - verifies DOM elements via screen queries
+  test("SEC-024: data: URLs with script content are rendered as text, not executed", () => {
+    // Arrange: update preview with data: URL containing script
+    useDocumentStore.setState({
+      preview: {
+        filename: "TEST_FILE.pdf",
+        segments: [
+          {
+            segment_id: "seg-1",
+            segment_type: "text",
+            page: 1,
+            content: "<a href=\"data:text/html,<script>alert('xss')</script>\">click me</a>",
+          },
+        ],
+      },
     });
+
+    // Render preview
+    render(<DocumentPreview />);
+
+    // Assert: data: URLs with script content appear as text, not as clickable links
+    const bodyText = document.body.textContent ?? "";
+    expect(bodyText).toContain("<a");
+    expect(bodyText).toContain("data:text/html");
+    expect(bodyText).toContain("<script>");
+    // No actual anchor elements in DOM
+    const links = document.querySelectorAll("a");
+    expect(links).toHaveLength(0);
+  });
 });

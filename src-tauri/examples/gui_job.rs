@@ -114,7 +114,10 @@ fn main() {
     println!("input={}", input.display());
     println!("output={}", output.display());
     println!("prefix={prefix} placeholder_prefix={placeholder_prefix} reversible={reversible}");
-    println!("matches={} status={}", response.match_count, response.status);
+    println!(
+        "matches={} status={}",
+        response.match_count, response.status
+    );
     if let Some(v) = &response.verification {
         println!(
             "verification passed={} remaining={} warnings={}",
@@ -123,7 +126,10 @@ fn main() {
             v.warnings.len()
         );
         for warning in &v.warnings {
-            println!("verification warning [{}] x{}: {}", warning.code, warning.count, warning.message);
+            println!(
+                "verification warning [{}] x{}: {}",
+                warning.code, warning.count, warning.message
+            );
         }
     }
     println!("job warning_count={}", response.warning_count);
@@ -131,7 +137,11 @@ fn main() {
     if let Ok(restore_out) = std::env::var("REDACTIFY_RESTORE_OUT") {
         let ext = output.extension().and_then(|e| e.to_str()).unwrap_or("out");
         let container = output.with_extension(format!("{ext}.rcpt"));
-        println!("container={} exists={}", container.display(), container.exists());
+        println!(
+            "container={} exists={}",
+            container.display(),
+            container.exists()
+        );
         let restored = restore_document(
             RestoreRequest {
                 redacted_path: output.to_string_lossy().to_string(),
@@ -142,7 +152,10 @@ fn main() {
             &session,
         );
         match restored {
-            Ok(r) => println!("restore ok restored_count={} output={}", r.restored_count, r.output_path),
+            Ok(r) => println!(
+                "restore ok restored_count={} output={}",
+                r.restored_count, r.output_path
+            ),
             Err(e) => println!("restore FAILED: {e:?}"),
         }
     }

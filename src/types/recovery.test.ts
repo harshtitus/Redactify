@@ -5,7 +5,7 @@
  * Oracle: Independent - verifies behavior via DOM state
  */
 
-import { RecoveryContainer, RecoveryMode } from './recovery';
+import { RecoveryContainer, RecoveryMode } from "./recovery";
 // Technique: equivalence_partitioning
 // Oracle: Independent - verifies output via independent text comparison
 // Technique: equivalence_partitioning
@@ -17,23 +17,22 @@ import { RecoveryContainer, RecoveryMode } from './recovery';
 
 // Oracle: Independent - verifies behavior via DOM state
 
-
-describe('Recovery Types', () => {
+describe("Recovery Types", () => {
   // Requirement: REC-001
-    // Technique: equivalence_partitioning
+  // Technique: equivalence_partitioning
   // Oracle: Independent - verifies type structure directly
-    test('REC-001: RecoveryContainer has required fields', () => {
+  test("REC-001: RecoveryContainer has required fields", () => {
     const container: RecoveryContainer = {
       version: 3,
       mode: "reversible" as RecoveryMode,
-      documentHash: 'TEST_HASH',
+      documentHash: "TEST_HASH",
       salt: new Uint8Array(32),
       nonce: new Uint8Array(12),
       ciphertext: new Uint8Array(100),
       tag: new Uint8Array(16),
-      kdfParams: { iterations: 100000, algorithm: 'argon2id' },
+      kdfParams: { iterations: 100000, algorithm: "argon2id" },
       mappings: [],
-        createdAt: 1700000000000,
+      createdAt: 1700000000000,
     };
 
     expect(container.version).toBe(3);
@@ -43,18 +42,18 @@ describe('Recovery Types', () => {
   // Requirement: REC-001
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies type structure directly
-    test('REC-001: RecoveryContainer supports Irreversible mode', () => {
+  test("REC-001: RecoveryContainer supports Irreversible mode", () => {
     const container: RecoveryContainer = {
       version: 3,
       mode: "irreversible" as RecoveryMode,
-      documentHash: 'TEST_HASH',
+      documentHash: "TEST_HASH",
       salt: new Uint8Array(32),
       nonce: new Uint8Array(12),
       ciphertext: new Uint8Array(100),
       tag: new Uint8Array(16),
-      kdfParams: { iterations: 100000, algorithm: 'argon2id' },
+      kdfParams: { iterations: 100000, algorithm: "argon2id" },
       mappings: [],
-        createdAt: 1700000000000,
+      createdAt: 1700000000000,
     };
 
     expect(container.mode).toBe("irreversible");
@@ -63,18 +62,18 @@ describe('Recovery Types', () => {
   // Requirement: REC-001
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies type structure directly
-    test('REC-001: RecoveryContainer handles empty mappings', () => {
+  test("REC-001: RecoveryContainer handles empty mappings", () => {
     const container: RecoveryContainer = {
       version: 3,
       mode: "reversible" as RecoveryMode,
-      documentHash: 'TEST_HASH',
+      documentHash: "TEST_HASH",
       salt: new Uint8Array(32),
       nonce: new Uint8Array(12),
       ciphertext: new Uint8Array(100),
       tag: new Uint8Array(16),
-      kdfParams: { iterations: 100000, algorithm: 'argon2id' },
+      kdfParams: { iterations: 100000, algorithm: "argon2id" },
       mappings: [],
-        createdAt: 1700000000000,
+      createdAt: 1700000000000,
     };
 
     expect(container.mappings).toHaveLength(0);

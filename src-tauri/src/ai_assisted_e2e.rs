@@ -66,7 +66,10 @@ fn a_docx_redacted_for_ai_assistance_round_trips_through_the_adapters() {
         .expect("the redaction runs");
 
     // The sanitised document carries placeholders, not values.
-    assert!(!outcome.placeholders.is_empty(), "placeholders were generated");
+    assert!(
+        !outcome.placeholders.is_empty(),
+        "placeholders were generated"
+    );
     let original_text = text_of(&input);
     for summary in &outcome.placeholders {
         assert!(summary.placeholder.starts_with("[RDT-"), "{summary:?}");
@@ -76,16 +79,22 @@ fn a_docx_redacted_for_ai_assistance_round_trips_through_the_adapters() {
         );
     }
     assert!(
-        !outcome.placeholders.iter().any(|summary| summary.occurrence_count == 0),
+        !outcome
+            .placeholders
+            .iter()
+            .any(|summary| summary.occurrence_count == 0),
         "every generated placeholder replaced at least one occurrence"
     );
 
     // The v3 container round-trips with the mapping (TRD 1.3 section 48.2).
-        let container = directory.path().join("ai.rcpt");
+    let container = directory.path().join("ai.rcpt");
     let mapping = outcome.recovery_mapping.expect("an AI-assisted mapping");
     create_recovery_file(&container, &mapping, PASSWORD).unwrap();
     let payload = read_recovery_file(&container, PASSWORD).unwrap();
-    assert_eq!(payload.format_version, crate::recovery::WRITTEN_PAYLOAD_VERSION);
+    assert_eq!(
+        payload.format_version,
+        crate::recovery::WRITTEN_PAYLOAD_VERSION
+    );
     assert_eq!(payload.recovery_mode, RecoveryMode::RehydrationCapable);
     let stored = payload.placeholder_mapping.as_ref().expect("the mapping");
     assert_eq!(stored.entities.len(), outcome.placeholders.len());
@@ -94,9 +103,12 @@ fn a_docx_redacted_for_ai_assistance_round_trips_through_the_adapters() {
     // it was left (TRD 1.3 section 45.3).
     let mut adapter = select_adapter(&output).unwrap();
     adapter.open().unwrap();
-    let report =
-        reconciliation::analyse(&adapter.segments(), &adapter.unsupported_content(), &payload)
-            .unwrap();
+    let report = reconciliation::analyse(
+        &adapter.segments(),
+        &adapter.unsupported_content(),
+        &payload,
+    )
+    .unwrap();
     assert_eq!(report.status, ReconciliationStatus::Ready, "{report:?}");
     assert_eq!(report.exact_matches, stored.entities.len());
     assert!(report
@@ -120,5 +132,9 @@ fn a_docx_redacted_for_ai_assistance_round_trips_through_the_adapters() {
     assert_eq!(restore_report.restored_entities, stored.entities.len());
 
     assert_eq!(text_of(&restored_path), original_text);
-    assert_eq!(text_of(&output), text_of(&output), "the returned document is untouched");
+    assert_eq!(
+        text_of(&output),
+        text_of(&output),
+        "the returned document is untouched"
+    );
 }

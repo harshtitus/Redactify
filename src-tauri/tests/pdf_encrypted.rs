@@ -13,10 +13,13 @@ use redactify_lib::service::{apply_redactions, set_rules, RedactionRequest, Sess
 const SECRET: &str = "TEST_SECRET_ALPHA";
 
 fn encrypted_copy(destination: &Path, user_password: &str) {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/pdf/multiple_occurrences.pdf");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tests/fixtures/pdf/multiple_occurrences.pdf");
     let mut document = Document::load(fixture).expect("fixture loads");
     let id = Object::string_literal("0123456789abcdef");
-    document.trailer.set("ID", Object::Array(vec![id.clone(), id]));
+    document
+        .trailer
+        .set("ID", Object::Array(vec![id.clone(), id]));
     let state = EncryptionState::try_from(EncryptionVersion::V2 {
         document: &document,
         owner_password: "TEST_OWNER",
@@ -70,7 +73,10 @@ fn a_restrictions_only_pdf_is_really_redacted() {
     let output = directory.path().join("out.pdf");
     encrypted_copy(&input, "");
     assert!(
-        !std::fs::read(&input).expect("read").windows(SECRET.len()).any(|w| w == SECRET.as_bytes()),
+        !std::fs::read(&input)
+            .expect("read")
+            .windows(SECRET.len())
+            .any(|w| w == SECRET.as_bytes()),
         "the input really is encrypted"
     );
 
@@ -80,7 +86,10 @@ fn a_restrictions_only_pdf_is_really_redacted() {
     adapter.open().expect("opens");
     let text: String = adapter.segments().into_iter().map(|s| s.content).collect();
     assert!(!text.contains(SECRET), "{text:?}");
-    assert!(text.contains("first") && text.contains("third"), "the rest survives");
+    assert!(
+        text.contains("first") && text.contains("third"),
+        "the rest survives"
+    );
 }
 
 #[test]

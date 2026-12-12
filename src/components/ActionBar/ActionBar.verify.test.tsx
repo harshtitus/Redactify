@@ -12,8 +12,8 @@
  * longer do that (see RecoveryDialog.rehydrate.test.tsx).
  */
 
-import { render, screen } from '@testing-library/react';
-import { ActionBar } from './ActionBar';
+import { render, screen } from "@testing-library/react";
+import { ActionBar } from "./ActionBar";
 
 function renderBar(state: { fileLoaded: boolean; redacted: boolean }) {
   return render(
@@ -35,20 +35,20 @@ function renderBar(state: { fileLoaded: boolean; redacted: boolean }) {
   );
 }
 
-const verify = () => screen.getByRole('button', { name: 'Verify Redaction' });
+const verify = () => screen.getByRole("button", { name: "Verify Redaction" });
 
-describe('Verify Redaction availability', () => {
-  test('greyed out when no file is loaded', () => {
+describe("Verify Redaction availability", () => {
+  test("greyed out when no file is loaded", () => {
     renderBar({ fileLoaded: false, redacted: false });
     expect(verify()).toBeDisabled();
   });
 
-  test('still greyed out once a file is loaded but not yet redacted', () => {
+  test("still greyed out once a file is loaded but not yet redacted", () => {
     renderBar({ fileLoaded: true, redacted: false });
     expect(verify()).toBeDisabled();
   });
 
-  test('available once the document has been redacted', () => {
+  test("available once the document has been redacted", () => {
     renderBar({ fileLoaded: true, redacted: true });
     expect(verify()).toBeEnabled();
   });

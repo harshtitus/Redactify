@@ -183,7 +183,10 @@ impl super::RunFit for DocxRunFit {
         if let Some(size) = paragraph_props.and_then(paragraph_half_points) {
             return Some(size);
         }
-        Some(self.default_half_points.unwrap_or(Self::ASSUMED_HALF_POINTS))
+        Some(
+            self.default_half_points
+                .unwrap_or(Self::ASSUMED_HALF_POINTS),
+        )
     }
 
     fn fit_props(
@@ -256,7 +259,10 @@ impl super::RunFit for DocxRunFit {
                 without_size.push_str(&props[size_end..]);
                 Some(without_marker(&without_size)?)
             };
-            return Some(super::RestoredProps { props: restored, split });
+            return Some(super::RestoredProps {
+                props: restored,
+                split,
+            });
         }
         // The fit replaced a size the run declared, recording the original in
         // `w:szCs`: putting that back and dropping the record is exact.
@@ -524,7 +530,9 @@ fn paragraph_spans(xml: &str) -> Vec<std::ops::Range<usize>> {
             cursor = open + 4;
             continue;
         }
-        let Some(gt) = super::tag_end(xml, open) else { break };
+        let Some(gt) = super::tag_end(xml, open) else {
+            break;
+        };
         if self_closing(xml, open) {
             // A self-closing paragraph holds no runs and no text.
             spans.push(open..gt + 1);
@@ -793,9 +801,9 @@ impl DocxAdapter {
     /// The region is clipped to the image, because the engine's character
     /// boxes may overhang the edge by a few pixels.
     fn redact_image_word(&mut self, segment_id: &str) -> Result<()> {
-        let (member, index) =
-            self.locate_image_word(segment_id)
-                .ok_or(RedactifyError::InvalidDocument)?;
+        let (member, index) = self
+            .locate_image_word(segment_id)
+            .ok_or(RedactifyError::InvalidDocument)?;
         let part = self
             .image_parts
             .get_mut(&member)
@@ -952,8 +960,7 @@ impl DocumentAdapter for DocxAdapter {
             // Bounded read: a part whose decompressed size exceeds the
             // resource limit is a decompression attack, not a document.
             let bytes = super::read_member_bounded(&mut entry)?;
-            let buffer = String::from_utf8(bytes)
-                .map_err(|_| RedactifyError::CorruptedDocument)?;
+            let buffer = String::from_utf8(bytes).map_err(|_| RedactifyError::CorruptedDocument)?;
             let part_layout = Self::layout(&buffer);
             if part_layout.text.is_empty() {
                 continue;
@@ -965,9 +972,9 @@ impl DocumentAdapter for DocxAdapter {
             // keeps the old whole-part segment so no text escapes the matcher.
             let spans = paragraph_spans(&buffer);
             let all_covered = part_layout.runs.iter().all(|run| {
-                spans.iter().any(|span| {
-                    span.start <= run.body_start && run.body_end <= span.end
-                })
+                spans
+                    .iter()
+                    .any(|span| span.start <= run.body_start && run.body_end <= span.end)
             });
             if all_covered {
                 for (index, span) in spans.iter().enumerate() {
@@ -1585,7 +1592,9 @@ mod tests {
                 match stack.pop() {
                     Some(open) if open == name => {}
                     Some(open) => {
-                        return Err(format!("mismatched tag: expected </{open}>, found </{name}>"))
+                        return Err(format!(
+                            "mismatched tag: expected </{open}>, found </{name}>"
+                        ))
                     }
                     None => return Err(format!("unexpected closing tag </{name}>")),
                 }
@@ -2436,7 +2445,10 @@ mod tests {
         let original_member = member(&input, "word/document.xml");
         let source_content = adapter.segments()[0].content.clone();
 
-        let values = [("total", "[RDT-ENTITY-0001]"), ("cost", "[RDT-ENTITY-0002]")];
+        let values = [
+            ("total", "[RDT-ENTITY-0001]"),
+            ("cost", "[RDT-ENTITY-0002]"),
+        ];
         let mut located: Vec<(usize, usize, &str, &str)> = values
             .iter()
             .map(|(value, tag)| {
@@ -2469,8 +2481,7 @@ mod tests {
         // Well-formed text elements: every open has its close, and no open tag
         // carries the attribute twice.
         assert_eq!(
-            output_member.matches("<w:t>").count()
-                + output_member.matches("<w:t ").count(),
+            output_member.matches("<w:t>").count() + output_member.matches("<w:t ").count(),
             output_member.matches("</w:t>").count(),
             "unbalanced text elements: {output_member}"
         );
@@ -2538,7 +2549,15 @@ mod tests {
         let props = "<w:rPr><w:i/><w:sz w:val=\"24\"/></w:rPr>";
 
         let fitted = fit
-            .fit_props(props, 18, 24, crate::formats::Split { prefix: true, suffix: true })
+            .fit_props(
+                props,
+                18,
+                24,
+                crate::formats::Split {
+                    prefix: true,
+                    suffix: true,
+                },
+            )
             .expect("a run with a size of its own is fitted");
         assert!(
             fitted.contains("<w:szCs w:val=\"24\"/>"),
@@ -2591,7 +2610,15 @@ mod tests {
                      <w:sz w:val=\"20\"/><w:szCs w:val=\"20\"/></w:rPr>";
 
         let fitted = fit
-            .fit_props(props, 18, 20, crate::formats::Split { prefix: true, suffix: false })
+            .fit_props(
+                props,
+                18,
+                20,
+                crate::formats::Split {
+                    prefix: true,
+                    suffix: false,
+                },
+            )
             .expect("a sz/szCs pair run is fitted via the marker scheme");
         assert!(fitted.contains("original=20"));
 
@@ -2631,7 +2658,15 @@ mod tests {
         let props = "<w:rPr><w:sz w:val=\"20\"/><w:szCs w:val=\"20\"/></w:rPr>";
 
         let fitted = fit
-            .fit_props(props, 18, 20, crate::formats::Split { prefix: true, suffix: false })
+            .fit_props(
+                props,
+                18,
+                20,
+                crate::formats::Split {
+                    prefix: true,
+                    suffix: false,
+                },
+            )
             .expect("a run with a sz/szCs pair is fitted, not skipped");
         assert!(
             fitted.contains("<w:sz w:val=\"18\"/>"),
@@ -2718,8 +2753,7 @@ mod tests {
                 )
                 .unwrap();
             assert!(
-                adapter.parts["word/document.xml"]
-                    .contains(&format!("<w:sz w:val=\"{fitted}\"/>")),
+                adapter.parts["word/document.xml"].contains(&format!("<w:sz w:val=\"{fitted}\"/>")),
                 "{value} must be fitted from the paragraph's 72 half-points"
             );
             content = replaced;
@@ -2774,7 +2808,10 @@ mod tests {
         assert_eq!(content, "na\u{ef}ve proposal here");
 
         let start = content.find("proposal").unwrap();
-        assert_eq!(start, 7, "the offset is a BYTE offset past the two-byte \u{ef}");
+        assert_eq!(
+            start, 7,
+            "the offset is a BYTE offset past the two-byte \u{ef}"
+        );
         let end = start + "proposal".len();
         let mut replaced = content.clone();
         replaced.replace_range(start..end, "[REDACTED-NOUN-0001]");
@@ -2822,7 +2859,10 @@ mod tests {
         adapter.open().unwrap();
 
         let content = adapter.segments()[0].content.clone();
-        assert_eq!(content, "SECRET", "the table markup must not be segment text");
+        assert_eq!(
+            content, "SECRET",
+            "the table markup must not be segment text"
+        );
         let mut replaced = content.clone();
         replaced.replace_range(0..6, "[REDACTED-NOUN-0001]");
         adapter
@@ -2872,10 +2912,13 @@ mod tests {
             .filter(|s| s.segment_type == "docx_paragraph")
             .collect();
         assert!(!text_segments.is_empty());
-        assert!(text_segments.iter().any(|s| matches!(
-            s.location,
-            DocumentLocation::Word { paragraph, .. } if paragraph > 1
-        )), "a multi-paragraph document must have a segment past paragraph 1");
+        assert!(
+            text_segments.iter().any(|s| matches!(
+                s.location,
+                DocumentLocation::Word { paragraph, .. } if paragraph > 1
+            )),
+            "a multi-paragraph document must have a segment past paragraph 1"
+        );
         for segment in &text_segments {
             let DocumentLocation::Word { paragraph, .. } = segment.location else {
                 panic!("paragraph segment with non-Word location: {segment:?}");
@@ -2915,17 +2958,26 @@ mod tests {
         let offset = segments[0].content.find("proposal").unwrap();
         assert!(matches!(
             adapter.location_for_offset(&segments[0].segment_id, offset),
-            Some(DocumentLocation::Word { paragraph: 1, run: 1 })
+            Some(DocumentLocation::Word {
+                paragraph: 1,
+                run: 1
+            })
         ));
         let offset = segments[1].content.find("proposal").unwrap();
         assert!(matches!(
             adapter.location_for_offset(&segments[1].segment_id, offset),
-            Some(DocumentLocation::Word { paragraph: 2, run: 1 })
+            Some(DocumentLocation::Word {
+                paragraph: 2,
+                run: 1
+            })
         ));
         // Offset 0 is run 0 of paragraph 1.
         assert!(matches!(
             adapter.location_for_offset(&segments[0].segment_id, 0),
-            Some(DocumentLocation::Word { paragraph: 1, run: 0 })
+            Some(DocumentLocation::Word {
+                paragraph: 1,
+                run: 0
+            })
         ));
     }
 
@@ -3150,8 +3202,12 @@ mod tests {
             "a paragraph boundary must separate the words: {content:?}"
         );
 
-        let spans =
-            crate::engine::matcher::find_matches(&content, &[literal_rule("proposal")], &CancelToken::new()).unwrap();
+        let spans = crate::engine::matcher::find_matches(
+            &content,
+            &[literal_rule("proposal")],
+            &CancelToken::new(),
+        )
+        .unwrap();
         assert_eq!(spans.len(), 1, "one match: {spans:?}");
         assert_eq!(
             spans[0].text, "proposals",
@@ -3181,7 +3237,10 @@ mod tests {
             xml.contains("<w:t>Third</w:t>"),
             "the next paragraph's first word must survive: {xml}"
         );
-        assert_eq!(DocxAdapter::logical_text(&xml), "[REDACTED-NOUN-0001] Third");
+        assert_eq!(
+            DocxAdapter::logical_text(&xml),
+            "[REDACTED-NOUN-0001] Third"
+        );
         assert_eq!(xml_is_well_formed(&xml), Ok(()));
     }
 
@@ -3206,8 +3265,12 @@ mod tests {
             !content.contains("proposalsThird"),
             "a cell boundary must separate the words: {content:?}"
         );
-        let spans =
-            crate::engine::matcher::find_matches(&content, &[literal_rule("proposal")], &CancelToken::new()).unwrap();
+        let spans = crate::engine::matcher::find_matches(
+            &content,
+            &[literal_rule("proposal")],
+            &CancelToken::new(),
+        )
+        .unwrap();
         assert_eq!(spans.len(), 1, "one match: {spans:?}");
         assert_eq!(spans[0].text, "proposals");
     }
@@ -3224,8 +3287,12 @@ mod tests {
         let text = DocxAdapter::logical_text(document);
         assert_eq!(text, "proposal", "runs in one paragraph stay adjacent");
 
-        let spans =
-            crate::engine::matcher::find_matches(&text, &[literal_rule("proposal")], &CancelToken::new()).unwrap();
+        let spans = crate::engine::matcher::find_matches(
+            &text,
+            &[literal_rule("proposal")],
+            &CancelToken::new(),
+        )
+        .unwrap();
         assert_eq!(spans.len(), 1, "a split run must still match: {spans:?}");
         assert_eq!(spans[0].text, "proposal");
     }
@@ -3270,11 +3337,13 @@ mod tests {
             "every app.xml string value must be blanked: {xml}"
         );
         assert!(
-            xml.contains("<Company></Company>")
-                && xml.contains("<Manager></Manager>"),
+            xml.contains("<Company></Company>") && xml.contains("<Manager></Manager>"),
             "the property tags must remain so the part stays schema-valid: {xml}"
         );
-        for part_title in ["<vt:lpstr></vt:lpstr>", "<Application>Microsoft Office Word</Application>"] {
+        for part_title in [
+            "<vt:lpstr></vt:lpstr>",
+            "<Application>Microsoft Office Word</Application>",
+        ] {
             assert!(
                 xml.contains(part_title),
                 "expected {part_title:?} to survive: {xml}"
@@ -3302,7 +3371,10 @@ mod tests {
         test_support::write_docx(
             &path,
             test_support::MINIMAL_DOCUMENT,
-            &[("docProps/custom.xml".to_string(), custom.as_bytes().to_vec())],
+            &[(
+                "docProps/custom.xml".to_string(),
+                custom.as_bytes().to_vec(),
+            )],
         );
 
         let mut adapter = DocxAdapter::new(&path).unwrap();
@@ -3584,17 +3656,32 @@ mod d127_entities {
         );
         let mut adapter = DocxAdapter::new(&path).unwrap();
         adapter.open().unwrap();
-        let segment = adapter.segments().into_iter().find(|s| s.content.contains("Sons")).unwrap();
+        let segment = adapter
+            .segments()
+            .into_iter()
+            .find(|s| s.content.contains("Sons"))
+            .unwrap();
         assert_eq!(segment.content, "Smith & Sons <UK> 123");
-        let replaced = segment.content.replace("Smith & Sons <UK>", "[RDT-ORG-0001]");
-        adapter.replace_segment(&segment.segment_id, &replaced).unwrap();
+        let replaced = segment
+            .content
+            .replace("Smith & Sons <UK>", "[RDT-ORG-0001]");
+        adapter
+            .replace_segment(&segment.segment_id, &replaced)
+            .unwrap();
         let out = dir.path().join("b.docx");
         adapter.save(&out).unwrap();
         let mut archive = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
         let mut xml = String::new();
-        archive.by_name("word/document.xml").unwrap().read_to_string(&mut xml).unwrap();
+        archive
+            .by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
         assert!(xml.contains("[RDT-ORG-0001]"), "{xml}");
-        assert!(!xml.contains("Smith") && !xml.contains("Sons") && !xml.contains("&amp;amp;"), "{xml}");
+        assert!(
+            !xml.contains("Smith") && !xml.contains("Sons") && !xml.contains("&amp;amp;"),
+            "{xml}"
+        );
         assert!(xml.contains(" 123"), "{xml}");
     }
 }

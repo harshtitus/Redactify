@@ -13,14 +13,7 @@ export type MatchType = "literal" | "phrase" | "regex" | "preset";
 
 /** What a rule is for (TRD section 14). */
 export type RuleCategory =
-  | "custom"
-  | "pii"
-  | "financial"
-  | "contact"
-  | "credential"
-  | "organisation"
-  | "legal"
-  | "project";
+  "custom" | "pii" | "financial" | "contact" | "credential" | "organisation" | "legal" | "project";
 
 /** How each match is replaced (TRD section 35.1). */
 export type ReplacementMode =

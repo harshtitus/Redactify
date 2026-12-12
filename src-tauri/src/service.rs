@@ -41,20 +41,20 @@ pub use crate::commands::redaction::{
     save_redacted_document_impl as save_redacted_document, scan_document_impl as scan_document,
     RedactionRequest, RedactionResponse, ScanResult,
 };
+pub use crate::commands::regions::{
+    clear_manual_regions_impl as clear_manual_regions,
+    render_page_preview_impl as render_page_preview, set_manual_regions_impl as set_manual_regions,
+};
 pub use crate::commands::rules::{
     add_rule_impl as add_rule, list_custom_presets_impl as list_custom_presets,
     list_rules_impl as list_rules, load_presets_impl as load_presets,
     save_custom_preset_impl as save_custom_preset, set_rules_impl as set_rules,
     validate_rule_impl as validate_rule, RuleValidation,
 };
-pub use crate::commands::regions::{
-    clear_manual_regions_impl as clear_manual_regions, render_page_preview_impl as render_page_preview,
-    set_manual_regions_impl as set_manual_regions,
-};
-pub use crate::formats::regions::PagePreview;
 pub use crate::commands::settings::{
     get_application_settings_impl as get_application_settings, update_application_settings_impl,
     ApplicationSettings,
 };
 pub use crate::commands::verification::verify_redaction_impl as verify_redaction;
+pub use crate::formats::regions::PagePreview;
 pub use crate::models::Settings;

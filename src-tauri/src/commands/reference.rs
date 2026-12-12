@@ -107,7 +107,9 @@ pub fn import_reference_list_impl(
         ));
     }
 
-    let size = std::fs::metadata(&file).map_err(|_| RedactifyError::IoError)?.len();
+    let size = std::fs::metadata(&file)
+        .map_err(|_| RedactifyError::IoError)?
+        .len();
     if size > MAX_REFERENCE_FILE_BYTES {
         return Err(RedactifyError::ResourceLimitExceeded);
     }
@@ -121,7 +123,11 @@ pub fn import_reference_list_impl(
 
     let mut values: BTreeSet<String> = BTreeSet::new();
     for line in text.lines() {
-        let raw = if csv { first_csv_field(line) } else { line.to_string() };
+        let raw = if csv {
+            first_csv_field(line)
+        } else {
+            line.to_string()
+        };
         let value = raw.trim();
         if value.is_empty() {
             continue;
@@ -153,7 +159,11 @@ pub fn import_reference_list_impl(
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
         .take(64)
         .collect::<String>();
-    let name = if name.is_empty() { "reference".to_string() } else { name };
+    let name = if name.is_empty() {
+        "reference".to_string()
+    } else {
+        name
+    };
     let count = values.len();
     session
         .reference_lists
@@ -169,7 +179,10 @@ pub fn import_reference_list_impl(
     Ok(ReferenceListSummary { name, label, count })
 }
 
-pub fn clear_reference_list_impl(name: &str, session: &Session) -> Result<Vec<ReferenceListSummary>> {
+pub fn clear_reference_list_impl(
+    name: &str,
+    session: &Session,
+) -> Result<Vec<ReferenceListSummary>> {
     session
         .reference_lists
         .lock()
@@ -276,11 +289,18 @@ fn first_csv_field(line: &str) -> String {
 fn reference_file(path: &str) -> Result<PathBuf> {
     let file = PathBuf::from(path);
     if file.components().any(|component| {
-        matches!(component, std::path::Component::ParentDir | std::path::Component::CurDir)
+        matches!(
+            component,
+            std::path::Component::ParentDir | std::path::Component::CurDir
+        )
     }) {
         return Err(RedactifyError::PathNotPermitted);
     }
-    let ext = file.extension().and_then(|ext| ext.to_str()).unwrap_or("").to_ascii_lowercase();
+    let ext = file
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     if !file.is_file() || !(ext == "txt" || ext == "csv") {
         return Err(RedactifyError::InvalidDocument);
     }
@@ -300,11 +320,20 @@ mod tests {
         session
     }
 
-    fn import(session: &Session, dir: &std::path::Path, name: &str, body: &str, label: &str) -> Result<ReferenceListSummary> {
+    fn import(
+        session: &Session,
+        dir: &std::path::Path,
+        name: &str,
+        body: &str,
+        label: &str,
+    ) -> Result<ReferenceListSummary> {
         let path = dir.join(name);
         std::fs::write(&path, body).unwrap();
         import_reference_list_impl(
-            &ImportReferenceListRequest { path: path.to_string_lossy().to_string(), label: label.to_string() },
+            &ImportReferenceListRequest {
+                path: path.to_string_lossy().to_string(),
+                label: label.to_string(),
+            },
             session,
         )
     }
@@ -313,8 +342,22 @@ mod tests {
     fn a_txt_list_imports_deduplicated_and_returns_no_values() {
         let dir = tempfile::tempdir().unwrap();
         let session = session_with_document(dir.path());
-        let summary = import(&session, dir.path(), "staff.txt", "Ana\n\nOmar\nAna\n", "name").unwrap();
-        assert_eq!(summary, ReferenceListSummary { name: "staff".into(), label: "NAME".into(), count: 2 });
+        let summary = import(
+            &session,
+            dir.path(),
+            "staff.txt",
+            "Ana\n\nOmar\nAna\n",
+            "name",
+        )
+        .unwrap();
+        assert_eq!(
+            summary,
+            ReferenceListSummary {
+                name: "staff".into(),
+                label: "NAME".into(),
+                count: 2
+            }
+        );
         let json = serde_json::to_string(&list_reference_lists_impl(&session).unwrap()).unwrap();
         assert!(!json.contains("Ana") && !json.contains("Omar"), "{json}");
     }
@@ -323,7 +366,14 @@ mod tests {
     fn a_csv_list_reads_the_first_column_with_quotes() {
         let dir = tempfile::tempdir().unwrap();
         let session = session_with_document(dir.path());
-        import(&session, dir.path(), "c.csv", "\"Smith, Ana\",x\nOmar,y\n", "NAME").unwrap();
+        import(
+            &session,
+            dir.path(),
+            "c.csv",
+            "\"Smith, Ana\",x\nOmar,y\n",
+            "NAME",
+        )
+        .unwrap();
         let rules = active_rules(&session).unwrap();
         let patterns: Vec<&str> = rules.iter().map(|r| r.pattern.as_str()).collect();
         assert_eq!(patterns, ["Omar", "Smith, Ana"]);
@@ -336,17 +386,42 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let session = session_with_document(dir.path());
         let long = "x".repeat(MAX_REFERENCE_VALUE_CHARS + 1);
-        assert_eq!(import(&session, dir.path(), "a.txt", &long, "NAME").unwrap_err().code(), "RESOURCE_LIMIT_EXCEEDED");
-        assert_eq!(import(&session, dir.path(), "b.txt", "Ana", "NA ME").unwrap_err().code(), "INVALID_RULE");
-        assert_eq!(import(&session, dir.path(), "c.txt", "Project\n", "PROJECT").unwrap_err().code(), "INVALID_RULE");
-        assert_eq!(import(&session, dir.path(), "d.json", "Ana", "NAME").unwrap_err().code(), "INVALID_DOCUMENT");
+        assert_eq!(
+            import(&session, dir.path(), "a.txt", &long, "NAME")
+                .unwrap_err()
+                .code(),
+            "RESOURCE_LIMIT_EXCEEDED"
+        );
+        assert_eq!(
+            import(&session, dir.path(), "b.txt", "Ana", "NA ME")
+                .unwrap_err()
+                .code(),
+            "INVALID_RULE"
+        );
+        assert_eq!(
+            import(&session, dir.path(), "c.txt", "Project\n", "PROJECT")
+                .unwrap_err()
+                .code(),
+            "INVALID_RULE"
+        );
+        assert_eq!(
+            import(&session, dir.path(), "d.json", "Ana", "NAME")
+                .unwrap_err()
+                .code(),
+            "INVALID_DOCUMENT"
+        );
     }
 
     #[test]
     fn a_list_needs_an_open_document_and_is_cleared_with_it() {
         let dir = tempfile::tempdir().unwrap();
         let empty = Session::default();
-        assert_eq!(import(&empty, dir.path(), "a.txt", "Ana", "NAME").unwrap_err().code(), "INVALID_DOCUMENT");
+        assert_eq!(
+            import(&empty, dir.path(), "a.txt", "Ana", "NAME")
+                .unwrap_err()
+                .code(),
+            "INVALID_DOCUMENT"
+        );
         let session = session_with_document(dir.path());
         import(&session, dir.path(), "a.txt", "Ana", "NAME").unwrap();
         crate::commands::document::close_document_impl(&session).unwrap();

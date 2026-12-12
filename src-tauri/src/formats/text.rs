@@ -127,6 +127,8 @@ mod tests {
         let mut adapter = TextAdapter::new(&path).unwrap();
         adapter.open().unwrap();
         let segments = adapter.segments();
-        assert!(adapter.location_for_offset(&segments[0].segment_id, 0).is_none());
+        assert!(adapter
+            .location_for_offset(&segments[0].segment_id, 0)
+            .is_none());
     }
 }

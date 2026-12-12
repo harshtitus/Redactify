@@ -82,10 +82,12 @@ pub fn validate_settings(settings: &Settings) -> Result<()> {
         ));
     }
     if settings.trusted_preset_hashes.len() > MAX_TRUSTED_PRESETS
-        || !settings
-            .trusted_preset_hashes
-            .iter()
-            .all(|pin| pin.len() == 64 && pin.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()))
+        || !settings.trusted_preset_hashes.iter().all(|pin| {
+            pin.len() == 64
+                && pin
+                    .chars()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        })
     {
         return Err(RedactifyError::InvalidSettings(
             "A trusted preset pin is a lower-case SHA-256 (64 hexadecimal characters), at most 200.".to_string(),
@@ -156,17 +158,47 @@ mod dev22_settings_errors {
 
     #[test]
     fn every_bad_setting_is_invalid_settings() {
-        assert_eq!(code(Settings { default_redaction_tag: " ".to_string(), ..Default::default() }), "INVALID_SETTINGS");
-        assert_eq!(code(Settings { default_label_prefix: "BAD]".to_string(), ..Default::default() }), "INVALID_SETTINGS");
-        assert_eq!(code(Settings { schema_version: 2, ..Default::default() }), "INVALID_SETTINGS");
-        assert_eq!(code(Settings { theme: "neon".to_string(), ..Default::default() }), "INVALID_SETTINGS");
+        assert_eq!(
+            code(Settings {
+                default_redaction_tag: " ".to_string(),
+                ..Default::default()
+            }),
+            "INVALID_SETTINGS"
+        );
+        assert_eq!(
+            code(Settings {
+                default_label_prefix: "BAD]".to_string(),
+                ..Default::default()
+            }),
+            "INVALID_SETTINGS"
+        );
+        assert_eq!(
+            code(Settings {
+                schema_version: 2,
+                ..Default::default()
+            }),
+            "INVALID_SETTINGS"
+        );
+        assert_eq!(
+            code(Settings {
+                theme: "neon".to_string(),
+                ..Default::default()
+            }),
+            "INVALID_SETTINGS"
+        );
     }
 
     #[test]
     fn the_three_themes_are_accepted() {
         for theme in ["light", "dark", "system"] {
-            assert!(validate_settings(&Settings { theme: theme.to_string(), ..Default::default() }).is_ok(), "{theme}");
+            assert!(
+                validate_settings(&Settings {
+                    theme: theme.to_string(),
+                    ..Default::default()
+                })
+                .is_ok(),
+                "{theme}"
+            );
         }
     }
 }
-

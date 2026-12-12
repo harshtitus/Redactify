@@ -78,29 +78,62 @@ fn live(record: &JobRecord) -> JobStatus {
 }
 
 /// Record a new running job and wire its token's progress to the sink.
-pub(crate) fn start(session: &Session, job_id: &str, operation: JobOperation, token: &CancelToken) -> Result<()> {
-    let status = JobStatus { job_id: job_id.to_string(), operation, state: JobState::Running, done: 0, total: 0 };
-    let sink = session.progress_sink.lock().map_err(|_| RedactifyError::CommandNotPermitted)?.clone();
+pub(crate) fn start(
+    session: &Session,
+    job_id: &str,
+    operation: JobOperation,
+    token: &CancelToken,
+) -> Result<()> {
+    let status = JobStatus {
+        job_id: job_id.to_string(),
+        operation,
+        state: JobState::Running,
+        done: 0,
+        total: 0,
+    };
+    let sink = session
+        .progress_sink
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?
+        .clone();
     if let Some(sink) = sink {
         let template = status.clone();
         token.on_progress(Arc::new(move |done, total| {
-            sink(&JobStatus { done, total, ..template.clone() });
+            sink(&JobStatus {
+                done,
+                total,
+                ..template.clone()
+            });
         }));
     }
-    let mut records = session.job_records.lock().map_err(|_| RedactifyError::CommandNotPermitted)?;
+    let mut records = session
+        .job_records
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?;
     records.retain(|record| record.status.job_id != job_id);
-    records.push_back(JobRecord { status, token: Some(token.clone()) });
+    records.push_back(JobRecord {
+        status,
+        token: Some(token.clone()),
+    });
     trim(&mut records);
     Ok(())
 }
 
 /// Close a job: its final state and counts are kept, its token is dropped.
 pub(crate) fn finish(session: &Session, job_id: &str, completed: bool) {
-    let sink = session.progress_sink.lock().ok().and_then(|sink| sink.clone());
+    let sink = session
+        .progress_sink
+        .lock()
+        .ok()
+        .and_then(|sink| sink.clone());
     let Ok(mut records) = session.job_records.lock() else {
         return;
     };
-    let Some(record) = records.iter_mut().rev().find(|record| record.status.job_id == job_id) else {
+    let Some(record) = records
+        .iter_mut()
+        .rev()
+        .find(|record| record.status.job_id == job_id)
+    else {
         return;
     };
     let mut status = live(record);
@@ -122,7 +155,12 @@ pub(crate) fn finish(session: &Session, job_id: &str, completed: bool) {
 }
 
 fn trim(records: &mut VecDeque<JobRecord>) {
-    while records.iter().filter(|record| record.token.is_none()).count() > FINISHED_JOBS_KEPT {
+    while records
+        .iter()
+        .filter(|record| record.token.is_none())
+        .count()
+        > FINISHED_JOBS_KEPT
+    {
         if let Some(at) = records.iter().position(|record| record.token.is_none()) {
             records.remove(at);
         } else {
@@ -133,13 +171,23 @@ fn trim(records: &mut VecDeque<JobRecord>) {
 
 /// The status of one job, if the registry knows it.
 pub fn get_job_status_impl(job_id: &str, session: &Session) -> Result<Option<JobStatus>> {
-    let records = session.job_records.lock().map_err(|_| RedactifyError::CommandNotPermitted)?;
-    Ok(records.iter().rev().find(|record| record.status.job_id == job_id).map(live))
+    let records = session
+        .job_records
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?;
+    Ok(records
+        .iter()
+        .rev()
+        .find(|record| record.status.job_id == job_id)
+        .map(live))
 }
 
 /// Every job the registry knows, oldest first.
 pub fn list_jobs_impl(session: &Session) -> Result<Vec<JobStatus>> {
-    let records = session.job_records.lock().map_err(|_| RedactifyError::CommandNotPermitted)?;
+    let records = session
+        .job_records
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?;
     Ok(records.iter().map(live).collect())
 }
 
@@ -154,7 +202,9 @@ pub fn get_job_status(
 
 /// List the running and recently finished jobs (D-123).
 #[tauri::command]
-pub fn list_jobs(session: State<'_, Session>) -> std::result::Result<Vec<JobStatus>, crate::error::ErrorPayload> {
+pub fn list_jobs(
+    session: State<'_, Session>,
+) -> std::result::Result<Vec<JobStatus>, crate::error::ErrorPayload> {
     list_jobs_impl(&session).map_err(Into::into)
 }
 
@@ -172,20 +222,32 @@ mod tests {
             token.set_total(4);
             token.advance();
             let status = get_job_status_impl("j1", &session).unwrap().unwrap();
-            assert_eq!((status.state, status.done, status.total), (JobState::Running, 1, 4));
+            assert_eq!(
+                (status.state, status.done, status.total),
+                (JobState::Running, 1, 4)
+            );
             guard.complete();
         }
-        assert_eq!(get_job_status_impl("j1", &session).unwrap().unwrap().state, JobState::Completed);
+        assert_eq!(
+            get_job_status_impl("j1", &session).unwrap().unwrap().state,
+            JobState::Completed
+        );
         {
             let _ = JobGuard::register(&session, "j2", JobOperation::Redact).unwrap();
         }
-        assert_eq!(get_job_status_impl("j2", &session).unwrap().unwrap().state, JobState::Failed);
+        assert_eq!(
+            get_job_status_impl("j2", &session).unwrap().unwrap().state,
+            JobState::Failed
+        );
         {
             let (token, guard) = JobGuard::register(&session, "j3", JobOperation::Verify).unwrap();
             token.cancel();
             guard.complete();
         }
-        assert_eq!(get_job_status_impl("j3", &session).unwrap().unwrap().state, JobState::Cancelled);
+        assert_eq!(
+            get_job_status_impl("j3", &session).unwrap().unwrap().state,
+            JobState::Cancelled
+        );
         assert_eq!(list_jobs_impl(&session).unwrap().len(), 3);
         assert!(get_job_status_impl("unknown", &session).unwrap().is_none());
     }
@@ -195,8 +257,11 @@ mod tests {
         let session = Session::default();
         let seen: Arc<Mutex<Vec<(u64, u64, JobState)>>> = Arc::default();
         let into = seen.clone();
-        *session.progress_sink.lock().unwrap() =
-            Some(Arc::new(move |status: &JobStatus| into.lock().unwrap().push((status.done, status.total, status.state))));
+        *session.progress_sink.lock().unwrap() = Some(Arc::new(move |status: &JobStatus| {
+            into.lock()
+                .unwrap()
+                .push((status.done, status.total, status.state))
+        }));
         {
             let (token, guard) = JobGuard::register(&session, "p", JobOperation::Scan).unwrap();
             token.set_total(2);

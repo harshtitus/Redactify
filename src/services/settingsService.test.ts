@@ -8,8 +8,8 @@
  *  Oracle: Independent - verifies behavior via DOM state
  */
 
-import { getApplicationSettings, updateApplicationSettings } from './settingsService';
-import { DEFAULT_SETTINGS } from '../types/recovery';
+import { getApplicationSettings, updateApplicationSettings } from "./settingsService";
+import { DEFAULT_SETTINGS } from "../types/recovery";
 // Technique: state_transition_testing
 // Oracle: Independent - verifies output via independent text comparison
 // Technique: equivalence_partitioning
@@ -21,17 +21,16 @@ import { DEFAULT_SETTINGS } from '../types/recovery';
 
 // Oracle: Independent - verifies behavior via DOM state
 
-
 // Technique: state_transition_testing
 
 // Mock Tauri bridge - add to existing window.__TAURI_INTERNALS__, NOT replace window
 const mockInvoke = vi.fn();
-Object.defineProperty(window, '__TAURI_INTERNALS__', {
+Object.defineProperty(window, "__TAURI_INTERNALS__", {
   value: { invoke: mockInvoke },
   writable: true,
 });
 
-describe('settingsService - Theme', () => {
+describe("settingsService - Theme", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockInvoke.mockResolvedValue(undefined);
@@ -41,16 +40,16 @@ describe('settingsService - Theme', () => {
   // Requirement: FE-THEME-003
   // Technique: state_transition_testing
   // Oracle: Independent - verifies IPC call via mock
-  test('FE-THEME-003: updateSettings persists theme preference dark', async () => {
-    await updateApplicationSettings({ ...DEFAULT_SETTINGS, theme: 'dark' });
+  test("FE-THEME-003: updateSettings persists theme preference dark", async () => {
+    await updateApplicationSettings({ ...DEFAULT_SETTINGS, theme: "dark" });
 
     expect(mockInvoke).toHaveBeenCalledTimes(1);
     const call = mockInvoke.mock.calls[0];
     if (call) {
       const [command, args] = call;
-      expect(command).toBe('update_application_settings');
-      expect(args).toHaveProperty('settings');
-      expect(args.settings).toHaveProperty('theme', 'dark');
+      expect(command).toBe("update_application_settings");
+      expect(args).toHaveProperty("settings");
+      expect(args.settings).toHaveProperty("theme", "dark");
     }
   });
 
@@ -58,16 +57,16 @@ describe('settingsService - Theme', () => {
   // Requirement: FE-THEME-003
   // Technique: state_transition_testing
   // Oracle: Independent - verifies IPC call via mock
-  test('FE-THEME-003: updateSettings persists theme preference light', async () => {
-    await updateApplicationSettings({ ...DEFAULT_SETTINGS, theme: 'light' });
+  test("FE-THEME-003: updateSettings persists theme preference light", async () => {
+    await updateApplicationSettings({ ...DEFAULT_SETTINGS, theme: "light" });
 
     expect(mockInvoke).toHaveBeenCalledTimes(1);
     const call = mockInvoke.mock.calls[0];
     if (call) {
       const [command, args] = call;
-      expect(command).toBe('update_application_settings');
-      expect(args).toHaveProperty('settings');
-      expect(args.settings).toHaveProperty('theme', 'light');
+      expect(command).toBe("update_application_settings");
+      expect(args).toHaveProperty("settings");
+      expect(args.settings).toHaveProperty("theme", "light");
     }
   });
 
@@ -75,16 +74,16 @@ describe('settingsService - Theme', () => {
   // Requirement: FE-THEME-003
   // Technique: state_transition_testing
   // Oracle: Independent - verifies IPC call via mock
-  test('FE-THEME-003: updateSettings persists theme preference system', async () => {
-    await updateApplicationSettings({ ...DEFAULT_SETTINGS, theme: 'system' });
+  test("FE-THEME-003: updateSettings persists theme preference system", async () => {
+    await updateApplicationSettings({ ...DEFAULT_SETTINGS, theme: "system" });
 
     expect(mockInvoke).toHaveBeenCalledTimes(1);
     const call = mockInvoke.mock.calls[0];
     if (call) {
       const [command, args] = call;
-      expect(command).toBe('update_application_settings');
-      expect(args).toHaveProperty('settings');
-      expect(args.settings).toHaveProperty('theme', 'system');
+      expect(command).toBe("update_application_settings");
+      expect(args).toHaveProperty("settings");
+      expect(args.settings).toHaveProperty("theme", "system");
     }
   });
 
@@ -92,16 +91,19 @@ describe('settingsService - Theme', () => {
   // Requirement: FE-THEME-003
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies IPC call and return value via mock
-  test('FE-THEME-003: getSettings retrieves persisted theme', async () => {
-    mockInvoke.mockResolvedValueOnce({ settings: { ...DEFAULT_SETTINGS, theme: 'dark' }, config_directory: null });
+  test("FE-THEME-003: getSettings retrieves persisted theme", async () => {
+    mockInvoke.mockResolvedValueOnce({
+      settings: { ...DEFAULT_SETTINGS, theme: "dark" },
+      config_directory: null,
+    });
 
     const settings = await getApplicationSettings();
-    expect(settings.settings.theme).toBe('dark');
+    expect(settings.settings.theme).toBe("dark");
     expect(mockInvoke).toHaveBeenCalledTimes(1);
     const call = mockInvoke.mock.calls[0];
     if (call) {
       const [command] = call;
-      expect(command).toBe('get_application_settings');
+      expect(command).toBe("get_application_settings");
     }
   });
 
@@ -110,7 +112,7 @@ describe('settingsService - Theme', () => {
   // Requirement: FE-THEME-006
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies return value via mock
-  test('FE-THEME-006: missing theme field returns raw response (fallback in store)', async () => {
+  test("FE-THEME-006: missing theme field returns raw response (fallback in store)", async () => {
     mockInvoke.mockResolvedValueOnce({ settings: {}, config_directory: null });
 
     const settings = await getApplicationSettings();
@@ -122,52 +124,61 @@ describe('settingsService - Theme', () => {
   // Requirement: FE-THEME-007
   // Technique: error_guessing
   // Oracle: Independent - verifies return value via mock
-  test('FE-THEME-007: invalid theme value returns raw response (fallback in store)', async () => {
-    mockInvoke.mockResolvedValueOnce({ settings: { ...DEFAULT_SETTINGS, theme: 'invalid' }, config_directory: null });
+  test("FE-THEME-007: invalid theme value returns raw response (fallback in store)", async () => {
+    mockInvoke.mockResolvedValueOnce({
+      settings: { ...DEFAULT_SETTINGS, theme: "invalid" },
+      config_directory: null,
+    });
 
     const settings = await getApplicationSettings();
-    expect(settings.settings.theme).toBe('invalid');
+    expect(settings.settings.theme).toBe("invalid");
   });
 
   // Requirement: FE-THEME-007
   // Technique: error_guessing
   // Oracle: Independent - verifies return value via mock
-  test('FE-THEME-007: another invalid theme value returns raw response (fallback in store)', async () => {
-    mockInvoke.mockResolvedValueOnce({ settings: { ...DEFAULT_SETTINGS, theme: 'blue' }, config_directory: null });
+  test("FE-THEME-007: another invalid theme value returns raw response (fallback in store)", async () => {
+    mockInvoke.mockResolvedValueOnce({
+      settings: { ...DEFAULT_SETTINGS, theme: "blue" },
+      config_directory: null,
+    });
 
     const settings = await getApplicationSettings();
-    expect(settings.settings.theme).toBe('blue');
+    expect(settings.settings.theme).toBe("blue");
   });
 
   // Verify IPC shape matches IPC_SPEC.md
   // Requirement: FE-THEME-003
   // Technique: requirements_based_testing
   // Oracle: Independent - verifies IPC call via mock
-  test('FE-THEME-003: updateSettings calls correct IPC command with correct shape', async () => {
-    await updateApplicationSettings({ ...DEFAULT_SETTINGS, theme: 'dark' });
+  test("FE-THEME-003: updateSettings calls correct IPC command with correct shape", async () => {
+    await updateApplicationSettings({ ...DEFAULT_SETTINGS, theme: "dark" });
 
     expect(mockInvoke).toHaveBeenCalledTimes(1);
     const call = mockInvoke.mock.calls[0];
     if (call) {
       const [command, args] = call;
-      expect(command).toBe('update_application_settings');
-      expect(args).toHaveProperty('settings');
-      expect(args.settings).toHaveProperty('theme', 'dark');
+      expect(command).toBe("update_application_settings");
+      expect(args).toHaveProperty("settings");
+      expect(args.settings).toHaveProperty("theme", "dark");
     }
   });
 
   // Requirement: FE-THEME-003
   // Technique: requirements_based_testing
   // Oracle: Independent - verifies IPC call via mock
-  test('FE-THEME-003: getSettings calls correct IPC command', async () => {
-    mockInvoke.mockResolvedValueOnce({ settings: { ...DEFAULT_SETTINGS, theme: 'system' }, config_directory: null });
+  test("FE-THEME-003: getSettings calls correct IPC command", async () => {
+    mockInvoke.mockResolvedValueOnce({
+      settings: { ...DEFAULT_SETTINGS, theme: "system" },
+      config_directory: null,
+    });
     await getApplicationSettings();
 
     expect(mockInvoke).toHaveBeenCalledTimes(1);
     const call = mockInvoke.mock.calls[0];
     if (call) {
       const [command] = call;
-      expect(command).toBe('get_application_settings');
+      expect(command).toBe("get_application_settings");
     }
   });
 });

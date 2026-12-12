@@ -63,7 +63,13 @@ const pdfOverrides = {
     filename: "form.pdf",
     segments: [{ segment_id: "s1", segment_type: "text", page: 1, content: "Synthetic form" }],
   },
-  render_page_preview: { page: 1, page_count: 1, width_px: 400, height_px: 500, png_base64: PAGE_PNG },
+  render_page_preview: {
+    page: 1,
+    page_count: 1,
+    width_px: 400,
+    height_px: 500,
+    png_base64: PAGE_PNG,
+  },
   set_manual_regions: 1,
   clear_manual_regions: null,
 };
@@ -88,7 +94,9 @@ test("draw a box on a PDF, apply it, and convert with no rules", async ({ page }
   await expect(page.getByText(/box 1, page 1/i)).toBeVisible();
 
   await page.getByRole("button", { name: /apply boxes/i }).click();
-  await expect.poll(async () => (await calls(page)).some((c) => c.command === "set_manual_regions")).toBe(true);
+  await expect
+    .poll(async () => (await calls(page)).some((c) => c.command === "set_manual_regions"))
+    .toBe(true);
   const set = (await calls(page)).find((c) => c.command === "set_manual_regions")?.args as {
     documentId: string;
     regions: { page: number; x: number; y: number; width: number; height: number }[];
@@ -109,7 +117,9 @@ test("draw a box on a PDF, apply it, and convert with no rules", async ({ page }
   const consent = page.getByTestId("confirm-irreversible");
   await expect(consent).toBeVisible();
   await consent.getByRole("button", { name: /continue|convert/i }).click();
-  await expect.poll(async () => (await calls(page)).some((c) => c.command === "apply_redactions")).toBe(true);
+  await expect
+    .poll(async () => (await calls(page)).some((c) => c.command === "apply_redactions"))
+    .toBe(true);
 });
 
 test("Draw Boxes is not offered for a text document", async ({ page }) => {

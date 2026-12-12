@@ -20,12 +20,12 @@
 use std::io::{Read, Write as _};
 use std::path::Path;
 
-use regex::Regex;
 use redactify_lib::engine::replacement::ReplacementMode;
 use redactify_lib::models::{MatchType, RedactionMode, RedactionRule, RuleCategory};
 use redactify_lib::service::{
     apply_redactions, restore_document, set_rules, RedactionRequest, RestoreRequest, Session,
 };
+use regex::Regex;
 
 /// The editor's own rule shape: literal, case-insensitive, not whole-word, no
 /// label, so the label is derived rather than supplied.
@@ -57,15 +57,18 @@ fn write_docx(path: &Path, body: &str) {
     let options: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
 
-    writer.start_file("[Content_Types].xml", options).expect("member");
+    writer
+        .start_file("[Content_Types].xml", options)
+        .expect("member");
     writer
         .write_all(b"<?xml version=\"1.0\"?><Types/>")
         .expect("content types");
 
-    let document = format!(
-        "<?xml version=\"1.0\"?><w:document><w:body>{body}</w:body></w:document>"
-    );
-    writer.start_file("word/document.xml", options).expect("member");
+    let document =
+        format!("<?xml version=\"1.0\"?><w:document><w:body>{body}</w:body></w:document>");
+    writer
+        .start_file("word/document.xml", options)
+        .expect("member");
     writer.write_all(document.as_bytes()).expect("document");
     writer.finish().expect("finish");
 }
@@ -115,15 +118,15 @@ fn redact_reversibly(input: &Path, output: &Path, rules: Vec<RedactionRule>) -> 
             replacement_mode: Some(ReplacementMode::Labelled {
                 prefix: "REDACTED".to_string(),
             }),
-                ocr_enabled: true,
-                placeholder_config: None,
+            ocr_enabled: true,
+            placeholder_config: None,
             residual_warnings_enabled: true,
             residual_name_threshold: 2,
         },
-            "job-1",
-            &session,
-        )
-        .expect("the job runs");
+        "job-1",
+        &session,
+    )
+    .expect("the job runs");
 
     assert_eq!(response.status, "Completed");
     output.with_extension("docx.rcpt")
@@ -164,7 +167,7 @@ fn two_values_redacted_from_one_run_restore() {
 
     let redacted = member_text(&output, "word/document.xml");
     assert!(
-            redacted.contains("REDACTED-"), // D-100: the job prefix is used (owner-approved)
+        redacted.contains("REDACTED-"), // D-100: the job prefix is used (owner-approved)
         "both values must be tagged: {redacted}"
     );
 
@@ -201,10 +204,7 @@ fn two_values_redacted_from_one_run_restore() {
 fn one_value_redacted_from_one_run_restores_byte_for_byte() {
     let directory = tempfile::tempdir().expect("a temp directory");
     let input = directory.path().join("in.docx");
-    write_docx(
-        &input,
-        "<w:p><w:r><w:t>the wheat yield</w:t></w:r></w:p>",
-    );
+    write_docx(&input, "<w:p><w:r><w:t>the wheat yield</w:t></w:r></w:p>");
 
     let output = directory.path().join("out.docx");
     let container = redact_reversibly(&input, &output, vec![rule("rule-1", "wheat")]);

@@ -156,7 +156,13 @@ beforeEach(() => {
       preview: null,
       outputPath: null,
     });
-    useRuleStore.setState({ activeRules: [], presets: [], enabledPresets: [], matches: [], warnings: [] });
+    useRuleStore.setState({
+      activeRules: [],
+      presets: [],
+      enabledPresets: [],
+      matches: [],
+      warnings: [],
+    });
   });
 });
 
@@ -164,7 +170,7 @@ describe("theme changes and the redaction workflow", () => {
   // Requirement: FE-THEME-018
   // Technique: requirements_based_testing, equivalence_partitioning
   // Oracle: Independent - verifies IPC commands via mock, not app detector
-  test('FE-THEME-018: changing the theme invokes no redaction command', async () => {
+  test("FE-THEME-018: changing the theme invokes no redaction command", async () => {
     render(<App />);
     await waitFor(() => {
       expect(screen.getByTestId("theme-toggle")).toBeInTheDocument();
@@ -189,7 +195,7 @@ describe("theme changes and the redaction workflow", () => {
   // Requirement: FE-THEME-019
   // Technique: state_transition_testing
   // Oracle: Independent - verifies IPC payload via mock, not app detector
-  test('FE-THEME-019: a redaction request is unchanged before and after a theme change', async () => {
+  test("FE-THEME-019: a redaction request is unchanged before and after a theme change", async () => {
     render(<App />);
     primeJob();
 

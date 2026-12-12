@@ -24,12 +24,16 @@ pub const PROPERTY: &str = "redactify-job";
 const TEXT_PREFIX: &str = "redactify-job:";
 const CUSTOM_PART: &str = "docProps/custom.xml";
 const CUSTOM_TYPE: &str = "application/vnd.openxmlformats-officedocument.custom-properties+xml";
-const CUSTOM_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties";
+const CUSTOM_REL: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties";
 const VT_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
 const FMTID: &str = "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}";
 
 fn extension(path: &Path) -> String {
-    path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
+    path.extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
 }
 
 /// A nonce is hex only; anything else is not a marker this tool wrote.
@@ -45,7 +49,9 @@ pub fn write(path: &Path, nonce: &str) -> Result<()> {
     }
     match extension(path).as_str() {
         "txt" => append_line(path, &format!("{TEXT_PREFIX}{nonce}")),
-        "md" | "markdown" | "html" | "htm" => append_line(path, &format!("<!-- {TEXT_PREFIX}{nonce} -->")),
+        "md" | "markdown" | "html" | "htm" => {
+            append_line(path, &format!("<!-- {TEXT_PREFIX}{nonce} -->"))
+        }
         // DOCX, PPTX and XLSX are all OOXML packages: one custom property (D-128).
         "docx" | "pptx" | "xlsx" | "xlsm" => write_docx(path, nonce),
         _ => Ok(()),
@@ -56,7 +62,8 @@ pub fn write(path: &Path, nonce: &str) -> Result<()> {
 pub fn read(path: &Path) -> Result<Option<String>> {
     match extension(path).as_str() {
         "txt" | "md" | "markdown" | "html" | "htm" => {
-            let text = std::fs::read_to_string(path).map_err(|_| RedactifyError::InvalidDocument)?;
+            let text =
+                std::fs::read_to_string(path).map_err(|_| RedactifyError::InvalidDocument)?;
             Ok(text.lines().rev().find_map(text_marker))
         }
         "docx" | "pptx" | "xlsx" | "xlsm" => read_docx(path),
@@ -83,12 +90,14 @@ pub fn strip(path: &Path) -> Result<()> {
                             return Some(before.to_string());
                         }
                     }
-                    text.strip_suffix(&format!("{nl}{line}")).map(str::to_string)
+                    text.strip_suffix(&format!("{nl}{line}"))
+                        .map(str::to_string)
                 })
                 .unwrap_or_else(|| {
                     // Moved by the external tool: drop the line wherever it is.
                     let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
-                    let mut kept: Vec<&str> = text.lines().filter(|l| text_marker(l).is_none()).collect();
+                    let mut kept: Vec<&str> =
+                        text.lines().filter(|l| text_marker(l).is_none()).collect();
                     let mut joined = kept.join(newline);
                     if text.ends_with('\n') && !kept.is_empty() {
                         joined.push_str(newline);
@@ -110,7 +119,11 @@ fn text_marker(line: &str) -> Option<String> {
         .and_then(|rest| rest.strip_suffix("-->"))
         .map(str::trim)
         .unwrap_or(line);
-    inner.strip_prefix(TEXT_PREFIX).map(str::trim).filter(|n| is_nonce(n)).map(str::to_string)
+    inner
+        .strip_prefix(TEXT_PREFIX)
+        .map(str::trim)
+        .filter(|n| is_nonce(n))
+        .map(str::to_string)
 }
 
 fn append_line(path: &Path, line: &str) -> Result<()> {
@@ -136,10 +149,17 @@ fn members(path: &Path) -> Result<Vec<(String, Vec<u8>)>> {
     let mut archive = zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
     let mut out = Vec::with_capacity(archive.len());
     for index in 0..archive.len() {
-        let mut entry = archive.by_index(index).map_err(|_| RedactifyError::CorruptedDocument)?;
-        let name = entry.name().map_err(|_| RedactifyError::CorruptedDocument)?.to_string();
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|_| RedactifyError::CorruptedDocument)?;
+        let name = entry
+            .name()
+            .map_err(|_| RedactifyError::CorruptedDocument)?
+            .to_string();
         let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).map_err(|_| RedactifyError::CorruptedDocument)?;
+        entry
+            .read_to_end(&mut bytes)
+            .map_err(|_| RedactifyError::CorruptedDocument)?;
         out.push((name, bytes));
     }
     Ok(out)
@@ -150,11 +170,15 @@ fn write_members(path: &Path, members: &[(String, Vec<u8>)]) -> Result<()> {
     {
         let file = std::fs::File::create(&temporary).map_err(|_| RedactifyError::IoError)?;
         let mut writer = zip::ZipWriter::new(file);
-        let options: zip::write::SimpleFileOptions =
-            zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let options: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
         for (name, bytes) in members {
-            writer.start_file(name.as_str(), options).map_err(|_| RedactifyError::IoError)?;
-            writer.write_all(bytes).map_err(|_| RedactifyError::IoError)?;
+            writer
+                .start_file(name.as_str(), options)
+                .map_err(|_| RedactifyError::IoError)?;
+            writer
+                .write_all(bytes)
+                .map_err(|_| RedactifyError::IoError)?;
         }
         writer.finish().map_err(|_| RedactifyError::IoError)?;
     }
@@ -175,10 +199,15 @@ fn write_docx(path: &Path, nonce: &str) -> Result<()> {
     let custom = parts.iter().position(|(name, _)| name == CUSTOM_PART);
     match custom {
         Some(index) => {
-            let xml = String::from_utf8(parts[index].1.clone()).map_err(|_| RedactifyError::CorruptedDocument)?;
+            let xml = String::from_utf8(parts[index].1.clone())
+                .map_err(|_| RedactifyError::CorruptedDocument)?;
             let xml = remove_property(&xml);
             let pid = xml.matches("<property").count() + 2;
-            let xml = xml.replacen("</Properties>", &format!("{}</Properties>", property_xml(nonce, pid)), 1);
+            let xml = xml.replacen(
+                "</Properties>",
+                &format!("{}</Properties>", property_xml(nonce, pid)),
+                1,
+            );
             parts[index].1 = xml.into_bytes();
         }
         None => {
@@ -238,7 +267,9 @@ fn read_docx(path: &Path) -> Result<Option<String>> {
         .find("<vt:lpwstr>")
         .and_then(|start| {
             let from = start + "<vt:lpwstr>".len();
-            rest[from..].find("</vt:lpwstr>").map(|end| rest[from..from + end].trim().to_string())
+            rest[from..]
+                .find("</vt:lpwstr>")
+                .map(|end| rest[from..from + end].trim().to_string())
         })
         .filter(|value| is_nonce(value));
     Ok(value)
@@ -256,7 +287,11 @@ fn remove_property(xml: &str) -> String {
     let Some(end) = xml[at..].find("</property>") else {
         return xml.to_string();
     };
-    format!("{}{}", &xml[..start], &xml[at + end + "</property>".len()..])
+    format!(
+        "{}{}",
+        &xml[..start],
+        &xml[at + end + "</property>".len()..]
+    )
 }
 
 fn strip_docx(path: &Path) -> Result<()> {
@@ -284,24 +319,42 @@ mod tests {
         let mut writer = zip::ZipWriter::new(file);
         let options: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default();
         writer.start_file("[Content_Types].xml", options).unwrap();
-        writer.write_all(b"<?xml version=\"1.0\"?><Types></Types>").unwrap();
+        writer
+            .write_all(b"<?xml version=\"1.0\"?><Types></Types>")
+            .unwrap();
         writer.start_file("word/document.xml", options).unwrap();
-        writer.write_all(b"<w:document><w:body><w:p><w:r><w:t>Hi</w:t></w:r></w:p></w:body></w:document>").unwrap();
+        writer
+            .write_all(
+                b"<w:document><w:body><w:p><w:r><w:t>Hi</w:t></w:r></w:p></w:body></w:document>",
+            )
+            .unwrap();
         writer.finish().unwrap();
     }
 
     #[test]
     fn txt_and_markdown_round_trip_and_strip() {
         let dir = tempfile::tempdir().unwrap();
-        for (name, line) in [("a.txt", format!("redactify-job:{NONCE}")), ("a.md", format!("<!-- redactify-job:{NONCE} -->"))] {
+        for (name, line) in [
+            ("a.txt", format!("redactify-job:{NONCE}")),
+            ("a.md", format!("<!-- redactify-job:{NONCE} -->")),
+        ] {
             let path = dir.path().join(name);
-            for original in ["Body [RDT-NAME-0001].\n", "Body [RDT-NAME-0001].", "a\r\nb\r\n", ""] {
+            for original in [
+                "Body [RDT-NAME-0001].\n",
+                "Body [RDT-NAME-0001].",
+                "a\r\nb\r\n",
+                "",
+            ] {
                 std::fs::write(&path, original).unwrap();
                 write(&path, NONCE).unwrap();
                 assert!(std::fs::read_to_string(&path).unwrap().contains(&line));
                 assert_eq!(read(&path).unwrap().as_deref(), Some(NONCE));
                 strip(&path).unwrap();
-                assert_eq!(std::fs::read_to_string(&path).unwrap(), original, "byte-exact for {original:?}");
+                assert_eq!(
+                    std::fs::read_to_string(&path).unwrap(),
+                    original,
+                    "byte-exact for {original:?}"
+                );
                 assert_eq!(read(&path).unwrap(), None);
             }
         }
@@ -315,9 +368,19 @@ mod tests {
         write(&path, NONCE).unwrap();
         assert_eq!(read(&path).unwrap().as_deref(), Some(NONCE));
         let parts = members(&path).unwrap();
-        let types = String::from_utf8_lossy(&parts.iter().find(|(n, _)| n == "[Content_Types].xml").unwrap().1).to_string();
+        let types = String::from_utf8_lossy(
+            &parts
+                .iter()
+                .find(|(n, _)| n == "[Content_Types].xml")
+                .unwrap()
+                .1,
+        )
+        .to_string();
         assert!(types.contains("/docProps/custom.xml"));
-        assert!(parts.iter().any(|(n, b)| n == "_rels/.rels" && String::from_utf8_lossy(b).contains("custom-properties")));
+        assert!(parts
+            .iter()
+            .any(|(n, b)| n == "_rels/.rels"
+                && String::from_utf8_lossy(b).contains("custom-properties")));
         strip(&path).unwrap();
         assert_eq!(read(&path).unwrap(), None);
     }
