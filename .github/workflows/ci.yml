@@ -112,8 +112,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-latest is Apple Silicon.
-        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+        # macos-latest is Apple Silicon. No Intel Mac: installing Tesseract there did
+        # not finish. The rust job still covers Intel Macs.
+        os: [windows-latest, macos-latest, ubuntu-24.04, ubuntu-24.04-arm]
     continue-on-error: ${{ matrix.os != 'windows-latest' }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -125,10 +126,8 @@ jobs:
         with:
           python-version: "3.13"
 
-      # --prefer-binary: the newest pymupdf and cryptography have no Intel Mac wheel,
-      # and building them from source had taken over 12 minutes without finishing.
       - name: Install Python dependencies
-        run: pip install --prefer-binary -r requirements.txt pytest
+        run: pip install -r requirements.txt pytest
 
       # tests/security/test_no_network.py reads `cargo metadata` offline.
       - name: Fetch Rust crates
