@@ -40,4 +40,4 @@ installing works without an internet connection.
 Use **Settings > Apps** (or *Add or remove programs*). Your settings folder,
 `%APPDATA%\Redactify`, is kept; delete it by hand if you want it gone.
 
-Next: [your first redaction](first-redaction.md).
+Next: the [step-by-step guide](walkthrough.md).

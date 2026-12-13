@@ -20,6 +20,7 @@ nav = [
   { "Home" = "index.md" },
   { "Get started" = [
     { "Install on Windows" = "get-started/install.md" },
+    { "Step-by-step guide" = "get-started/walkthrough.md" },
     { "Your first redaction" = "get-started/first-redaction.md" },
   ] },
   { "Guides" = [

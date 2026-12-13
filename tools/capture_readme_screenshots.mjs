@@ -14,7 +14,10 @@ import { mkdirSync } from "node:fs";
 
 const PORT = 1420;
 const OUT = "docs/assets/screenshots";
+// The website's step-by-step guide (website/get-started/walkthrough.md).
+const WALK = "website/assets/walkthrough";
 mkdirSync(OUT, { recursive: true });
+mkdirSync(WALK, { recursive: true });
 
 const TEXT =
   "Client file: Jane Citizen\n" +
@@ -103,6 +106,23 @@ const responses = {
     docx_base64: null,
     segments: [{ segment_id: "s1", segment_type: "text", page: 1, content: redacted }],
   },
+  apply_redactions: {
+    job_id: "job-2",
+    match_count: matches.length,
+    warning_count: 0,
+    status: "Completed",
+    verification: {
+      passed: true,
+      checked_rules: 4,
+      remaining_matches: 0,
+      metadata_checked: true,
+      raw_content_checked: true,
+      ocr_checked: false,
+      output_reopened: true,
+      warnings: [],
+    },
+    placeholders: [],
+  },
 };
 
 const server = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], {
@@ -160,6 +180,59 @@ try {
   await page.getByRole("button", { name: "Redacted", exact: true }).click();
   await page.getByText("[RDT-ENTITY-0001]").first().waitFor();
   await page.screenshot({ path: `${OUT}/03-print-preview.png` });
+
+  // The step-by-step guide: one shot per step, cropped to the part that matters.
+  const walk = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5 });
+  await walk.addInitScript((given) => {
+    window.__TAURI_INTERNALS__ = {
+      invoke: (command) =>
+        Promise.resolve(
+          Object.prototype.hasOwnProperty.call(given, command) ? given[command] : null,
+        ),
+      transformCallback: () => 0,
+      metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+    };
+  }, responses);
+  const panel = (heading) => walk.locator(`section:has(#${heading})`);
+  await walk.goto(`http://localhost:${PORT}/`);
+  await walk.getByRole("button", { name: "Open File" }).click();
+  await walk.getByText("client-file.txt").first().waitFor();
+  await walk.screenshot({ path: `${WALK}/1-open.png` });
+
+  const words = walk.getByLabel("Word, phrase or regular expression to obscure");
+  for (const term of ["Jane Citizen", "jane.citizen@example.com", "0400 000 000", "4111 1111 1111 1111"]) {
+    await words.fill(term);
+    await walk.getByRole("button", { name: "Add", exact: true }).click();
+  }
+  await panel("rules-heading").screenshot({ path: `${WALK}/2-rules.png` });
+
+  await walk.getByRole("button", { name: /Analyse Document/ }).click();
+  await walk.getByTestId("match-count").filter({ hasText: /[1-9]/ }).waitFor();
+  await panel("preview-heading").screenshot({ path: `${WALK}/3-analyse.png` });
+
+  await walk.getByRole("radio", { name: /Replace with a label/ }).check();
+  await walk.getByRole("button", { name: "Redacted", exact: true }).click();
+  await walk.getByText("[RDT-ENTITY-0001]").first().waitFor();
+  await panel("preview-heading").screenshot({ path: `${WALK}/4-preview.png` });
+
+  await walk.getByRole("button", { name: /Reversible \+ Encrypted Recovery/ }).click();
+  await walk.getByPlaceholder("Recovery password").fill("correct horse battery staple");
+  await walk.getByPlaceholder("Confirm password").fill("correct horse battery staple");
+  const modePanel = panel("redaction-heading");
+  await modePanel.evaluate((element) => {
+    for (const box of [element, ...element.querySelectorAll("*")]) box.scrollTop = 0;
+  });
+  await modePanel.screenshot({ path: `${WALK}/5-mode.png` });
+  const recovery = walk.getByPlaceholder("Recovery password");
+  await recovery.scrollIntoViewIfNeeded();
+  await modePanel.screenshot({ path: `${WALK}/6-password.png` });
+
+  await walk.getByRole("button", { name: /Convert File/ }).click();
+  await walk.getByText(/Redacted output written to/).waitFor();
+  await walk.getByText("[RDT-ENTITY-0001]").first().waitFor();
+  await walk.screenshot({ path: `${WALK}/7-done.png` });
+  await walk.close();
+
   await browser.close();
   console.log("captured to", OUT);
 } finally {
