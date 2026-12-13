@@ -32,7 +32,7 @@ Redactify has exactly two redaction modes: Irreversible Sanitisation and Reversi
 
 **What it is designed to guarantee.**
 - No network use: no uploads, telemetry or update checks (54.6).
-- The interface is not sent detected values in plain form (17, 46.6). Text that nothing detected is shown in the preview as it is, and a saved preset returns the words the user put in it (17).
+- The interface is not sent detected values in plain form (17, 46.6), except the print preview of 54.6 (D-150): the redacted result, and the whole original of an open Word document while the user views it. Text that nothing detected is shown in the preview as it is, and a saved preset returns the words the user put in it (17).
 - Recovery files are encrypted with AES-256-GCM, with an Argon2id password key (49, 50).
 - Verification reopens the output and searches it again. Where it knows it could not inspect something, the output is not reported as passed (69, 70).
 
@@ -1030,6 +1030,9 @@ response shapes.
 | `document` | `close_document` | Close the document and clear session state | 7 |
 | `document` | `analyse_document` | Report format, size and inspectable content | 11, 37.4 |
 | `document` | `get_document_preview` | Segment text for the preview. For the open source document every match of the active rules and every scanned candidate value is masked with `•` (D-87); undetected text is plain. Other paths (redacted outputs) are shown as written | 12 |
+| `document` | `read_original_docx` | The open Word document's bytes (base64), for the Original print preview (D-150). Takes no path | 54.6 |
+| `redaction` | `build_redacted_preview` | Run the export's redaction into a private temporary folder and hold the result for viewing: no export, recovery file or password (D-150) | 54.6 |
+| `redaction` | `render_redacted_page` | One page of the held redacted result as a PNG (D-150) | 80.3 |
 | `candidates` | `scan_candidates` | Propose candidates for review with values kept in the backend (3.3.1, D-86) | 17, 59.2 |
 | `rules` | `add_rule` | Validate and add one rule | 13 |
 | `rules` | `validate_rule` | Compile and validate a rule without adding it | 13.0.1, 19 |
@@ -1464,7 +1467,9 @@ pub struct MatchResult {
     pub high_risk: Option<bool>,
 }
 ```
-The frontend-facing result shall not contain the original matched value.
+The frontend-facing result shall not contain the original matched value. The one
+exception to values staying in the backend is the Word print preview of 54.6 (D-150),
+which is not part of a match result.
 
 **Current behaviour.** `MatchResult` (`models.rs`) carries `match_id`, `rule_id`,
 `location`, `replacement` and `confidence`, and no original value. Since D-115
@@ -3679,6 +3684,7 @@ Currently, the application initialises `env_logger` at level `warn` and no produ
 
 - Detection, OCR and rehydration make no network call. A test asserts it. Current behaviour: the crate links no HTTP client; `scripts/verify-offline.ps1` and the source-review suite check the bundle and the sources (D-17), and the Content Security Policy blocks every non-IPC connection.
 - Reference lists and matched values are never logged, persisted in plaintext or returned to the frontend (17, 54.5). Candidate values stay in the backend (D-86). The source document preview masks every value the active rules or a candidate scan have detected and sends undetected text plain; a redacted output's preview is shown as written so a missed value stays visible (D-87).
+- Print preview (D-150). *Redacted* shows what the export would write: `build_redacted_preview` runs the same redaction into a private temporary folder, deletes the folder, and holds the result in memory until the next build or until a document opens or closes. *Original* shows PDF and image pages (80.3) and, for an open Word document, the whole file (`read_original_docx`), every value included. The Word bytes are requested only while Original is shown for that document, dropped when the user leaves it, and never logged or stored. Other formats keep the masked text preview. The Word view is a close likeness drawn in the interface (`docx-preview`), and every link in it is made inert.
 - Oversized or malicious reference lists and rules are bounded by count and size limits. Current behaviour (D-98): preset import is limited to 1 MiB, 1 000 rules and `schema` 1.
 
 ## 54.7. Returned documents are untrusted input
@@ -4858,7 +4864,9 @@ command fails the way rehydration does. An image is decoded and scaled.
 
 The image holds original content, so it is returned only on an explicit command,
 held by the frontend only as stated in 7, and never logged, cached or written by
-the backend (76.24).
+the backend (76.24). The print preview (54.6, D-150) shows these pages for Original,
+and `render_redacted_page(page, max_width_px)` draws the held redacted result the
+same way.
 
 ## 80.4. Session state and commands
 

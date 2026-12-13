@@ -30,14 +30,15 @@
 pub use crate::commands::document::{
     analyse_document_impl as analyse_document, close_document_impl as close_document,
     get_document_preview_impl as get_document_preview, open_document_impl as open_document,
-    DocumentPreview, OpenDocument, Session,
+    read_original_docx_impl as read_original_docx, DocumentPreview, OpenDocument, Session,
 };
 pub use crate::commands::recovery::{
     create_recovery_file_impl as create_recovery_file, restore_document_impl as restore_document,
     RestoreRequest, RestoreResponse,
 };
 pub use crate::commands::redaction::{
-    apply_redactions_impl as apply_redactions, cancel_job_impl as cancel_job,
+    apply_redactions_impl as apply_redactions, build_redacted_preview_impl as build_redacted_preview,
+    cancel_job_impl as cancel_job, render_redacted_page_impl as render_redacted_page,
     save_redacted_document_impl as save_redacted_document, scan_document_impl as scan_document,
     RedactionRequest, RedactionResponse, ScanResult,
 };

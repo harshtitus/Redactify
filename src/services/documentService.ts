@@ -9,7 +9,10 @@ import {
   FILE_FILTER_NAME,
   type DocumentPreview,
   type OpenDocument,
+  type PreviewSegment,
 } from "../types/document";
+import type { RedactionRequest } from "../types/redaction";
+import type { PagePreview } from "./regionService";
 
 /**
  * Show the native file picker and return the chosen path, or `null` if the user
@@ -137,4 +140,36 @@ export function analyseDocument(path: string): Promise<OpenDocument> {
  */
 export function getDocumentPreview(path: string | null = null): Promise<DocumentPreview> {
   return call<DocumentPreview>("get_document_preview", { path });
+}
+
+/**
+ * The open Word document's bytes, base64 (D-150). Carries every value in the
+ * file: asked for only while Original is shown, and kept nowhere else.
+ */
+export function readOriginalDocx(): Promise<string> {
+  return call<string>("read_original_docx");
+}
+
+/** The finished document, as the export would write it (D-150). */
+export interface RedactedPreview {
+  /** Which build this is; pages are drawn only from this build. */
+  generation: number;
+  /** `pages`: draw with `renderRedactedPage`. */
+  kind: "pages" | "docx" | "text";
+  docx_base64: string | null;
+  segments: PreviewSegment[];
+}
+
+/** Redact into a private folder and hold the result for viewing. */
+export function buildRedactedPreview(request: RedactionRequest): Promise<RedactedPreview> {
+  return call<RedactedPreview>("build_redacted_preview", { request });
+}
+
+/** One page of the held redacted result. */
+export function renderRedactedPage(
+  generation: number,
+  page: number,
+  maxWidthPx: number,
+): Promise<PagePreview> {
+  return call<PagePreview>("render_redacted_page", { generation, page, maxWidthPx });
 }

@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::commands::document::{resolve_output, Session};
+use crate::commands::document::{resolve_output, PreviewSegment, Session};
+use crate::formats::regions::PagePreview;
+use base64::Engine;
 use crate::commands::validate_path;
 use crate::engine::pipeline::{run_pipeline, PipelineOptions};
 use crate::engine::replacement::ReplacementMode;
@@ -332,6 +334,212 @@ pub fn get_match_evidence_impl(
         })
 }
 
+/// The pipeline settings a job and its print preview share, so a preview cannot
+/// differ from the export. Recovery settings are the caller's to add.
+fn job_options(
+    request: &RedactionRequest,
+    input: &std::path::Path,
+    regions: Vec<crate::models::Region>,
+    session: &Session,
+) -> Result<PipelineOptions> {
+    let reversible = request.mode != RedactionMode::Irreversible;
+    // DEV-11 / DEV-12: one syntax, one identity policy and one label
+    // chain. The configuration is locked to the built-in one; only the prefix
+    // varies, and it must be the labelled job's own prefix. Validated in Rust;
+    // the frontend is never trusted (TRD 1.4 section 38.2, 76 constraint 16).
+    let job_prefix = match &request.replacement_mode {
+        Some(ReplacementMode::Labelled { prefix }) => prefix.clone(),
+        _ => crate::placeholder::PlaceholderConfig::default().prefix,
+    };
+    let placeholder_config = crate::placeholder::validation::locked_config(
+        &request.placeholder_config.clone().unwrap_or_else(|| {
+            crate::placeholder::PlaceholderConfig {
+                prefix: job_prefix.clone(),
+                ..Default::default()
+            }
+        }),
+        &job_prefix,
+    )?;
+    let mode = request.resolved_replacement_mode();
+    // A tag prefix is a setting, not a rule, and TRD section 13.0.1 names
+    // `InvalidSettings` for a bad one.
+    crate::engine::replacement::validate_label_prefix(crate::engine::replacement::prefix_of(
+        &mode,
+    ))?;
+    Ok(PipelineOptions {
+        replacement_mode: mode,
+        reversible,
+        // TRD 37.5 (DEV-15): only a rated format is rehydration-capable.
+        rehydration_capable: reversible
+            && matches!(request.replacement_mode, Some(ReplacementMode::Labelled { .. }))
+            && crate::restoration::is_rehydration_rated(input),
+        placeholder_config,
+        password: None,
+        sanitise_metadata: true,
+        allowed_root: None,
+        max_file_bytes: 512 * 1024 * 1024,
+        format_options: request.format_options.clone(),
+        ocr_enabled: request.ocr_enabled,
+        residual: crate::engine::residual::ResidualRiskOptions {
+            enabled: request.residual_warnings_enabled,
+            person_threshold: request.residual_name_threshold.max(1),
+            ocr_confidence_floor: 0.80,
+        },
+        reference_values: crate::commands::reference::reference_values(session)?,
+        regions,
+    })
+}
+
+/// The finished document, as the export would write it (D-150).
+#[derive(Debug, serde::Serialize)]
+pub struct RedactedPreview {
+    /// Which build this is; `render_redacted_page` must name it.
+    pub generation: u64,
+    /// `pages` (PDF, image: draw with `render_redacted_page`), `docx` or `text`.
+    pub kind: &'static str,
+    pub docx_base64: Option<String>,
+    pub segments: Vec<PreviewSegment>,
+}
+
+/// Redact the open document into a private folder and hold the result for
+/// viewing. Nothing is exported, no recovery file is written and no password is
+/// used. `async` because it does the work of a full job.
+#[tauri::command(async)]
+pub fn build_redacted_preview(
+    request: RedactionRequest,
+    session: State<'_, Session>,
+) -> std::result::Result<RedactedPreview, crate::error::ErrorPayload> {
+    build_redacted_preview_impl(request, &session).map_err(Into::into)
+}
+
+/// Redact into a temporary folder, read the result and delete the folder.
+pub fn build_redacted_preview_impl(
+    mut request: RedactionRequest,
+    session: &Session,
+) -> Result<RedactedPreview> {
+    let generation = session
+        .preview_builds
+        .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        + 1;
+    drop_preview(session)?;
+    let allowed_root = session
+        .allowed_root
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?
+        .clone();
+    let input = validate_path(&request.document_id, allowed_root.as_deref())?;
+    let rules = crate::commands::reference::active_rules(session)?;
+    let regions = crate::commands::regions::regions_for(&input, session)?;
+    if rules.is_empty() && regions.is_empty() {
+        return Err(RedactifyError::InvalidRule(
+            "At least one enabled rule is required before redacting.".to_string(),
+        ));
+    }
+    // The extension the export would have decides the output format.
+    let extension = std::path::Path::new(&request.output_path)
+        .extension()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric()))
+        .ok_or(RedactifyError::UnsupportedFileType)?
+        .to_ascii_lowercase();
+    // The job runs as the export would, numbering included; only the recovery
+    // file is left out, so no password is used.
+    request.password = None;
+    let options = job_options(&request, &input, regions, session)?;
+    let folder = tempfile::tempdir()?;
+    let output = folder.path().join(format!("preview.{extension}"));
+    // shortcut: not registered as a job, so it cannot be cancelled; the screen
+    // drops a result it no longer wants. Register it if previews get slow.
+    run_pipeline(
+        &input,
+        &output,
+        &rules,
+        &options,
+        &crate::engine::pipeline::CancelToken::new(),
+    )?;
+    let bytes = std::fs::read(&output)?;
+
+    let mut preview = RedactedPreview {
+        generation,
+        kind: "text",
+        docx_base64: None,
+        segments: Vec::new(),
+    };
+    match extension.as_str() {
+        "pdf" | "png" | "jpg" | "jpeg" | "tif" | "tiff" | "bmp" | "gif" => preview.kind = "pages",
+        "docx" => {
+            preview.kind = "docx";
+            preview.docx_base64 = Some(base64::engine::general_purpose::STANDARD.encode(&bytes));
+        }
+        _ => {
+            let mut adapter = crate::formats::select_adapter(&output)?;
+            adapter.open()?;
+            preview.segments = adapter
+                .segments()
+                .into_iter()
+                .enumerate()
+                .map(|(index, segment)| PreviewSegment {
+                    segment_id: segment.segment_id,
+                    segment_type: segment.segment_type,
+                    page: (index + 1) as u32,
+                    content: segment.content,
+                })
+                .collect();
+        }
+    }
+    let mut held = session
+        .redacted_preview
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?;
+    // A newer build has started since this one: its result is the one to keep.
+    if session.preview_builds.load(std::sync::atomic::Ordering::SeqCst) == generation {
+        *held = Some((generation, extension, bytes));
+    }
+    Ok(preview)
+}
+
+/// Forget the held preview.
+pub fn drop_preview(session: &Session) -> Result<()> {
+    *session
+        .redacted_preview
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)? = None;
+    Ok(())
+}
+
+/// One page of the held preview as a PNG.
+#[tauri::command(async)]
+pub fn render_redacted_page(
+    generation: u64,
+    page: u32,
+    max_width_px: u32,
+    session: State<'_, Session>,
+) -> std::result::Result<PagePreview, crate::error::ErrorPayload> {
+    render_redacted_page_impl(generation, page, max_width_px, &session).map_err(Into::into)
+}
+
+/// Draw one page of the held preview. The file exists only while it is drawn.
+pub fn render_redacted_page_impl(
+    generation: u64,
+    page: u32,
+    max_width_px: u32,
+    session: &Session,
+) -> Result<PagePreview> {
+    let (held, extension, bytes) = session
+        .redacted_preview
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?
+        .clone()
+        .ok_or(RedactifyError::InvalidDocument)?;
+    if held != generation {
+        return Err(RedactifyError::InvalidDocument);
+    }
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join(format!("preview.{extension}"));
+    std::fs::write(&path, bytes)?;
+    crate::formats::regions::render_preview(&path, page, max_width_px)
+}
+
 /// Apply the active rules and write the redacted document (PRD section 8.1).
 ///
 /// `async` so the work runs off the main thread, or `cancel_job` could never be
@@ -399,37 +607,14 @@ pub fn apply_redactions_impl(
     // (strict restore only) and says so in its warnings.
     let rehydration_capable =
         labelled_reversible && crate::restoration::is_rehydration_rated(&input);
-    // DEV-11 / DEV-12: one syntax, one identity policy and one label
-    // chain. The configuration is locked to the built-in one; only the prefix
-    // varies, and it must be the labelled job's own prefix. Validated in Rust;
-    // the frontend is never trusted (TRD 1.4 section 38.2, 76 constraint 16).
-    let job_prefix = match &request.replacement_mode {
-        Some(ReplacementMode::Labelled { prefix }) => prefix.clone(),
-        _ => crate::placeholder::PlaceholderConfig::default().prefix,
-    };
-    let placeholder_config = crate::placeholder::validation::locked_config(
-        &request.placeholder_config.clone().unwrap_or_else(|| {
-            crate::placeholder::PlaceholderConfig {
-                prefix: job_prefix.clone(),
-                ..Default::default()
-            }
-        }),
-        &job_prefix,
-    )?;
+    // Settings are checked before the password, so a bad prefix is reported first.
+    let shared = job_options(&request, &input, regions, session)?;
     if reversible && request.password.as_deref().unwrap_or("").is_empty() {
         // Not `EncryptionError`: nothing has been encrypted yet, and the user
         // can fix this by supplying a password. The two cases need different
         // messages or the UI can only say "Encryption failed."
         return Err(RedactifyError::PasswordRequired);
     }
-
-    let mode = request.resolved_replacement_mode();
-
-    // A tag prefix is a setting, not a rule, and TRD section 13.0.1 names
-    // `InvalidSettings` for a bad one (TRD section 13.0.1).
-    crate::engine::replacement::validate_label_prefix(crate::engine::replacement::prefix_of(
-        &mode,
-    ))?;
 
     // A reversible PDF job supports any mode (TRD section 38.1.2 and 64).
     // A variable-length tag changes the line geometry (TRD section 29.1), and
@@ -438,23 +623,9 @@ pub fn apply_redactions_impl(
     // and the mode is persisted per-job.
 
     let options = PipelineOptions {
-        replacement_mode: mode,
-        reversible,
-        rehydration_capable,
-        placeholder_config,
         password: request.password.clone(),
-        sanitise_metadata: true,
         allowed_root,
-        max_file_bytes: 512 * 1024 * 1024,
-        format_options: request.format_options,
-        ocr_enabled: request.ocr_enabled,
-        residual: crate::engine::residual::ResidualRiskOptions {
-            enabled: request.residual_warnings_enabled,
-            person_threshold: request.residual_name_threshold.max(1),
-            ocr_confidence_floor: 0.80,
-        },
-        reference_values: crate::commands::reference::reference_values(session)?,
-        regions,
+        ..shared
     };
 
     let (cancel, job) = crate::commands::JobGuard::register(
@@ -586,6 +757,132 @@ pub fn save_redacted_document_impl(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn preview_session(body: &str) -> (Session, tempfile::TempDir, RedactionRequest) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.txt");
+        std::fs::write(&path, body).unwrap();
+        let session = Session::default();
+        session
+            .rules
+            .lock()
+            .unwrap()
+            .push(crate::models::RedactionRule {
+                id: "r1".to_string(),
+                name: "secret".to_string(),
+                pattern: "SECRET".to_string(),
+                match_type: crate::models::MatchType::Literal,
+                enabled: true,
+                category: crate::models::RuleCategory::Custom,
+                ..Default::default()
+            });
+        let request = RedactionRequest {
+            document_id: path.to_string_lossy().to_string(),
+            mode: crate::models::RedactionMode::Irreversible,
+            replacement_tag: "[REDACTED]".to_string(),
+            output_path: dir.path().join("out.txt").to_string_lossy().to_string(),
+            password: None,
+            format_options: crate::formats::FormatOptions::default(),
+            replacement_mode: Some(crate::engine::replacement::labelled_with_default_prefix()),
+            ocr_enabled: false,
+            placeholder_config: None,
+            residual_warnings_enabled: true,
+            residual_name_threshold: 2,
+        };
+        (session, dir, request)
+    }
+
+    #[test]
+    fn preview_text_equals_export_text() {
+        let (session, dir, request) = preview_session("The SECRET code, SECRET again");
+        let preview = build_redacted_preview_impl(request.clone(), &session).unwrap();
+        apply_redactions_impl(request, "job-export", &session).unwrap();
+        let exported = std::fs::read_to_string(dir.path().join("out.txt")).unwrap();
+        let shown: String = preview.segments.iter().map(|s| s.content.as_str()).collect();
+        assert!(shown.contains("[RDT-"), "{shown}");
+        assert_eq!(shown.trim_end(), exported.trim_end());
+    }
+
+    #[test]
+    fn preview_writes_nothing_beside_the_source_and_leaves_it_unchanged() {
+        let (session, dir, request) = preview_session("The SECRET code");
+        build_redacted_preview_impl(request, &session).unwrap();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("in.txt")).unwrap(),
+            "The SECRET code"
+        );
+        assert!(session.written_tags.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn preview_refuses_with_no_rules_or_boxes() {
+        let (session, _dir, request) = preview_session("The SECRET code");
+        session.rules.lock().unwrap().clear();
+        let result = build_redacted_preview_impl(request, &session);
+        assert!(matches!(result, Err(RedactifyError::InvalidRule(_))));
+    }
+
+    #[test]
+    fn closing_the_document_drops_the_preview() {
+        let (session, _dir, request) = preview_session("The SECRET code");
+        build_redacted_preview_impl(request, &session).unwrap();
+        assert!(session.redacted_preview.lock().unwrap().is_some());
+        crate::commands::document::close_document_impl(&session).unwrap();
+        assert!(session.redacted_preview.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn reversible_labelled_preview_equals_export_with_tag_shaped_source_text() {
+        let (session, dir, mut request) =
+            preview_session("Old [RDT-ENTITY-0001] note. The SECRET code, SECRET again");
+        request.mode = crate::models::RedactionMode::Reversible;
+        request.password = Some("correct-horse-battery".into());
+        let preview = build_redacted_preview_impl(request.clone(), &session).unwrap();
+        apply_redactions_impl(request, "job-export", &session).unwrap();
+        let exported = std::fs::read_to_string(dir.path().join("out.txt")).unwrap();
+        let shown: String = preview.segments.iter().map(|s| s.content.as_str()).collect();
+        // A reversible file ends with a job marker whose id is new for every run.
+        let without_id = |text: &str| {
+            let (body, id) = text.trim_end().rsplit_once("redactify-job:").expect("a job marker");
+            assert_eq!(id.len(), 64);
+            body.to_string()
+        };
+        assert_eq!(without_id(&shown), without_id(&exported));
+        assert!(shown.contains("[RDT-ENTITY-0002]"), "{shown}");
+    }
+
+    #[test]
+    fn a_page_from_an_older_preview_is_refused() {
+        let (session, dir, mut request) = preview_session("The SECRET code");
+        std::fs::write(dir.path().join("in.txt"), "The SECRET code").unwrap();
+        request.output_path = "preview.txt".to_string();
+        let first = build_redacted_preview_impl(request.clone(), &session).unwrap();
+        let second = build_redacted_preview_impl(request, &session).unwrap();
+        assert!(second.generation > first.generation);
+        assert!(matches!(
+            render_redacted_page_impl(first.generation, 1, 600, &session),
+            Err(RedactifyError::InvalidDocument)
+        ));
+    }
+
+    #[test]
+    fn a_bad_prefix_is_reported_before_a_missing_password() {
+        let (session, _dir, mut request) = preview_session("The SECRET code");
+        request.mode = crate::models::RedactionMode::Reversible;
+        request.password = None;
+        request.replacement_mode = Some(ReplacementMode::Labelled {
+            prefix: "bad prefix!".to_string(),
+        });
+        let result = apply_redactions_impl(request, "job-x", &session);
+        assert!(matches!(result, Err(RedactifyError::InvalidSettings(_))), "{result:?}");
+    }
+
+    #[test]
+    fn render_redacted_page_refuses_without_a_preview() {
+        let result = render_redacted_page_impl(1, 1, 600, &Session::default());
+        assert!(matches!(result, Err(RedactifyError::InvalidDocument)));
+    }
 
     #[test]
     fn cancelled_scan_returns_cancelled_and_leaves_jobs_empty() {

@@ -34,7 +34,7 @@ describe("DocumentPreview pages", () => {
       useDocumentStore.setState({
         sourcePath: "C:/synthetic/a.pdf",
         fileName: "a.pdf",
-        fileType: "pdf",
+        fileType: "txt",
         fileSize: 100,
         pageCount: 3,
         preview: {

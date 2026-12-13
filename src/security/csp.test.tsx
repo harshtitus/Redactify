@@ -67,7 +67,7 @@ describe("Document Preview CSP Compliance", () => {
     useDocumentStore.setState({
       sourcePath: "/test/TEST_FILE.pdf",
       fileName: "TEST_FILE.pdf",
-      fileType: "pdf",
+      fileType: "txt",
       fileSize: 1024,
       pageCount: 1,
       warnings: [],

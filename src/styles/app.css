@@ -865,17 +865,43 @@ code {
 }
 
 .preview-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 170px;
+  display: flex;
+  flex-direction: column;
   gap: 0.75rem;
-  align-items: start;
+  flex: 1;
+  min-height: 20rem;
+}
+
+.preview__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.preview__stats > div {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.preview__matches {
+  max-height: 14rem;
+  overflow: auto;
+  flex: none;
+}
+
+.word-page {
+  overflow: auto;
 }
 
 .page {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   padding: 1.375rem;
-  min-height: 20rem;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   background: var(--color-surface);
 }
 
@@ -894,7 +920,8 @@ code {
    themselves and do nothing. A long line scrolls instead. */
 .preview__scroll {
   overflow: auto;
-  max-height: 30rem;
+  flex: 1;
+  min-height: 12rem;
 }
 
 .preview__content {
@@ -1553,6 +1580,8 @@ code {
   .app__body {
     grid-template-columns: 1fr;
     overflow: auto;
+    /* Without this the stacked panels are squeezed to fit the window. */
+    grid-auto-rows: max-content;
   }
 
   .col.panel {

@@ -141,6 +141,17 @@ function fakeBackend(): InvokeFn {
         });
       case "verify_redaction":
         return Promise.resolve(backendVerifyReport);
+      case "build_redacted_preview":
+        return Promise.resolve({ generation: 1, kind: "pages", docx_base64: null, segments: [] });
+      case "render_page_preview":
+      case "render_redacted_page":
+        return Promise.resolve({
+          page: 1,
+          page_count: 1,
+          width_px: 1,
+          height_px: 1,
+          png_base64: "",
+        });
       case "plugin:dialog|save":
         return Promise.resolve(backendSaveDestination);
       case "plugin:dialog|open":

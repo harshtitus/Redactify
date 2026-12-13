@@ -28,6 +28,7 @@ import { SettingsDialog } from "./components/SettingsDialog/SettingsDialog";
 import * as documentService from "./services/documentService";
 import * as recoveryService from "./services/recoveryService";
 import * as redactionService from "./services/redactionService";
+import { buildRedactionRequest } from "./services/redactionRequest";
 import { outputExtension } from "./services/savePath";
 
 import { useApplicationStore } from "./stores/applicationStore";
@@ -108,6 +109,8 @@ export function App(): JSX.Element {
   // is only the count, so the button can say so and Convert can be gated.
   const [drawing, setDrawing] = useState(false);
   const [regionCount, setRegionCount] = useState(0);
+  // Bumped each time boxes are saved, so the print preview rebuilds.
+  const [regionsVersion, setRegionsVersion] = useState(0);
   // Whether this build writes recovery format 4 (RFV-07); asked once. A
   // backend that cannot answer is treated as "no", so the upgrade stays off.
   const [canUpgradeRecovery, setCanUpgradeRecovery] = useState(false);
@@ -367,41 +370,7 @@ export function App(): JSX.Element {
     async (destination: string) => {
       if (sourcePath === null) return;
 
-      const request: RedactionRequest = {
-        document_id: sourcePath,
-        mode,
-        replacement_tag: replacementTag,
-        output_path: destination,
-        // Sent only for a reversible job. An irreversible run writes no
-        // container, so it has no use for the value and must not receive one.
-        password: reversible ? password : null,
-        format_options: formatOptions,
-        ocr_enabled: useSettingsStore.getState().ocrEnabled,
-        // Residual-risk warnings travel with the job (TRD 1.4 section 59.7);
-        // the settings decide whether they run and how sensitive W1 is.
-        residual_warnings_enabled:
-          useSettingsStore.getState().settings.residual_warnings_enabled ?? true,
-        residual_name_threshold: useSettingsStore.getState().settings.residual_name_threshold ?? 2,
-      };
-      // Sent only when the user chose a mode. With no mode the backend applies
-      // the format-aware default, so a PDF keeps its layout-preserving blank
-      // (TRD section 51c).
-      if (replacementModeExplicit) {
-        request.replacement_mode = replacementMode;
-      }
-      // The placeholder format travels with the job; the backend validates it
-      // and never trusts the interface to decide what a valid identifier is.
-      // The prefix is the one the labelled mode carries -- the user's
-      // `default_label_prefix` (TRD 1.4 sections 40.2 and 56) -- so the tag
-      // the panel shows and the tag the document gets cannot disagree.
-      if (rehydrationCapable && replacementMode.kind === "labelled") {
-        request.placeholder_config = {
-          prefix: replacementMode.prefix ?? DEFAULT_LABEL_PREFIX,
-          separator: "-",
-          sequence_width: 4,
-          categories: {},
-        };
-      }
+      const request = buildRedactionRequest(sourcePath, destination, password);
 
       const response = await asJob((jobId) => redactionService.applyRedactions(request, jobId));
 
@@ -702,7 +671,7 @@ export function App(): JSX.Element {
           <RulesPanel />
         </section>
 
-        <DocumentPreview />
+        <DocumentPreview regionsVersion={regionsVersion} />
 
         <section className="panel col" aria-labelledby="redaction-heading">
           <RedactionPanel
@@ -756,7 +725,10 @@ export function App(): JSX.Element {
           documentId={sourcePath}
           onClose={(count) => {
             setDrawing(false);
-            if (count !== null) setRegionCount(count);
+            if (count !== null) {
+              setRegionCount(count);
+              setRegionsVersion((value) => value + 1);
+            }
           }}
         />
       )}

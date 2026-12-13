@@ -11,7 +11,10 @@ Every command is invoked through the Tauri IPC system and is subject to the capa
 | `open_document` | Open a document and return its metadata |
 | `close_document` | Clear the currently open document |
 | `analyse_document` | Alias for `open_document` (metadata without opening a session) |
-| `get_document_preview` | Get a preview of the document's segments (no original text) |
+| `get_document_preview` | Get a preview of the document's segments, detected values masked |
+| `read_original_docx` | The open Word document's bytes, for the Original print preview (D-150) |
+| `build_redacted_preview` | Redact into a temporary folder and hold the result for viewing (D-150) |
+| `render_redacted_page` | One page of the held redacted result as a PNG (D-150) |
 | `scan_candidates` | Propose candidate values for the user to add as rules (TRD 1.4 §3.3.1, §17) |
 | `suggest_label` | Suggest a semantic label for an unlabelled rule (TRD 1.4 §13.1) |
 | `validate_rule` | Validate a rule pattern without storing it |
@@ -106,13 +109,43 @@ The application registers exactly these 33 commands (`src-tauri/src/lib.rs`; TRD
   ```text
   {
     filename: string,
-    segments: PreviewSegment[]   // { segment_id, segment_type, page, content }
+    segments: PreviewSegment[]   // { segment_id, segment_type, page, content, hidden: {start, end}[] }
   }
   ```
 - **Errors**: `INVALID_DOCUMENT` if `path` is null and no document is open; path errors from `validate_path`.
 - **Permissions**: Requires an open document, or a path under the authorised root.
 - **Sensitive data crosses IPC?** **Partly** (D-87, DEV-28). For the open source document, every match of the active rules and every value held by `scan_candidates` is replaced by `•`, one per character; text nothing has detected is sent as it is. For any other path, `content` is the file's text as written, so a value a redaction missed stays visible. The frontend re-fetches the source preview when the rules change and after a scan.
 - **Cancellation**: No `cancel_job` token (TRD section 21); runs on a background thread (`#[tauri::command(async)]`) so it does not block the UI (UI spec section 30).
+- **Progress events**: None.
+
+### read_original_docx
+
+- **Purpose**: Draw the open Word document with its layout for Original (D-150).
+- **Request**: none. No path: only the open document can be read.
+- **Response**: `string`, the file's bytes in base64.
+- **Errors**: `INVALID_DOCUMENT` if no document is open; `UNSUPPORTED_FILE_TYPE` if it is not a Word document.
+- **Sensitive data crosses IPC?** **Yes, the whole original.** Requested only while Original is shown; dropped when the user leaves it; never logged or stored.
+- **Cancellation**: None; runs on a background thread.
+- **Progress events**: None.
+
+### build_redacted_preview
+
+- **Purpose**: Show what the export would write, before exporting (D-150).
+- **Request**: `{ request: RedactionRequest }`, the export's request. Only the extension of `output_path` is used. The job runs in the request's own mode, so its tags and numbering match the export, but no password is used and no recovery file is written.
+- **Response**: `{ generation: number, kind: "pages" | "docx" | "text", docx_base64: string | null, segments: PreviewSegment[] }`. `pages`: draw with `render_redacted_page`. Each build gets a new `generation`; a build that finishes after a newer one started does not replace the held result.
+- **Errors**: as `apply_redactions`; `INVALID_RULE` with no enabled rule or box.
+- **Sensitive data crosses IPC?** No more than the export writes. The result is held in memory until the next build or until a document opens or closes; the temporary folder is deleted.
+- **Cancellation**: None; a result the interface no longer wants is ignored.
+- **Progress events**: None.
+
+### render_redacted_page
+
+- **Purpose**: One page of the held redacted result as a PNG (D-150).
+- **Request**: `{ generation: number, page: number, maxWidthPx: number }`, `generation` from `build_redacted_preview`.
+- **Response**: `PagePreview`, as `render_page_preview`.
+- **Errors**: `INVALID_DOCUMENT` if no result is held or it is from another build; as `render_page_preview` otherwise.
+- **Sensitive data crosses IPC?** No.
+- **Cancellation**: None.
 - **Progress events**: None.
 
 ### validate_rule

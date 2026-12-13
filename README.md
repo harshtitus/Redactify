@@ -263,6 +263,13 @@ Everything below happens offline.
    found, with the rule that found it. Nothing is written to the document until
    you convert, so this is the point to fix a rule that matches too much.
 
+   The document preview has two views. *Redacted* shows the document as the
+   export would write it, with each value replaced by its tag (for example
+   `[RDT-NOUN-0001]`); it is built on a private copy, so nothing is saved.
+   *Original* shows PDF and image pages and Word documents as they look; other
+   formats show their text with detected values as `•`. Word pages are a close
+   likeness: fonts and page breaks can differ from Word.
+
 4. **Pick a replacement mode.** In *Replacement*:
 
    | Mode | What is written | Notes |
@@ -523,7 +530,8 @@ docs/           product, technical and security documentation
 
 Settings are stored in the operating system's application configuration
 directory (`Redactify/` under the platform config dir): `settings.json` and
-`custom-presets.json`. Recovery files are never automatically stored inside the
+`custom-presets.json` (your custom presets; on Windows the directory is
+`%APPDATA%\Redactify\`). Recovery files are never automatically stored inside the
 configuration directory.
 
 **Your own words for the built-in presets.** The *Presets* tab shows a folder,
@@ -546,7 +554,9 @@ files are not signed or pinned: they hold words only and can only add redaction.
 Built-in presets are compiled into the app (`src-tauri/src/presets.rs`). The
 `presets/*.json` files are importable exports of the same definitions,
 regenerated with `cargo run --manifest-path src-tauri/Cargo.toml --example export_presets`
-and checked for drift by `src-tauri/tests/presets_data.rs`.
+and checked for drift by `src-tauri/tests/presets_data.rs`, so change
+`presets.rs` and re-export rather than editing the JSON. The Python reference
+engine has its own definitions in `redactify/presets.py`.
 
 ## Documentation
 

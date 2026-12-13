@@ -4,11 +4,10 @@
  * The centre column: the preview toolbar, the document statistics, the page
  * surface and the match summary.
  *
- * The page renders the document's own text, which is what makes zoom, fit to
- * width and in-document search meaningful. Before a run that is the source, so
- * the user can see what *would* be removed; after a run the shell reloads the
- * preview from the redacted output, so the removed values stop being displayed
- * at the point they stop being recoverable.
+ * Original shows the document as it is: PDF and image pages as pictures, a
+ * Word file with its layout, other formats as text with detected values shown
+ * as •. Redacted shows what the export would write, built by the same
+ * redaction into a private folder (D-150).
  *
  * The text is held in memory for the session only. Nothing here is written to
  * `localStorage`, `sessionStorage` or IndexedDB (PRD section 10.5).
@@ -19,6 +18,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { MatchSummary } from "../MatchSummary/MatchSummary";
 import { MatchViewer } from "../MatchViewer/MatchViewer";
 import { findInSegments } from "./previewSearch";
+import {
+  buildRedactedPreview,
+  readOriginalDocx,
+  renderRedactedPage,
+  type RedactedPreview,
+} from "../../services/documentService";
+import { buildRedactionRequest } from "../../services/redactionRequest";
+import { renderPagePreview, type PagePreview } from "../../services/regionService";
+import { outputExtension } from "../../services/savePath";
+import { WordPage } from "./WordPage";
 import {
   PROPERTIES_LABEL,
   indexOfPageNumber,
@@ -36,6 +45,8 @@ import { formatFileSize } from "../../types/document";
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
 const ZOOM_STEP = 0.25;
+/** Width the page view is rendered at; zoom scales the picture from there. */
+const PAGE_VIEW_WIDTH_PX = 1400;
 
 /**
  * A tag already written into a redacted document (TRD 1.4 sections 40.2 and
@@ -127,7 +138,15 @@ function renderContent(
   return nodes;
 }
 
-export function DocumentPreview(): JSX.Element {
+/** Wait after a change before rebuilding, so a run of changes builds once. */
+export const REBUILD_DELAY_MS = 300;
+
+interface Props {
+  /** Changes whenever the drawn boxes are saved, so Redacted is rebuilt. */
+  regionsVersion?: number;
+}
+
+export function DocumentPreview({ regionsVersion = 0 }: Props = {}): JSX.Element {
   const fileName = useDocumentStore((state) => state.fileName);
   const sourcePath = useDocumentStore((state) => state.sourcePath);
   const fileSize = useDocumentStore((state) => state.fileSize);
@@ -135,6 +154,8 @@ export function DocumentPreview(): JSX.Element {
   const outputPath = useDocumentStore((state) => state.outputPath);
   const preview = useDocumentStore((state) => state.preview);
   const pick = useDocumentStore((state) => state.pick);
+  const previewIsSource = useDocumentStore((state) => state.previewIsSource);
+  const loadPreview = useDocumentStore((state) => state.loadPreview);
 
   const labelPrefix = useSettingsStore((state) => state.labelPrefix);
   const replacementTag = useSettingsStore((state) => state.replacementTag);
@@ -144,6 +165,23 @@ export function DocumentPreview(): JSX.Element {
   );
 
   const matches = useRuleStore((state) => state.matches);
+  const activeRules = useRuleStore((state) => state.activeRules);
+  // Any setting can change what the export writes, so any change rebuilds.
+  const settings = useSettingsStore((state) => state);
+
+  const [view, setView] = useState<"original" | "redacted">("original");
+  const [redacted, setRedacted] = useState<RedactedPreview | null>(null);
+  const [redactedProblem, setRedactedProblem] = useState<string | null>(null);
+  const [originalDocx, setOriginalDocx] = useState<string | null>(null);
+  const isPages = fileType === "pdf" || fileType === "image";
+  const shows: "pages" | "docx" | "text" | "building" =
+    view === "original"
+      ? isPages
+        ? "pages"
+        : fileType === "docx"
+          ? "docx"
+          : "text"
+      : (redacted?.kind ?? "building");
   const warnings = useRuleStore((state) => state.warnings);
 
   const [page, setPageNumber] = useState(1);
@@ -160,7 +198,10 @@ export function DocumentPreview(): JSX.Element {
   const contentRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
 
-  const allSegments = useMemo(() => preview?.segments ?? [], [preview]);
+  const allSegments = useMemo(
+    () => (view === "redacted" ? (redacted?.segments ?? []) : (preview?.segments ?? [])),
+    [view, redacted, preview],
+  );
   const segments = useMemo(() => pagedSegments(allSegments), [allSegments]);
   const properties = useMemo(() => propertiesSegment(allSegments), [allSegments]);
   // The page number a match location uses for the page on screen. It differs
@@ -204,6 +245,102 @@ export function DocumentPreview(): JSX.Element {
       .filter((hit) => hit.segmentId === currentSegment.segment_id);
   }, [hits, currentSegment]);
 
+  useEffect(() => {
+    setView("original");
+    setViewPage(1);
+    setPicture(null);
+    setViewPages(1);
+  }, [sourcePath]);
+  // After an export the user sees what was written.
+  useEffect(() => {
+    if (outputPath !== null) setView("redacted");
+  }, [outputPath]);
+
+  // The redacted result, rebuilt whenever anything it depends on changes. A
+  // result for settings the user has since left is dropped.
+  useEffect(() => {
+    if (view !== "redacted" || sourcePath === null) return;
+    let wanted = true;
+    setRedacted(null);
+    setRedactedProblem(null);
+    setPicture(null);
+    const extension = outputExtension(fileType ?? "txt", sourcePath);
+    // shortcut: a build already running is not cancelled, only ignored; register
+    // builds as jobs if scanned PDFs make this slow.
+    const timer = setTimeout(() => {
+      buildRedactedPreview(buildRedactionRequest(sourcePath, `preview.${extension}`, null)).then(
+        (result) => {
+          if (wanted) setRedacted(result);
+        },
+        (thrown: unknown) => {
+          if (wanted) setRedactedProblem((thrown as Error).message);
+        },
+      );
+    }, REBUILD_DELAY_MS);
+    return () => {
+      wanted = false;
+      clearTimeout(timer);
+    };
+  }, [view, sourcePath, fileType, activeRules, settings, regionsVersion]);
+
+  // The whole original Word file, held only while Original shows it.
+  useEffect(() => {
+    if (shows !== "docx" || view !== "original") return;
+    let wanted = true;
+    readOriginalDocx().then(
+      (bytes) => {
+        if (wanted) setOriginalDocx(bytes);
+      },
+      (thrown: unknown) => {
+        if (wanted) setRedactedProblem((thrown as Error).message);
+      },
+    );
+    return () => {
+      wanted = false;
+      setOriginalDocx(null);
+    };
+  }, [shows, view, sourcePath]);
+
+  const [viewPage, setViewPage] = useState(1);
+  const [picture, setPicture] = useState<PagePreview | null>(null);
+  const [pictureProblem, setPictureProblem] = useState<string | null>(null);
+  // Kept while the next picture loads, so the pages can still be turned.
+  const [viewPages, setViewPages] = useState(1);
+  const pageView = shows === "pages";
+
+  useEffect(() => {
+    if (!pageView || sourcePath === null) return;
+    let wanted = true;
+    setPicture(null);
+    setPictureProblem(null);
+    (view === "original"
+      ? renderPagePreview(sourcePath, viewPage, PAGE_VIEW_WIDTH_PX)
+      : redacted === null
+        ? new Promise<PagePreview>(() => {})
+        : renderRedactedPage(redacted.generation, viewPage, PAGE_VIEW_WIDTH_PX)
+    ).then(
+      (result) => {
+        if (!wanted) return;
+        setPicture(result);
+        setViewPages(result.page_count);
+      },
+      (thrown: unknown) => {
+        if (wanted) setPictureProblem((thrown as Error).message);
+      },
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [pageView, view, redacted, sourcePath, viewPage]);
+
+  const shownPage = pageView ? viewPage : page;
+  const shownTotal = pageView ? viewPages : totalPages;
+  const turn = (delta: number): void => {
+    const next = (value: number) => Math.min(shownTotal, Math.max(1, value + delta));
+    if (pageView) setViewPage(next);
+    else setPage(next);
+  };
+
   /** Follow the active hit to the page that contains it. */
   useEffect(() => {
     const hit = hits[activeHit];
@@ -245,12 +382,17 @@ export function DocumentPreview(): JSX.Element {
    * width at the current scale.
    */
   const fitToWidth = useCallback(() => {
+    // Pictures and Word pages are already sized to the width.
+    if (shows !== "text") {
+      setZoom(1);
+      return;
+    }
     const element = contentRef.current;
     if (element === null) return;
     const widthAtZoomOne = element.scrollWidth / zoom;
     if (widthAtZoomOne <= 0) return;
     setZoom(clampZoom(element.clientWidth / widthAtZoomOne));
-  }, [zoom]);
+  }, [zoom, shows]);
 
   const toggleFullscreen = useCallback(() => {
     const element = pageRef.current;
@@ -300,19 +442,19 @@ export function DocumentPreview(): JSX.Element {
       <div className="preview__toolbar">
         <button
           type="button"
-          onClick={() => setPage((value) => Math.max(1, value - 1))}
-          disabled={!showProperties && page <= 1}
+          onClick={() => turn(-1)}
+          disabled={shows === "docx" || ((pageView || !showProperties) && shownPage <= 1)}
           aria-label="Previous page"
         >
           ‹
         </button>
         <span className="preview__page" aria-live="polite">
-          {showProperties ? PROPERTIES_LABEL : `${page} / ${totalPages}`}
+          {showProperties && !pageView ? PROPERTIES_LABEL : `${shownPage} / ${shownTotal}`}
         </span>
         <button
           type="button"
-          onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
-          disabled={!showProperties && page >= totalPages}
+          onClick={() => turn(1)}
+          disabled={shows === "docx" || ((pageView || !showProperties) && shownPage >= shownTotal)}
           aria-label="Next page"
         >
           ›
@@ -340,6 +482,26 @@ export function DocumentPreview(): JSX.Element {
         <button type="button" onClick={fitToWidth}>
           Fit to Width
         </button>
+        <span role="group" aria-label="Preview source">
+          <button
+            type="button"
+            aria-pressed={view === "original"}
+            onClick={() => {
+              setView("original");
+              // After an export the text preview holds the output; show the source.
+              if (!previewIsSource) void loadPreview(null);
+            }}
+          >
+            Original
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === "redacted"}
+            onClick={() => setView("redacted")}
+          >
+            Redacted
+          </button>
+        </span>
 
         <div className="search-box">
           <span aria-hidden="true">🔍</span>
@@ -409,7 +571,7 @@ export function DocumentPreview(): JSX.Element {
         </div>
       )}
 
-      <dl className="rules__stats">
+      <dl className="rules__stats preview__stats">
         <div>
           <dt>Document</dt>
           <dd>
@@ -434,7 +596,39 @@ export function DocumentPreview(): JSX.Element {
 
       <div className="preview-body">
         <div className="page" ref={pageRef}>
-          {current === undefined ? (
+          {redactedProblem !== null && <p role="alert">{redactedProblem}</p>}
+          {shows === "building" ? (
+            redactedProblem === null && (
+              <p className="empty-state" role="status">
+                Building the redacted preview…
+              </p>
+            )
+          ) : shows === "docx" ? (
+            <div className="preview__scroll">
+              <p className="field__hint">
+                A close likeness of the Word layout: fonts and page breaks can differ.
+              </p>
+              {(view === "original" ? originalDocx : redacted?.docx_base64) ? (
+                <WordPage
+                  base64={(view === "original" ? originalDocx : redacted?.docx_base64) ?? ""}
+                  zoom={zoom}
+                />
+              ) : (
+                <p className="empty-state">Loading the document…</p>
+              )}
+            </div>
+          ) : pageView ? (
+            <div className="preview__scroll">
+              {pictureProblem !== null && <p role="alert">{pictureProblem}</p>}
+              {picture !== null && (
+                <img
+                  alt={`Page ${picture.page} as it looks`}
+                  src={`data:image/png;base64,${picture.png_base64}`}
+                  style={{ width: `${zoom * 100}%` }}
+                />
+              )}
+            </div>
+          ) : current === undefined ? (
             <p className="empty-state">
               {preview === null ? "Loading the document preview…" : `No text on page ${page}.`}
             </p>
@@ -446,16 +640,24 @@ export function DocumentPreview(): JSX.Element {
             </div>
           )}
 
-          {matches.length > 0 && (
+          {matches.length > 0 && view === "original" && shows === "text" && (
             <p className="field__hint">
               Values the active rules detected are hidden in this preview and shown as •. Text no
               rule has detected is shown as written, so it can still contain sensitive information.
+              Choose Redacted to see the document as it will be exported.
             </p>
           )}
-          <MatchViewer matches={matchesOnPage} page={currentPageNumber} />
         </div>
 
-        <MatchSummary matches={matches} page={currentPageNumber} onSelectPage={selectPageNumber} />
+        <details className="preview__matches">
+          <summary>Matches by category ({matches.length})</summary>
+          <MatchSummary
+            matches={matches}
+            page={currentPageNumber}
+            onSelectPage={selectPageNumber}
+          />
+          <MatchViewer matches={matchesOnPage} page={currentPageNumber} />
+        </details>
       </div>
     </section>
   );

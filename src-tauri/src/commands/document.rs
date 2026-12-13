@@ -57,6 +57,12 @@ pub struct Session {
     /// Boxes the user drew (TRD 80), keyed by the document's validated path.
     /// In memory only; cleared when a document opens or closes.
     pub manual_regions: Mutex<std::collections::HashMap<String, Vec<crate::models::Region>>>,
+    /// The redacted result the user is viewing (D-150): its extension and
+    /// bytes. In memory only; cleared when a document opens or closes.
+    pub redacted_preview: Mutex<Option<(u64, String, Vec<u8>)>>,
+    /// Numbers each preview build, so a slower, older build never replaces a
+    /// newer one and a page is drawn only from the build the screen asked for.
+    pub preview_builds: std::sync::atomic::AtomicU64,
 }
 
 /// An open document.
@@ -111,6 +117,7 @@ pub fn open_document(
 /// path against the session's authorised root, opens the document, records it
 /// as the open one, and returns its metadata.
 pub fn open_document_impl(path: &str, session: &Session) -> Result<OpenDocument> {
+    crate::commands::redaction::drop_preview(session)?;
     // A new document is a new job: its reference lists start empty (TRD 59.6).
     crate::commands::reference::clear_all(session)?;
     session
@@ -172,6 +179,7 @@ pub fn close_document(
 
 /// Clear the current document (PRD FR-002).
 pub fn close_document_impl(session: &Session) -> Result<()> {
+    crate::commands::redaction::drop_preview(session)?;
     crate::commands::reference::clear_all(session)?;
     session
         .match_evidence
@@ -275,9 +283,9 @@ pub fn get_document_preview_impl(path: Option<&str>, session: &Session) -> Resul
         .enumerate()
         .map(|(index, segment)| {
             let content = match &masking {
-                Some(mask) => mask.apply(&segment.content),
-                None => Ok(segment.content),
-            }?;
+                Some(mask) => mask.apply(&segment.content)?,
+                None => segment.content,
+            };
             Ok(PreviewSegment {
                 segment_id: segment.segment_id,
                 segment_type: segment.segment_type,
@@ -288,6 +296,31 @@ pub fn get_document_preview_impl(path: Option<&str>, session: &Session) -> Resul
         .collect::<Result<Vec<_>>>()?;
 
     Ok(DocumentPreview { filename, segments })
+}
+
+/// The open Word document's own bytes, base64, so the screen can draw it with
+/// its layout (D-150). This carries every value in the file: it takes no path,
+/// and the screen asks only while Original is selected.
+#[tauri::command(async)]
+pub fn read_original_docx(
+    session: State<'_, Session>,
+) -> std::result::Result<String, crate::error::ErrorPayload> {
+    read_original_docx_impl(&session).map_err(Into::into)
+}
+
+/// The bytes of the open document, refused unless it is a Word file.
+pub fn read_original_docx_impl(session: &Session) -> Result<String> {
+    let document = session
+        .document
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?
+        .clone()
+        .ok_or(RedactifyError::InvalidDocument)?;
+    if document.file_type != "docx" {
+        return Err(RedactifyError::UnsupportedFileType);
+    }
+    use base64::Engine;
+    Ok(base64::engine::general_purpose::STANDARD.encode(std::fs::read(&document.path)?))
 }
 
 /// Whether two paths name the same file, canonically when both exist.
@@ -337,23 +370,21 @@ impl PreviewMask {
                     .map(|found| (found.start(), found.end())),
             );
         }
-        if spans.is_empty() {
-            return Ok(text.to_string());
-        }
         spans.sort_unstable();
+        let mut runs: Vec<std::ops::Range<usize>> = Vec::new();
+        for (start, end) in spans {
+            match runs.last_mut() {
+                Some(run) if start < run.end => run.end = run.end.max(end),
+                _ if end > start => runs.push(start..end),
+                _ => {}
+            }
+        }
         let mut out = String::with_capacity(text.len());
         let mut at = 0;
-        for (start, end) in spans {
-            let start = start.max(at);
-            if end <= start {
-                continue;
-            }
-            out.push_str(&text[at..start]);
-            out.extend(std::iter::repeat_n(
-                '\u{2022}',
-                text[start..end].chars().count(),
-            ));
-            at = end;
+        for run in runs {
+            out.push_str(&text[at..run.start]);
+            out.extend(std::iter::repeat_n('\u{2022}', text[run.clone()].chars().count()));
+            at = run.end;
         }
         out.push_str(&text[at..]);
         Ok(out)
@@ -453,6 +484,44 @@ mod dev28_masked_preview {
             text(&get_document_preview_impl(None, &session).expect("preview")),
             BODY
         );
+    }
+
+    #[test]
+    fn overlapping_matches_are_masked_once() {
+        let (session, _dir, _) = open(BODY);
+        *session.rules.lock().expect("lock") = vec![
+            literal("a", "Project Aur"),
+            RedactionRule {
+                match_type: MatchType::Regex,
+                ..literal("b", "ct Aurora")
+            },
+        ];
+        let shown = text(&get_document_preview_impl(None, &session).expect("preview"));
+        assert!(shown.contains(&format!(" {} continues", "\u{2022}".repeat(14))), "{shown}");
+    }
+
+    #[test]
+    fn original_docx_is_the_open_file() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let path = directory.path().join("note.docx");
+        crate::formats::test_support::write_docx(&path, crate::formats::test_support::MINIMAL_DOCUMENT, &[]);
+        let session = Session::default();
+        open_document_impl(&path.to_string_lossy(), &session).expect("opens");
+        use base64::Engine;
+        let sent = base64::engine::general_purpose::STANDARD
+            .decode(read_original_docx_impl(&session).expect("bytes"))
+            .expect("base64");
+        assert_eq!(sent, std::fs::read(&path).expect("read"));
+    }
+
+    #[test]
+    fn original_docx_refuses_other_formats_and_no_document() {
+        assert!(read_original_docx_impl(&Session::default()).is_err());
+        let (session, _dir, _) = open(BODY);
+        assert!(matches!(
+            read_original_docx_impl(&session),
+            Err(RedactifyError::UnsupportedFileType)
+        ));
     }
 
     #[test]
