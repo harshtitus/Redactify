@@ -42,6 +42,18 @@ for (const [needle, rule] of [
 let masked = TEXT;
 for (const s of spans)
   masked = masked.slice(0, s.start) + "•".repeat(s.end - s.start) + masked.slice(s.end);
+// The redacted view in labelled mode: rules without a label use ENTITY, and a
+// repeated value keeps its number (TRD 40.2).
+const numbers = new Map();
+let redacted = "";
+let at = 0;
+for (const s of [...spans].sort((a, b) => a.start - b.start)) {
+  const value = TEXT.slice(s.start, s.end);
+  if (!numbers.has(value)) numbers.set(value, String(numbers.size + 1).padStart(4, "0"));
+  redacted += TEXT.slice(at, s.start) + `[RDT-ENTITY-${numbers.get(value)}]`;
+  at = s.end;
+}
+redacted += TEXT.slice(at);
 const matches = spans.map((s, i) => ({
   match_id: `m${i}`,
   rule_id: s.rule,
@@ -85,6 +97,12 @@ const responses = {
   validate_rule: { valid: true, error: null },
   set_rules: ["r-name", "r-email", "r-phone", "r-card"],
   scan_document: { job_id: "job-1", matches, warnings: [] },
+  build_redacted_preview: {
+    generation: 1,
+    kind: "text",
+    docx_base64: null,
+    segments: [{ segment_id: "s1", segment_type: "text", page: 1, content: redacted }],
+  },
 };
 
 const server = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], {
@@ -134,12 +152,14 @@ try {
     await page.getByRole("button", { name: "Add", exact: true }).click();
   }
   await page.getByRole("button", { name: /Analyse Document/ }).click();
-  await page
-    .getByText(/Matches \(\d+\)/)
-    .filter({ hasText: /[1-9]/ })
-    .first()
-    .waitFor();
+  await page.getByTestId("match-count").filter({ hasText: /[1-9]/ }).waitFor();
   await page.screenshot({ path: `${OUT}/02-rules-and-preview.png` });
+
+  // The print preview: labelled tags, as the export would write them.
+  await page.getByRole("radio", { name: /Replace with a label/ }).check();
+  await page.getByRole("button", { name: "Redacted", exact: true }).click();
+  await page.getByText("[RDT-ENTITY-0001]").first().waitFor();
+  await page.screenshot({ path: `${OUT}/03-print-preview.png` });
   await browser.close();
   console.log("captured to", OUT);
 } finally {

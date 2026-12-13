@@ -8,6 +8,8 @@ description: "See exactly how your redacted PDF or Word document will look, with
 The document preview has two views, switched with **Original** and
 **Redacted**.
 
+![Redactify's Redacted preview: a client file in which the name, email, phone and card number are replaced by labelled tags such as [RDT-ENTITY-0001]; the name keeps the same number both times it appears](../assets/print-preview.png)
+
 **Redacted** shows the document as the export will write it: same rules, same
 mode, same tags, for example `[RDT-NAME-0001]`. It is built on a private
 temporary copy, which is deleted straight away; nothing is saved until you
