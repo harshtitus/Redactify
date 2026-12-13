@@ -61,6 +61,8 @@ nav = [
 [project.theme]
 language = "en"
 custom_dir = "website-overrides"
+logo = "assets/logo.png"
+favicon = "assets/favicon.png"
 # No Google Fonts: the site, like the app, sends nothing to third parties.
 font = false
 features = [
