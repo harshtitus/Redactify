@@ -19,13 +19,15 @@ listed yet, you can [build it from source](../developers/build.md).
 
 ## 2. Check the download (recommended)
 
-Each release has a `SHA256SUMS.txt`. In PowerShell:
+The release notes list the SHA-256 checksum of each installer. In PowerShell:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\Redactify_1.0.0_x64-setup.exe
 ```
 
-The value must match the line for that file in `SHA256SUMS.txt`.
+The value must match the one listed for that file in the release notes. If it
+doesn't, don't run the installer: download it again. Some releases also include
+a `SHA256SUMS.txt` with the same values.
 
 ## 3. Install
 

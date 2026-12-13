@@ -113,14 +113,16 @@ If none is listed, [build the installers](#build-the-windows-installers) from so
 
 ### Verify
 
-Check the SHA-256 checksums in `SHA256SUMS.txt` against the downloaded files:
+Each release lists the SHA-256 of every installer in its release notes. Check
+the file you downloaded against it:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 Redactify_1.0.0_x64_en-US.msi
 Get-FileHash -Algorithm SHA256 Redactify_1.0.0_x64-setup.exe
 ```
 
-Compare with `SHA256SUMS.txt` from the release.
+The value must match the one in the release notes. A release built by the
+release workflow also carries the same values in `SHA256SUMS.txt`.
 
 ### Choose an installer
 
