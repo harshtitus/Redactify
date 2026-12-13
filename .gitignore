@@ -118,3 +118,7 @@ __pycache__/
 *.pyc
 test-results/
 playwright-report/
+
+# Documentation website build output and cache (zensical)
+/_site/
+/.cache/

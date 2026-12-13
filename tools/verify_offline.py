@@ -18,10 +18,15 @@ from pathlib import Path
 from verify_all import format_check_line
 
 # Inert string constants inside library code, never requested at run time: the
-# React error-decoder URL and a zustand discussion link (D-17).
+# React error-decoder URL and a zustand discussion link (D-17); the names of
+# Word's XML formats, the Word viewer's internal `http://docx/` base and the
+# licence and help links in docx-preview, jszip and pako comments (D-151).
 REMOTE_URL = re.compile(
     r"https?://(?!ipc\.localhost|localhost|schema\.tauri\.app|www\.w3\.org|"
-    r"registry\.npmjs\.org|reactjs\.org|github\.com/pmndrs)"
+    r"registry\.npmjs\.org|reactjs\.org|github\.com/pmndrs|"
+    r"schemas\.openxmlformats\.org/|schemas\.microsoft\.com/office/|docx/|"
+    r"stuartk\.com/jszip|stuk\.github\.io/jszip/|raw\.github\.com/Stuk/jszip/|"
+    r"github\.com/VolodymyrBaydalka/docxjs|github\.com/nodeca/pako/)"
 )
 IPC_SOURCES = {"'self'", "ipc:", "http://ipc.localhost"}
 RUST_HTTP_CLIENTS = {"reqwest", "ureq", "hyper", "curl", "attohttpc"}

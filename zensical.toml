@@ -1,0 +1,112 @@
+# Documentation website, built with Zensical (https://zensical.org).
+# Build: zensical build --strict    Preview: zensical serve
+# Pages are in website/; the build goes to _site/ (not committed).
+
+[project]
+site_name = "Redactify"
+site_url = "https://harshtitus.github.io/Redactify/"
+site_description = "Redactify is a free, offline document redaction tool for Windows. Remove names, emails, card numbers and other sensitive text from PDF, Word, Excel, PowerPoint, images and text files without uploading anything."
+site_author = "Redactify contributors"
+# No repo_url: the theme would then ask GitHub's servers for star and version
+# counts from every visitor's browser. A plain footer link is used instead.
+edit_uri = "https://github.com/harshtitus/Redactify/edit/main/website/"
+copyright = "Copyright &copy; Redactify contributors. MIT License."
+docs_dir = "website"
+site_dir = "_site"
+# Existing developer documents are included from docs/, not copied.
+watch = ["docs"]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Get started" = [
+    { "Install on Windows" = "get-started/install.md" },
+    { "Your first redaction" = "get-started/first-redaction.md" },
+  ] },
+  { "Guides" = [
+    { "Redact a PDF" = "guides/redact-pdf.md" },
+    { "Redact a Word document" = "guides/redact-word.md" },
+    { "Spreadsheets, CSV and other files" = "guides/other-formats.md" },
+    { "Images and scanned PDFs" = "guides/images-and-ocr.md" },
+    { "Preview before you export" = "guides/print-preview.md" },
+    { "Rules, presets and lists" = "guides/rules-and-presets.md" },
+    { "Replacement tags" = "guides/replacement-tags.md" },
+    { "Reversible redaction" = "guides/reversible-redaction.md" },
+    { "Restore a document" = "guides/restore.md" },
+    { "Use an AI tool safely" = "guides/ai-assisted.md" },
+    { "Check a redaction" = "guides/verify.md" },
+  ] },
+  { "Reference" = [
+    { "Supported formats" = "reference/formats.md" },
+    { "Settings and files" = "reference/settings.md" },
+    { "Known limitations" = "reference/limitations.md" },
+    { "FAQ" = "reference/faq.md" },
+    { "Troubleshooting" = "reference/troubleshooting.md" },
+  ] },
+  { "Security" = [
+    { "Privacy" = "security/privacy.md" },
+    { "Security model" = "security/security-model.md" },
+    { "Recovery file format" = "security/recovery-format.md" },
+  ] },
+  { "Developers" = [
+    { "Build from source" = "developers/build.md" },
+    { "Architecture" = "developers/architecture.md" },
+    { "Commands (IPC)" = "developers/ipc.md" },
+    { "Testing" = "developers/testing.md" },
+    { "Releases" = "developers/releases.md" },
+    { "Contributing" = "developers/contributing.md" },
+  ] },
+  { "Releases and changes" = "changelog.md" },
+]
+
+[project.theme]
+language = "en"
+custom_dir = "website-overrides"
+# No Google Fonts: the site, like the app, sends nothing to third parties.
+font = false
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+  "content.action.edit",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "indigo"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "indigo"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to light mode"
+
+[[project.extra.social]]
+icon = "fontawesome/brands/github"
+link = "https://github.com/harshtitus/Redactify"
+name = "Redactify on GitHub"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.superfences = {}
+pymdownx.highlight = {}
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+
+[project.plugins.search]
+[project.plugins.social]
+[project.plugins.include-markdown]

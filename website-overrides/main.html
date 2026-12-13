@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {{ super() }}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Redactify",
+    "description": "Free, offline document redaction for Windows. Removes sensitive text from PDF, Word, Excel, PowerPoint, images and text files without uploading anything.",
+    "applicationCategory": "SecurityApplication",
+    "operatingSystem": "Windows 10, Windows 11",
+    "license": "https://opensource.org/licenses/MIT",
+    "url": "https://harshtitus.github.io/Redactify/",
+    "downloadUrl": "https://github.com/harshtitus/Redactify/releases",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+{% endblock %}

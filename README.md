@@ -23,6 +23,9 @@ Redactify implements selected security controls informed by the Australian
 Information Security Manual (ISM). It is not claimed to be fully secure or
 ISM-certified. See [`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md).
 
+**Documentation:** <https://harshtitus.github.io/Redactify/> has install steps, how-to guides for each
+format, the FAQ and the developer documentation.
+
 ## Screenshot
 
 <p align="center">
@@ -241,120 +244,26 @@ about 300 MB (measured 2026-12-01). The application itself never does.
 
 ## Using the application
 
-Everything below happens offline.
+1. **Open File** and pick a document.
+2. Add rules, tick a preset, or select values on the *Auto-Detect* tab.
+3. **Analyse Document** to see every match, and choose **Redacted** in the
+   preview to see the document as it will be written, with tags in place.
+4. Pick a replacement mode (`Fixed`, `Labelled` or `Blank`) and
+   *Irreversible* or *Reversible* (which also writes an encrypted `.rcpt`
+   recovery file).
+5. **Convert File**, then read the verification report.
 
-1. **Open a document.** *Open File* picks a file through the system file
-   picker. Redactify reads it and shows the format, the page or row count and
-   any metadata it found. A format that cannot be inspected in full is reported
-   in the verification report rather than silently skipped.
-
-2. **Choose the rules.** Tick a built-in preset (Personally Identifiable
-   Information, Financial, Credentials, Legal, Project), or add your own under
-   *Rules*. A rule
-   is a literal string, a phrase or a regular expression, and each one carries
-   its own case-sensitivity and whole-word setting. A custom rule may also
-   carry a **label** (`Tax File Number`, `Client name`), which is what makes a
-   labelled tag readable. The *Auto-Detect* tab proposes values you may want to
-   redact; select the ones you want and they become rules. A literal rule that
-   also matches inside other words (`the` in *their*, *other*) says so under the
-   rule, with a count and examples, and offers *Match whole words only*.
-
-3. **Preview the matches.** The match list shows every value each enabled rule
-   found, with the rule that found it. Nothing is written to the document until
-   you convert, so this is the point to fix a rule that matches too much.
-
-   The document preview has two views. *Redacted* shows the document as the
-   export would write it, with each value replaced by its tag (for example
-   `[RDT-NOUN-0001]`); it is built on a private copy, so nothing is saved.
-   *Original* shows PDF and image pages and Word documents as they look; other
-   formats show their text with detected values as `•`. Word pages are a close
-   likeness: fonts and page breaks can differ from Word.
-
-4. **Pick a replacement mode.** In *Replacement*:
-
-   | Mode | What is written | Notes |
-   |---|---|---|
-   | `Fixed` | `[RDT]` | The tag is editable. The default. A settings file from an earlier version that names `[REDACTED]` keeps it. |
-   | `Labelled` | `[RDT-<LABEL>-0001]` | The prefix is editable (default `RDT`); a rule with no label falls back to a generic label. |
-   | `Blank` | A run of spaces | Keeps the original length. |
-
-   Every mode works with every supported format. Standalone images accept only
-   irreversible redaction.
-
-   **Draw boxes (PDF and images).** For a PDF or an image, *Draw Boxes* shows
-   the page and lets you drag rectangles over what you want removed. Undo the
-   last box, clear them all, or move between pages. Boxes work with or without
-   rules, and only in an irreversible job. Text and image pixels under a box
-   are removed and a black rectangle is drawn over it. The page picture is held
-   only while the drawing view is open and is never saved. A vector drawing
-   under a box is covered but not removed. The verification report carries a
-   notice for every PDF page that has a box. Removed text is replaced by spaces
-   of the same width, so the rest of the line stays in place. Boxes are not
-   offered for DOCX, PPTX or XLSX. Drawing needs a mouse.
-
-5. **Choose irreversible or reversible.** *Irreversible* keeps no way back and
-   says so. *Reversible* writes an encrypted `.rcpt` recovery container
-   beside the output and asks for a recovery password of at least 12
-   characters. That container is the only way back to the original values, so
-   it is worth a passphrase.
-
-6. **Convert.** Press *Convert File* and choose the output path. A reversible job writes two
-   files: the redacted document, and `<output>.rcpt` beside it. Keep both.
-
-7. **Read the verification report.** The output is re-opened and the rules are
-   re-run against it. The report lists what was replaced, whether any residual
-   match remains, and any warnings: geometry the redaction had to adjust, a
-   font that had to be substituted, or content the format could not inspect.
-   Names the file format itself requires (part names, relationship types,
-   theme and built-in style names) are not counted as residual matches (D-77).
-
-8. **Restore, if you need the original.** *Document Restoration* takes the
-   redacted document, its `.rcpt` container, a *Restore to* file and the
-   password, and warns as soon as all of them are given if the document was
-   edited after redaction. One press of *Restore Document* restores an unedited
-   document exactly, or rehydrates an edited one (for example, one an AI tool
-   changed) when the container was made for it; placeholders that were altered
-   or are ambiguous open the AI-assisted window for your decision. For DOCX,
-   PPTX and XLSX, images that were pixel-redacted and document properties that
-   were cleared are put back too, unless the document changed them since
-   (D-74, D-75); the restore message says what was and was not restored.
-
-Reversible redaction (not offered for standalone images) works in **every** replacement mode, including the two tag
-modes: the tag written into the document is recorded in the container, so the
-original value goes back in its place on restore. The labelled tag uses the
-`RDT` prefix by default (owner decision D-K), so a labelled tag looks like
-`[RDT-ENTITY-0001]`.
+Step-by-step guides for PDF, Word, spreadsheets, images, drawn boxes,
+restoring and the AI-assisted workflow are on the
+[documentation website](https://harshtitus.github.io/Redactify/guides/redact-pdf/).
 
 ## Known limitations
 
-- **Drawn boxes.** Available for PDF and images, in irreversible jobs only. The
-  report confirms each box area is clear; it cannot know you covered everything
-  sensitive. Vector drawings under a box stay in the file, covered by the
-  black rectangle. Text touching a box edge may be removed with it. Text stored
-  as hex strings or in CID fonts is not blanked; the output check then fails
-  the job. A standard font with no `/Widths` table can shift later text on the
-  line slightly. Boxes are held in memory for the open document and are not
-  saved between sessions.
-- **Painted pixels.** A standalone image can only be redacted irreversibly.
-  When a reversible job paints a value out of a scanned PDF page, the recovery
-  file holds an encrypted copy of the whole original, and exact restore writes
-  it back. It is therefore larger than the PDF, and a job whose recovery file
-  would exceed 256 MiB is refused. Rehydrating an edited copy does not restore
-  painted pixels.
-- **Redaction finds what the rules match.** Verification confirms no rule
-  still matches the output. It cannot find sensitive data no rule describes.
-- **PDF layout.** When a tag is wider than the value it replaces, the tag is
-  scaled down and the line re-flowed so text does not overprint. Long tags on
-  short values can come out small. The verification report lists adjusted lines.
-- **PDF fonts.** If an embedded font subset cannot draw a tag, the tag is drawn
-  in a look-alike font that is not embedded. The report names each substitution.
-- **PDF metadata.** Matched values in document information and bookmark titles
-  are redacted. Other document-information fields (for example author, creator
-  and dates) are kept.
-- **DOCX metadata.** Title, subject, author, keywords, description and
-  last-modified-by are blanked. Revision number, timestamps and the page and
-  word counts in the extended properties are kept.
-- **Platform.** The desktop application is built and tested on Windows only.
+Redaction finds only what the rules describe; drawn boxes are PDF and image
+only and irreversible; PDF tags can be shrunk or drawn in a substitute font;
+some PDF and DOCX metadata fields are kept; the app is tested on Windows only.
+The full list is on the
+[known limitations page](https://harshtitus.github.io/Redactify/reference/limitations/).
 
 ## Development
 
@@ -507,6 +416,7 @@ scripts/        release, offline and fixture verification scripts (PowerShell)
 tools/          build/launch wrappers, verification gate, fixture generator
                 and PDF/DOCX output probes
 docs/           product, technical and security documentation
+website/        documentation website pages (Zensical; zensical.toml)
 .github/        agent definitions and hooks used for AI-assisted development
 ```
 

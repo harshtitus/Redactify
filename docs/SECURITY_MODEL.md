@@ -201,7 +201,8 @@ shell, process or HTTP permission.
 1. PDF verification re-extracts text and re-runs the rules; content the rules
    do not describe (for example text inside an unsupported embedded object) is
    reported as a warning rather than verified.
-2. The OCR engine is optional and off by default; a build without it reports
+2. The OCR engine is on by default (`ocr` Cargo feature) and can be left out
+   of a build; a build without it reports
    scanned PDFs as unsupported rather than pretending to redact them.
 3. UI-level WebDriver E2E is a documented limitation; E2E coverage runs the
    Rust real-document probes through the full pipeline.

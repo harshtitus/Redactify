@@ -69,6 +69,25 @@ def test_a_remote_url_in_the_bundle_is_reported_with_its_file(tools, repo):
     assert "extra.css" in problems["no-remote-urls"][0]
 
 
+def test_the_word_viewer_constants_pass_and_their_hosts_stay_narrow(tools, repo):
+    # D-151: names of Word's XML formats and library comment links in
+    # docx-preview and jszip, never requested.
+    (repo / "dist" / "word.js").write_text(
+        '"http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+        ' "http://schemas.microsoft.com/office/2007/relationships/stylesWithEffects"'
+        ' "http://docx/" "http://stuartk.com/jszip"'
+        ' "https://github.com/VolodymyrBaydalka/docxjs" "https://github.com/nodeca/pako/blob/main/LICENSE"'
+        ' "https://raw.github.com/Stuk/jszip/main/LICENSE.markdown"'
+        ' "https://stuk.github.io/jszip/documentation/howto/read_zip.html"',
+        encoding="utf-8",
+    )
+    assert _problems(tools, repo) == {}
+    # The same hosts with any other path are still reported.
+    for other in ["https://github.com/someone/else", "http://schemas.microsoft.com.evil.example/x"]:
+        (repo / "dist" / "word.js").write_text(f'"{other}"', encoding="utf-8")
+        assert set(_problems(tools, repo)) == {"no-remote-urls"}, other
+
+
 @pytest.mark.parametrize(
     "security",
     [
