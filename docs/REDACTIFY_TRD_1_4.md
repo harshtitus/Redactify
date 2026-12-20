@@ -917,7 +917,7 @@ This section is normative. Implemented (D-88): once a job has written output, th
 
 ## 6.5. Interface feedback, keyboard and dialogs (UIX)
 
-These requirements come from the GUI evaluation (`docs/gui_evaluation.md`, H1 to H4). They apply to
+These requirements come from the GUI evaluation (`docs/Reports/02122026_GUI_EVALUATION.md`, local only, H1 to H4). They apply to
 the shipped React interface. Each has a frontend test and a browser flow.
 
 | ID | Requirement |
@@ -1023,7 +1023,7 @@ update_application_settings
 ```
 
 **Registered commands (normative).** The application registers exactly the
-following 45 commands (`src-tauri/src/lib.rs`, `generate_handler!`). No other
+following 48 commands (`src-tauri/src/lib.rs`, `generate_handler!`). No other
 command is reachable from the frontend. `docs/IPC_SPEC.md` gives the request and
 response shapes.
 
@@ -4682,6 +4682,8 @@ Closed on 2026-11-30 (D-132). The 28 approved deviations of the 2026-11-29 appro
 Corrected on 2026-12-19: `tools/verify_quality_gates.py` had no entry point from the initial commit, so the gate's quality-gate checks reported PASS without checking anything (D-156); `tools/verify_ai_assisted.py` looked for a `.redactify` recovery file where the app writes `.rcpt` (D-157). Added: Clippy, Rustfmt, ESLint and Prettier to the local gate and to CI (D-153, D-160); dependency audits to the release workflow (D-161). Removed: the `qg-lang-py` check, which repeated `quality-gates` without the Rust files (D-155). Retired: `tools/verify_release.py` and `scripts/verify-release.ps1`, whose frontend build and offline check moved into the full local gate (D-162).
 
 Corrected on 2026-12-20 (D-164, amending D-152): reconciliation offers a relabelled tag with the same prefix and number as its expected tag's single candidate, ahead of edit-distance candidates (45.6). Found when `test-1-AI-edited.docx` restored 0 of 26 values.
+
+Corrected on 2026-12-20: the registered-command count in section 8 said 45; the table lists, and `lib.rs` registers, 48. Section 6.5 cited `docs/gui_evaluation.md`, which was never committed; it now cites the local report `docs/Reports/02122026_GUI_EVALUATION.md`.
 
 # 73. The Python engine
 
