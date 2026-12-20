@@ -233,7 +233,7 @@ def run_audit(audit_path: Path) -> Tuple[int, int, int, List[Tuple]]:
             # Count but don't fail
             continue
 
-        if test_file.startswith("src-tauri/src/") or test_file in (
+        if test_file.startswith(("src-tauri/src/", "src-tauri/tests/")) or test_file in (
             "recovery", "verification", "presets", "models",
             "formats::pdf", "formats::docx", "engine::labelling",
             "engine::replacement", "engine::pipeline", "engine::matcher",
