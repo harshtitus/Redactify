@@ -1,4 +1,7 @@
-"""Tests for tools/fetch_pdfium.py. Nothing here contacts the network."""
+"""Tests for tools/fetch_pdfium.py. Nothing here contacts the network.
+
+Requirement: TRD §2.2 and §37.5 (the PDFium library, loaded at run time).
+"""
 
 import hashlib
 import importlib.util

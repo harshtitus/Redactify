@@ -26,13 +26,26 @@ different document. The examples `regenerate_test1_docx` (DOCX) and
 and exists only to reproduce that pipeline's own output; do not use it as a
 model of the command path.
 
+The other examples: `regions_review` and `rehydrate_pdf_review` go through the
+command path. `ai_assisted_review` calls `run_pipeline` directly, so treat its
+output like `regenerate_test1`'s. `export_presets` writes the built-in presets
+to `presets/*.json` and runs no job. `bench_matching` times the matcher only,
+with and without the literal automaton, against a synthetic reference list; it
+runs no job and writes no file.
+
 ## Environment and commands
 
 Run from the repo root in PowerShell. Interpreter: `.\.venv\Scripts\python.exe`.
 
+Prerequisites (C++ Build Tools with the Windows SDK, Rust MSVC 1.94+, Node 18+,
+Python 3.13, Tesseract, Playwright Chromium) and every dependency are listed in
+`docs/DEPENDENCIES.md`. Create `.venv` on this machine; never copy one.
+
 | Need | Command |
 |---|---|
-| Whole gate (syntax, cargo check, tsc, vitest, OCR engine, quality gates, coverage audit, cargo test, pytest, PDF output check, UI end-to-end, protected diff) | `.\tools\verify_all.ps1` (`-Quick` skips cargo test, pytest, the PDF output check and UI end-to-end) |
+| Whole gate (syntax, cargo check, tsc, vitest, Clippy, Rustfmt, ESLint, Prettier, OCR engine, quality gates, coverage audit, frontend build, offline check, cargo test, pytest, PDF output check, UI end-to-end, protected diff) | `.\tools\verify_all.ps1` (`-Quick` skips the frontend build, offline check, cargo test, pytest, the PDF output check and UI end-to-end; `-SkipQualityGates` skips the quality gates and coverage audit) |
+| Build the app | `.\tools\build_app.ps1` (binary, MSI and NSIS installers, then cargo test and pytest); `-Quick` builds `src-tauri\target\release\redactify.exe` only |
+| Lint and format (TRD §2.1) | `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings`; `cargo fmt --manifest-path src-tauri/Cargo.toml --check`; `npm run lint`; `npm run format:check` |
 | Python tests | `.\.venv\Scripts\python.exe -m pytest -q` |
 | Frontend tests | `npx vitest run` |
 | PDF output check on `test.pdf` | `$env:REDACTIFY_OUT = "$PWD\out_review\test-1.pdf"` then `.\.venv\Scripts\python.exe .\tools\verify_redactify.py` |
@@ -43,10 +56,20 @@ Run from the repo root in PowerShell. Interpreter: `.\.venv\Scripts\python.exe`.
 | Audit the scope of test coverage | `.\.venv\Scripts\python.exe .\tools\audit_test_coverage.py` |
 | Verify the AI-assisted workflow (runs `ai_assisted_review`) | `.\.venv\Scripts\python.exe .\tools\verify_ai_assisted.py` |
 | Run one job the way the GUI does | `cargo run --manifest-path src-tauri/Cargo.toml --example gui_job` |
+| Time the matcher (compiled rules, literal automaton) | `$env:REDACTIFY_IN = "$PWD\test.docx"` then `cargo run --release --manifest-path src-tauri/Cargo.toml --example bench_matching` (prints counts and times only, writes no document) |
 
 Write generated outputs to `out_review/`. Without `REDACTIFY_OUT`,
 `regenerate_test1` and `regenerate_test1_docx` overwrite `test-1.pdf` /
 `test-1.docx` in the repo root; `review_jobs` stops with an error.
+
+`test.pdf` and `test.docx` in the repo root are third-party samples and are
+gitignored: a fresh clone has neither. The PDF output check and the
+regeneration commands need them; if they are missing, ask the owner for them
+rather than substituting a fixture.
+
+**Gate requirements.** `ocr-engine` FAILS without Tesseract, and `ui-e2e`
+prints SKIP without Playwright Chromium. Report any SKIP as "not verified",
+never as a pass.
 
 **Git and the protected check.** `verify_all.ps1` runs `git diff HEAD` over the protected paths. In a git repository with at least one commit it prints
 `protected-diff clean` or `CHANGED`. Otherwise it prints `protected-diff SKIP`:
@@ -73,6 +96,14 @@ This is Windows PowerShell, not bash.
   and the lines around `panicked`.
 - An edit that fails with "No match found" means the file is not what you
   remember. Re-read it; do not retry the same string.
+- Build fails with "Found version mismatched Tauri packages" naming a package
+  that is not in `package.json` (e.g. `@tauri-apps/plugin-fs`): a stale folder
+  in `node_modules`. Run `npm prune`; do not add the package.
+- "did not find executable at ...python.exe": `.venv` was made on another
+  machine. Recreate it (`docs/DEPENDENCIES.md`, Python section).
+- Linking fails with `LNK1181 ... kernel32.lib`: the Windows SDK is missing.
+  Repair the Build Tools install; do not set `LIB` or add a
+  `.cargo/config.toml`.
 - Delete only files you created in this session. Never delete
   `out_review/`, `tests/fixtures/**` or sample documents unless asked.
 

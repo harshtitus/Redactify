@@ -1,3 +1,5 @@
+//! Requirement: TRD §12.1 (page count).
+//!
 //! The page count is the document's real page count: not the number of text
 //! segments, which for a PDF includes its properties block and for a Word or
 //! text document counts paragraphs or lines.

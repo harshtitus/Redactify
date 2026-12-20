@@ -9,12 +9,20 @@ Run the whole gate from the repository root:
 
 ```powershell
 .\tools\verify_all.ps1          # everything
-.\tools\verify_all.ps1 -Quick   # no test suites
+.\tools\verify_all.ps1 -Quick   # without the build, offline check, cargo test, pytest, PDF check and UI end-to-end
 ```
 
-It runs syntax checks, `cargo check`, TypeScript, Vitest, the OCR engine check,
-quality gates, coverage audit, `cargo test`, pytest, a PDF output check, the UI
-end-to-end tests and a check that protected files are unchanged.
+It runs syntax checks, `cargo check`, TypeScript, Vitest, Clippy, Rustfmt,
+ESLint, Prettier, the OCR engine check, quality gates, coverage audit, the
+frontend build, the offline check, `cargo test`, pytest, a PDF output check, the UI end-to-end tests and a check
+that protected files are unchanged.
+
+The OCR engine check needs Tesseract and the UI end-to-end tests need
+Playwright's Chromium (`npx playwright install chromium`); a skipped step
+counts as not verified. The test quality gates enforce traceability (every
+test file cites a requirement) and no weakening (no skipped or ignored test);
+see the
+[README](https://github.com/harshtitus/Redactify/blob/main/README.md#quality-gates-verification).
 
 | Suite | Command |
 |---|---|

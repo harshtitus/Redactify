@@ -133,7 +133,12 @@ describe("DocumentPreview print preview", () => {
   it("Original asks for a Word file's bytes only while it is shown", async () => {
     open("docx");
     original.mockResolvedValue("T1JJR0lOQUw=");
-    build.mockResolvedValue({ generation: 1, kind: "docx", docx_base64: "UkVEQUNURUQ=", segments: [] });
+    build.mockResolvedValue({
+      generation: 1,
+      kind: "docx",
+      docx_base64: "UkVEQUNURUQ=",
+      segments: [],
+    });
     render(<DocumentPreview />);
     await act(async () => {});
     expect(original).toHaveBeenCalledTimes(1);

@@ -6,13 +6,13 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::commands::document::{resolve_output, PreviewSegment, Session};
-use crate::formats::regions::PagePreview;
-use base64::Engine;
 use crate::commands::validate_path;
 use crate::engine::pipeline::{run_pipeline, PipelineOptions};
 use crate::engine::replacement::ReplacementMode;
 use crate::error::{RedactifyError, Result};
+use crate::formats::regions::PagePreview;
 use crate::models::{MatchResult, RedactionMode, VerificationReport};
+use base64::Engine;
 
 /// Request payload for a redaction (TRD section 9).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -175,9 +175,11 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
     let mut evidence = std::collections::HashMap::new();
     let segments = adapter.segments();
     cancel.set_total(segments.len() as u64);
+    let compiled = crate::engine::matcher::CompiledRules::new(&rules);
     for segment in segments {
         cancel.check()?;
-        let spans = crate::engine::matcher::find_matches(&segment.content, &rules, &cancel)?;
+        let spans =
+            crate::engine::matcher::find_matches_compiled(&segment.content, &compiled, &cancel)?;
         cancel.advance();
         let resolved_spans = crate::engine::overlap::resolve_overlaps(spans);
         let masked = mask_spans(&segment.content, &resolved_spans);
@@ -371,7 +373,10 @@ fn job_options(
         reversible,
         // TRD 37.5 (DEV-15): only a rated format is rehydration-capable.
         rehydration_capable: reversible
-            && matches!(request.replacement_mode, Some(ReplacementMode::Labelled { .. }))
+            && matches!(
+                request.replacement_mode,
+                Some(ReplacementMode::Labelled { .. })
+            )
             && crate::restoration::is_rehydration_rated(input),
         placeholder_config,
         password: None,
@@ -492,7 +497,11 @@ pub fn build_redacted_preview_impl(
         .lock()
         .map_err(|_| RedactifyError::CommandNotPermitted)?;
     // A newer build has started since this one: its result is the one to keep.
-    if session.preview_builds.load(std::sync::atomic::Ordering::SeqCst) == generation {
+    if session
+        .preview_builds
+        .load(std::sync::atomic::Ordering::SeqCst)
+        == generation
+    {
         *held = Some((generation, extension, bytes));
     }
     Ok(preview)
@@ -798,7 +807,11 @@ mod tests {
         let preview = build_redacted_preview_impl(request.clone(), &session).unwrap();
         apply_redactions_impl(request, "job-export", &session).unwrap();
         let exported = std::fs::read_to_string(dir.path().join("out.txt")).unwrap();
-        let shown: String = preview.segments.iter().map(|s| s.content.as_str()).collect();
+        let shown: String = preview
+            .segments
+            .iter()
+            .map(|s| s.content.as_str())
+            .collect();
         assert!(shown.contains("[RDT-"), "{shown}");
         assert_eq!(shown.trim_end(), exported.trim_end());
     }
@@ -841,10 +854,17 @@ mod tests {
         let preview = build_redacted_preview_impl(request.clone(), &session).unwrap();
         apply_redactions_impl(request, "job-export", &session).unwrap();
         let exported = std::fs::read_to_string(dir.path().join("out.txt")).unwrap();
-        let shown: String = preview.segments.iter().map(|s| s.content.as_str()).collect();
+        let shown: String = preview
+            .segments
+            .iter()
+            .map(|s| s.content.as_str())
+            .collect();
         // A reversible file ends with a job marker whose id is new for every run.
         let without_id = |text: &str| {
-            let (body, id) = text.trim_end().rsplit_once("redactify-job:").expect("a job marker");
+            let (body, id) = text
+                .trim_end()
+                .rsplit_once("redactify-job:")
+                .expect("a job marker");
             assert_eq!(id.len(), 64);
             body.to_string()
         };
@@ -875,7 +895,10 @@ mod tests {
             prefix: "bad prefix!".to_string(),
         });
         let result = apply_redactions_impl(request, "job-x", &session);
-        assert!(matches!(result, Err(RedactifyError::InvalidSettings(_))), "{result:?}");
+        assert!(
+            matches!(result, Err(RedactifyError::InvalidSettings(_))),
+            "{result:?}"
+        );
     }
 
     #[test]

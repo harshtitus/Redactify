@@ -1,3 +1,5 @@
+//! Requirement: TRD §29 (PDF processing), §61 (file validation).
+//!
 //! Encrypted PDFs. A file with an empty open password (restrictions only) opens
 //! in any reader, so it must be redacted like any other; before `lopdf` 0.47 it
 //! came back "Completed" with nothing matched and every value still inside. A

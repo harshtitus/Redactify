@@ -1,8 +1,5 @@
-{% extends "base.html" %}
-
-{% block extrahead %}
-  {{ super() }}
-  <script type="application/ld+json">
+{% extends "base.html" %} {% block extrahead %} {{ super() }}
+<script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -16,5 +13,5 @@
     "downloadUrl": "https://github.com/harshtitus/Redactify/releases",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
   }
-  </script>
+</script>
 {% endblock %}

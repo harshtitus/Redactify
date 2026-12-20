@@ -78,6 +78,10 @@ html5ever = "0.39"
 # plain patterns still compile through the same `regex` crate internals.
 regex = "1.10"
 fancy-regex = "0.14"
+# Multi-literal search for literal rules, chiefly job-scoped reference lists
+# (TRD 59.6, up to 100 000 values): one pass over a segment instead of one
+# regex per value. Already in the tree through `regex`, at this version.
+aho-corasick = "1.1"
 
 # Porter stemmer (English) for semantic label derivation and inflection
 # grouping. Pure Rust, no data files, no network.

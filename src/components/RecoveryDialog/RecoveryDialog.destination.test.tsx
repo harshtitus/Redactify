@@ -1,3 +1,4 @@
+// Requirement: TRD §61.3 (output destinations), §46 (restoration engine).
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 

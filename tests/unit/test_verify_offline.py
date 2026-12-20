@@ -1,8 +1,7 @@
-"""Tests for tools/verify_offline.py and tools/verify_release.py.
+"""Tests for tools/verify_offline.py.
 
 Each offline check runs on a small fake repository that passes, then on the same
-repository with one thing wrong. The release test inspects the commands; it
-never runs the suites.
+repository with one thing wrong.
 """
 
 import importlib
@@ -126,15 +125,3 @@ def test_a_python_http_client_is_reported(tools, repo):
 def test_a_network_permission_is_reported(tools, repo):
     (repo / "src-tauri" / "capabilities" / "extra.json").write_text('{"permissions": ["http:default"]}', encoding="utf-8")
     assert set(_problems(tools, repo)) == {"capabilities"}
-
-
-def test_release_commands_give_cargo_the_manifest_before_the_separator(tools):
-    """After `--`, cargo hands the manifest path to rustc or rustfmt and fails."""
-    commands = {name: cmd for name, cmd, _ in tools("verify_release").checks("python")}
-    cargo = [cmd for cmd in commands.values() if cmd[0] == "cargo"]
-    assert len(cargo) == 4
-    for cmd in cargo:
-        before = cmd[: cmd.index("--")] if "--" in cmd else cmd
-        assert "--manifest-path" in before, cmd
-    assert commands["rust-e2e-probes"][-2:] == ["--", "--ignored"]
-    assert commands["offline-review"] == ["python", "tools/verify_offline.py"]

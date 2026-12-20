@@ -1,3 +1,5 @@
+//! Requirement: TRD §57 (preset schema), §14 (rule match types).
+//!
 //! A built-in preset rule reaches the engine from the frontend with
 //! `match_type: "preset"` (`expandPresetRule`). Its pattern is a regular
 //! expression, as `presets::rules_for` and the evidence code treat it, so it

@@ -1,3 +1,5 @@
+//! Requirement: TRD §61.3 (output destinations), §46 (restoration engine).
+//!
 //! A restore destination given as a bare file name is written beside the
 //! redacted document, not in the process working directory (for an installed
 //! app, wherever it happened to be launched from).

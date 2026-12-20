@@ -1,3 +1,5 @@
+//! Requirement: TRD §3.2 (the service layer).
+//!
 //! The application service must be usable WITHOUT the Tauri runtime.
 //!
 //! The four-layer architecture's whole point is that the GUI, and any future

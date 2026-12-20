@@ -14,7 +14,6 @@
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
-    "e2e": "cargo test --manifest-path src-tauri/Cargo.toml -- --ignored",
     "e2e:ui": "playwright test",
     "tauri": "tauri"
   },

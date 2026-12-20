@@ -37,8 +37,9 @@ pub use crate::commands::recovery::{
     RestoreRequest, RestoreResponse,
 };
 pub use crate::commands::redaction::{
-    apply_redactions_impl as apply_redactions, build_redacted_preview_impl as build_redacted_preview,
-    cancel_job_impl as cancel_job, render_redacted_page_impl as render_redacted_page,
+    apply_redactions_impl as apply_redactions,
+    build_redacted_preview_impl as build_redacted_preview, cancel_job_impl as cancel_job,
+    render_redacted_page_impl as render_redacted_page,
     save_redacted_document_impl as save_redacted_document, scan_document_impl as scan_document,
     RedactionRequest, RedactionResponse, ScanResult,
 };

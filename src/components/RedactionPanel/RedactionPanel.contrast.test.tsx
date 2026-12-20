@@ -1,3 +1,4 @@
+// Requirement: TRD §6.2.6 (accessibility and contrast).
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { RedactionPanel } from "./RedactionPanel";

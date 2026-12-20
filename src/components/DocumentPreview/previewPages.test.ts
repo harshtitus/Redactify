@@ -1,3 +1,4 @@
+// Requirement: TRD §12.1 (page count), §80.3 (page preview).
 import { describe, expect, it } from "vitest";
 
 import {

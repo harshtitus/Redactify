@@ -1,3 +1,5 @@
+//! Requirement: TRD §54.6 (detection and reference data).
+//!
 //! Evaluation harness for candidate detection.
 //!
 //! A detector set that nobody measures drifts. This harness runs the detectors

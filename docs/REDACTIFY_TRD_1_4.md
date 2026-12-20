@@ -299,12 +299,15 @@ Version 1.4 also extends detection. The existing presets are regular-expression 
 | Images and OCR | `image`, `ocrs` (vendored), `rten` |
 | Encryption and hashing | AES-GCM, Argon2 and SHA-2 crates (49 to 51) |
 | Errors, paths, time | `thiserror`, `dunce`, `chrono` |
+| Multi-literal search for literal rules and reference lists (59.6) | `aho-corasick` |
 
 ## 2.3. Build, continuous integration and release
 
-- Local gate: `tools/verify_all.ps1` (Python syntax, cargo check, TypeScript, vitest, OCR engine, quality gates, test-coverage audit, cargo test, pytest, PDF output check (`tools/verify_redactify.py`), UI end-to-end, and a check that protected files are unchanged since the last commit).
-- `.github/workflows/ci.yml`: TypeScript check and vitest; `cargo check` and `cargo test` for all targets; the Python suite with Tesseract installed, across the workflow's operating-system matrix.
-- `.github/workflows/release.yml`: on a version tag, on Windows, runs the quick gate and `cargo test`, builds with Tauri (MSI and NSIS targets) and publishes `SHA256SUMS.txt`. Installer signing is not enabled (the step is commented out).
+- Local gate: `tools/verify_all.ps1`, with `tools/verify_all.py` running the same checks on any OS. In order: Python syntax, `cargo check`, TypeScript, Vitest, Clippy (warnings fail), Rustfmt, ESLint, Prettier, OCR engine, test quality gates (62.1), test-coverage audit, frontend build, offline check (`tools/verify_offline.py`), `cargo test`, pytest, PDF output check (`tools/verify_redactify.py`), UI end-to-end, and a check that protected files are unchanged since the last commit. `-Quick` skips the frontend build, the offline check, `cargo test`, pytest, the PDF output check and UI end-to-end. The OCR engine check fails without Tesseract; UI end-to-end reports SKIP without Playwright Chromium, and a skipped step is not verified (D-153).
+- `.github/workflows/ci.yml`: TypeScript check, vitest, ESLint and Prettier; `cargo check`, Clippy (warnings fail), Rustfmt and `cargo test` for all targets; the Python suite with Tesseract installed, across the workflow's operating-system matrix (D-160).
+- `.github/workflows/release.yml`: on a version tag, on Windows, runs the quick gate and `cargo test`, runs `cargo audit`, `npm audit --omit=dev` and `pip-audit -r requirements.txt`, builds with Tauri (MSI and NSIS targets) and publishes `SHA256SUMS.txt`. A failing audit stops the release; releasing with an open vulnerability requires a recorded owner decision. Installer signing is not enabled (the step is commented out).
+- Dependency audit record: `docs/DEPENDENCIES.md` carries a dated result of the three audits, refreshed at least once per release (D-161).
+- Build prerequisites: Microsoft C++ Build Tools with the "Desktop development with C++" workload **and the Windows SDK**, Rust 1.94 or later on the MSVC host, Node.js 18 or later; Python 3.13, Tesseract 5.4 or later and Playwright Chromium for the full gate. `docs/DEPENDENCIES.md` is the dependency list of record, grouped by language, and is updated with any change to `Cargo.toml`, `package.json` or `requirements*.txt`. No environment variable and no `.cargo/config.toml` is required to build.
 
 ---
 
@@ -1450,6 +1453,8 @@ The engine shall support:
 
 The matching engine must operate on normalized content while retaining mappings to original document coordinates.
 
+**Current behaviour** (`engine/matcher.rs`). A job compiles its rules once, as a `CompiledRules` set, and reuses them for every segment, every verification input and every residual-risk check; each rule is compiled on first use, in rule order, so an invalid rule fails at the same point as before. The set belongs to the job and is dropped with it: there is no process-wide cache, because compiled literals hold rule values, including reference-list values (59.6). A literal or phrase rule that is case-sensitive, not whole-word, has no value group and is at most `MAX_PATTERN_LEN` bytes, which includes every reference-list rule, is found by one Aho-Corasick automaton (`aho-corasick` 1.1, contiguous NFA, standard match kind, overlapping search) in a single pass over the segment. Each such rule then keeps its own leftmost non-overlapping occurrences, which is what its escaped regex would have found, and widens them to whole words as before. Spans are produced in rule order, so overlap resolution (18) receives the same input as before. Every other rule runs as its own regex. Case-insensitive literals stay on the regex path because the automaton folds ASCII case only, while the rule engine folds Unicode case. Measured on `test.docx` (235 segments, 35 preset rules) by `examples/bench_matching.rs`, matching takes 6.0 s with no reference list when every rule is recompiled for every segment, and 0.11 s with the compiled set. With 100 000 reference values it takes 714 s with per-segment compiling, 6.6 s with the compiled set alone, and 1.35 s with the automaton. The output is identical on every path.
+
 # 17. Match Result Model
 ```Rust
 pub struct MatchResult {
@@ -1560,7 +1565,14 @@ backtracking steps per match call (`BACKTRACK_LIMIT`), a 10 MiB compiled size
 and a 2 MiB lazy-DFA cache for the linear-time engine. A pattern that exceeds
 the backtracking limit stops the job with `REGEX_ERROR`, naming nested
 repetition and look-arounds as the cause; the pattern and the text are never
-echoed.
+echoed. A rule is compiled once per job (16), so these limits apply once per
+job rather than once per segment; a compile error is not cached and is reported
+again on the next use. A literal rule that is searched by the Aho-Corasick
+automaton (16) is never compiled as a regex; the automaton runs in time linear
+in the text plus the matches, with no backtracking. A literal longer than
+`MAX_PATTERN_LEN` is not searched by the automaton, so the compiled-size limit
+still applies to it. A failure to build the automaton is reported as
+`RESOURCE_LIMIT_EXCEEDED`.
 
 # 20. Redaction Pipeline
 ```Text
@@ -3059,7 +3071,7 @@ Do not use fuzzy matching as proof that two placeholders are identical.
 
 Only exact tag matches are eligible for reconstruction without a per-tag decision, and only after the category approvals of 46.6. A tag whose text has changed in any way (for example `[RDT-NAME 0001]`, a split tag, a different number) is classified Altered and is not reconstructed unless the user explicitly confirms its single candidate (`ConfirmAssociation`, 46.4); the confirmation is recorded in the restoration report. Candidate matching by edit distance is advisory: it proposes, it never decides. An Ambiguous placeholder (two or more candidates) cannot be confirmed and stays unresolved (owner decision D-68).
 
-Current behaviour (`reconciliation/mod.rs`): a candidate is an identifier-shaped token within an edit distance of 2 of an expected tag. When no identifier-shaped candidate exists, every `[...]` span of at most 64 characters (no nested bracket or line break) is compared on letters and digits only within the same distance, so a changed tag that no longer parses, such as `[RDT-NAME 0001]`, is reported Altered with that span as its candidate and can be confirmed (D-109). Unrelated bracketed text and a tag split by longer inserted text stay Missing.
+Current behaviour (`reconciliation/mod.rs`): a candidate is an identifier-shaped token within an edit distance of 2 of an expected tag. When no identifier-shaped candidate exists, every `[...]` span of at most 64 characters (no nested bracket or line break) is compared on letters and digits only within the same distance, so a changed tag that no longer parses, such as `[RDT-NAME 0001]`, is reported Altered with that span as its candidate and can be confirmed (D-109). Unrelated bracketed text and a tag split by longer inserted text stay Missing. Current behaviour (D-152): which tokens are candidates, and therefore every Altered, Ambiguous and Missing status, is decided by edit distance at most 2 as above. Candidates are listed by optimal string alignment distance (`osa_distance`: a swap of two adjacent characters counts as one edit), then by edit distance, then by text, so `RDT-ORG-0098` is listed ahead of `RDT-ORG-0011` for an expected `RDT-ORG-0089`. The order is advisory and changes no status.
 
 ## 45.7. Duplicated Placeholder Occurrences
 
@@ -4183,6 +4195,17 @@ fail without it:
 
 Where the tests are. Rust unit tests sit beside the code (`cargo test --lib`); cross-module tests are in `src-tauri/tests/`; frontend tests are `src/**/*.test.ts(x)` (vitest); the Python reference engine's suite is `tests/` (pytest). `tests/traceability.json` and `docs/REQUIREMENT_TRACEABILITY.md` map requirements to tests, and `tools/audit_test_coverage.py` audits the mapping. Where the **Detection** and **Review** rows above describe a feature still deferred in 72.1, its tests are required when it is built and do not gate release 1; built features are tested now. The row "a high-confidence match is preselected" applies to the candidate review as shipped (17.1).
 
+## 62.1. Test quality gates
+
+The seven test quality gates of the test-suite specification (spec 1.2 section 20) are checked statically by `tools/verify_quality_gates.py` over `tests/`, `src/**/*.test.ts[x]` and `src-tauri/tests/`. No test is run by this check.
+
+- **Enforced** (a failure fails the gate): Gate 1, traceability: every test file cites a requirement, contract or assessment item (a `Requirement:` tag, a TRD or spec section, a `DEF-n` or `D-n` item, or a PRD identifier). Gate 7, no weakening: no `pytest.mark.skip`/`skipif`, no `#[ignore]`, no `it.skip`/`.only`/`.todo`/`xit`, and no `xfail` unless it is `strict=True` with a reason citing an open `DEF-n` of 72.1. A file the checker cannot parse fails.
+- **Reported** as counts: Gate 2 (`Technique:` tag), Gate 3 (`Oracle:` tag), Gate 6 (synthetic-data marker).
+- **Manual review**: Gate 3 provenance of expected values, Gate 4 (fails when the feature is broken), Gate 5 (determinism).
+- A runtime `pytest.skip()` (an environment check, such as Tesseract absent) is reported as a warning, not a failure.
+
+(D-154)
+
 ---
 # 63. Testing Requirements — Rehydration Workflow
 
@@ -4649,6 +4672,8 @@ Documentation defects corrected in 1.2 (1.4 section numbers): the never-built 1.
 Corrected on approval (2026-11-29): the former known-deviation rows that said one-tag-per-value (38.1.1.1), rehydration availability (38.3), rehydration (44.2), format 3 (43.2) and format 4 (48.5) were unimplemented. All are implemented, and the gaps then recorded against them have since been closed. Per-word OCR confidence in Rust (35) is implemented through the vendored `ocrs` patch (D-41). Restoration re-opens its output and refuses success if a recorded tag remains (52 step 10).
 
 Closed on 2026-11-30 (D-132). The 28 approved deviations of the 2026-11-29 approval (DEV-1 to DEV-28) are all closed, and the behaviour that closed them is part of the requirements in the body of this document. The deferred items DEF-3 (reference lists), DEF-8 (job registry and progress), DEF-10 (diagnostic identifiers), DEF-12 (UI end-to-end tests) and DEF-14 (in-document marker) are built. What each item was and how it was closed is recorded in `docs/IMPLEMENTATION_DECISIONS.md` (D-85 to D-131). Earlier text that cites section 72.3 for history refers to this subsection, and text that cites 72.2 for deferrals refers to 72.1.
+
+Corrected on 2026-12-19: `tools/verify_quality_gates.py` had no entry point from the initial commit, so the gate's quality-gate checks reported PASS without checking anything (D-156); `tools/verify_ai_assisted.py` looked for a `.redactify` recovery file where the app writes `.rcpt` (D-157). Added: Clippy, Rustfmt, ESLint and Prettier to the local gate and to CI (D-153, D-160); dependency audits to the release workflow (D-161). Removed: the `qg-lang-py` check, which repeated `quality-gates` without the Rust files (D-155). Retired: `tools/verify_release.py` and `scripts/verify-release.ps1`, whose frontend build and offline check moved into the full local gate (D-162).
 
 # 73. The Python engine
 

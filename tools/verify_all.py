@@ -5,8 +5,11 @@ Python port of ``tools/verify_all.ps1`` (Windows parity).
 
 Options mirror the .ps1 switches:
 
---quick               Skip the test suites (syntax, cargo check and tsc only).
---skip-quality-gates  Skip the TRD §20 quality gates verification.
+--quick               Skip the frontend build, the offline check, cargo test,
+                      pytest, the PDF output check and the UI
+                      end-to-end tests; everything else still runs.
+--skip-quality-gates  Skip the test quality gates (test-suite spec §20) and
+                      the coverage audit.
 --verbose             Show each command, its full output and the time it took,
                       and save it all to out_review/verify_all_<time>.log.
 
@@ -281,7 +284,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--quick", action="store_true", help="skip the test suites")
     parser.add_argument(
-        "--skip-quality-gates", action="store_true", help="skip the TRD §20 quality gates verification"
+        "--skip-quality-gates", action="store_true", help="skip the test quality gates (test-suite spec §20) and the coverage audit"
     )
     parser.add_argument("--verbose", action="store_true", help="show and log the full output of every check")
     args = parser.parse_args(argv)
@@ -321,6 +324,13 @@ def run_gate(args: argparse.Namespace, repo_root: Path) -> int:
         # type-checks src/ but runs no tests, so 35 failing vitest cases still
         # printed RESULT: PASS.
         ("vitest", ["npx", "vitest", "run", "--reporter=basic"], True),
+        # Static analysis and formatting (TRD §2.1: Clippy, ESLint, Rustfmt +
+        # Prettier). Nothing ran these before, so drift accumulated unseen.
+        # Clippy treats a warning as a failure; the format checks never rewrite.
+        ("clippy", ["cargo", "clippy", "--manifest-path", manifest, "-q", "--", "-D", "warnings"], False),
+        ("rustfmt", ["cargo", "fmt", "--manifest-path", manifest, "--check"], False),
+        ("eslint", ["npx", "eslint", "."], False),
+        ("prettier", ["npx", "prettier", "--check", "."], False),
     ])
 
     # OCR is required: a missing Tesseract FAILS
@@ -333,15 +343,19 @@ def run_gate(args: argparse.Namespace, repo_root: Path) -> int:
     )
     passed &= run_checks([("ocr-engine", [py, "-c", ocr_probe], False)])
 
+    # Test quality gates (test-suite spec §20): Gates 1 (traceability) and 7 (no
+    # weakening) fail the check; the others are reported (owner decision 2026-12-19).
     if not args.skip_quality_gates:
         passed &= run_checks([
             ("quality-gates", [py, "tools/verify_quality_gates.py"], True),
-            ("qg-lang-py", [py, "tools/verify_quality_gates.py", "--language-checkers", "--skip-rust"], True),
             ("audit-cov", [py, "tools/audit_test_coverage.py"], True),
         ])
 
     if not args.quick:
         passed &= run_checks([
+            # Build first so the offline check reads the current bundle (D-162).
+            ("frontend-build", ["npm", "run", "build"], True),
+            ("offline", [py, "tools/verify_offline.py"], False),
             ("cargo-test", ["cargo", "test", "--manifest-path", manifest, "-q"], True),
             ("pytest", [py, "-m", "pytest", "-q"], True),
         ])

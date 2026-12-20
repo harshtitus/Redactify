@@ -35,6 +35,13 @@ jobs:
       - name: Vitest unit tests
         run: npm test
 
+      # TRD 1.4 §2.1 linters (D-160).
+      - name: ESLint
+        run: npm run lint
+
+      - name: Prettier
+        run: npm run format:check
+
   rust:
     strategy:
       fail-fast: false
@@ -51,6 +58,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
+          components: clippy, rustfmt
 
       # unverified: confirm the package list against Tauri v2 prerequisites before relying on it
       # Source: https://v2.tauri.app/start/prerequisites/ (Debian/Ubuntu section),
@@ -93,6 +101,13 @@ jobs:
 
       - name: cargo check
         run: cargo check --manifest-path src-tauri/Cargo.toml
+
+      # TRD 1.4 §2.1 linters (D-160). Clippy needs the frontend build above.
+      - name: Rustfmt
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+
+      - name: Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
 
       - name: cargo test (all targets; see .github/ci-skipped-tests.txt)
         run: bash .github/scripts/cargo-test-ci.sh

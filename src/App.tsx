@@ -40,7 +40,6 @@ import {
   DEFAULT_LABEL_PREFIX,
   verificationGate,
   type PlaceholderSummary,
-  type RedactionRequest,
   type VerificationReport,
 } from "./types/redaction";
 // Placeholder config is now part of the redaction request when labelled mode is used

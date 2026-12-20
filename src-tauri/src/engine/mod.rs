@@ -16,7 +16,7 @@ pub mod residual;
 pub mod semantic;
 
 pub use labelling::LabelNumbers;
-pub use matcher::{find_matches, MatchSpan};
+pub use matcher::{find_matches, find_matches_compiled, CompiledRules, MatchSpan};
 pub use overlap::resolve_overlaps;
 pub use pipeline::run_pipeline;
 pub use replacement::{apply_spans, ReplacementMode};

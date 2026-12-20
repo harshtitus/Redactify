@@ -383,7 +383,10 @@ impl PreviewMask {
         let mut at = 0;
         for run in runs {
             out.push_str(&text[at..run.start]);
-            out.extend(std::iter::repeat_n('\u{2022}', text[run.clone()].chars().count()));
+            out.extend(std::iter::repeat_n(
+                '\u{2022}',
+                text[run.clone()].chars().count(),
+            ));
             at = run.end;
         }
         out.push_str(&text[at..]);
@@ -497,14 +500,21 @@ mod dev28_masked_preview {
             },
         ];
         let shown = text(&get_document_preview_impl(None, &session).expect("preview"));
-        assert!(shown.contains(&format!(" {} continues", "\u{2022}".repeat(14))), "{shown}");
+        assert!(
+            shown.contains(&format!(" {} continues", "\u{2022}".repeat(14))),
+            "{shown}"
+        );
     }
 
     #[test]
     fn original_docx_is_the_open_file() {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let path = directory.path().join("note.docx");
-        crate::formats::test_support::write_docx(&path, crate::formats::test_support::MINIMAL_DOCUMENT, &[]);
+        crate::formats::test_support::write_docx(
+            &path,
+            crate::formats::test_support::MINIMAL_DOCUMENT,
+            &[],
+        );
         let session = Session::default();
         open_document_impl(&path.to_string_lossy(), &session).expect("opens");
         use base64::Engine;

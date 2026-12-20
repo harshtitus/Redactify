@@ -168,10 +168,19 @@ GATE_CHECKS = [
     "cargo-check",
     "tsc",
     "vitest",
+    # TRD §2.1 linters, added 2026-12-19 with the owner's approval.
+    "clippy",
+    "rustfmt",
+    "eslint",
+    "prettier",
     "ocr-engine",
+    # qg-lang-py removed 2026-12-19 with the owner's approval: it repeated
+    # quality-gates without the Rust files.
     "quality-gates",
-    "qg-lang-py",
     "audit-cov",
+    # From the retired verify_release.py, 2026-12-19 with the owner's approval.
+    "frontend-build",
+    "offline",
     "cargo-test",
     "pytest",
     "verify-pdf",

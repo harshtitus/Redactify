@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Independent end-to-end verification of the AI-assisted workflow.
 
-TRD 1.3 sections 40-48; PRD FR-016 to FR-025. This tool drives the new Rust
-example ``ai_assisted_review`` (the same pipeline, reconciliation and
-restoration modules the GUI commands call) and then verifies every artifact
+TRD 1.4 sections 40-48; PRD FR-016 to FR-025. This tool drives the Rust
+example ``ai_assisted_review``, which calls ``run_pipeline`` directly and then
+the reconciliation and restoration modules the GUI commands call. It does NOT
+go through the command path (``apply_redactions``), so it bypasses the
+replacement-mode plumbing (see AGENTS.md). It then verifies every artifact
 with readers that are INDEPENDENT of the application's own detector:
 
 * hashes        -- hashlib: the source must be untouched, and the sanitised
@@ -12,7 +14,7 @@ with readers that are INDEPENDENT of the application's own detector:
                    every placeholder; the restored document equals the source
 * zip + regex   -- for DOCX: ``word/*.xml`` run text is reconstructed with
                    ``zipfile`` and a regex, then checked the same way
-* container     -- the ``.redactify`` file starts with the REDACTIFY magic and
+* container     -- the ``.rcpt`` file starts with the REDACTIFY magic and
                    the container version byte, and contains neither the
                    password nor any original value
 
@@ -130,7 +132,7 @@ def verify_case(name: str, source: Path, values: list[str], fields: dict[str, st
     # example's stdlib PathBuf::with_extension does: replace the final
     # extension with the new one.
     stem = output.name[: -len(extension) - 1]
-    container = output.parent / f"{stem}.{extension}.redactify"
+    container = output.parent / f"{stem}.{extension}.rcpt"
     restored = output.parent / f"{stem}.restored.{extension}"
 
     print(f"== {name} ==")

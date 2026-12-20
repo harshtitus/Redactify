@@ -20,7 +20,7 @@
 
 use std::path::Path;
 
-use crate::engine::matcher::find_matches;
+use crate::engine::matcher::{find_matches_compiled, CompiledRules};
 use crate::engine::pipeline::CancelToken;
 use crate::error::Result;
 use crate::formats::{select_adapter_with, FormatOptions};
@@ -164,11 +164,11 @@ fn span_is_inside_ranges(ranges: &[(usize, usize)], start: usize, end: usize) ->
 /// rather than a clean result.
 fn residual_matches_in(
     text: &str,
-    rules: &[RedactionRule],
+    rules: &CompiledRules<'_>,
     ranges: &[(usize, usize)],
     cancel: &CancelToken,
 ) -> Option<usize> {
-    let spans = find_matches(text, rules, cancel).ok()?;
+    let spans = find_matches_compiled(text, rules, cancel).ok()?;
     if spans.is_empty() {
         return Some(0);
     }
@@ -234,6 +234,8 @@ pub fn verify_output_with(
         .map(|rule| (*rule).clone())
         .collect();
     let checked_rules = owned.len();
+    // Compiled once for every input the re-scan reads.
+    let compiled = CompiledRules::new(&owned);
 
     let failed = |remaining: usize,
                   metadata_checked: bool,
@@ -307,7 +309,7 @@ pub fn verify_output_with(
             written,
             &mut segment_budget,
         );
-        match residual_matches_in(&segment.content, &owned, &ranges, cancel) {
+        match residual_matches_in(&segment.content, &compiled, &ranges, cancel) {
             Some(found) => remaining += found,
             None => {
                 return Ok(failed(
@@ -333,7 +335,7 @@ pub fn verify_output_with(
     for value in adapter.metadata_fields() {
         cancel.check()?;
         let ranges = counted_tag_ranges(&value, &mut field_budget);
-        match residual_matches_in(&value, &owned, &ranges, cancel) {
+        match residual_matches_in(&value, &compiled, &ranges, cancel) {
             Some(found) => remaining += found,
             None => {
                 return Ok(failed(
@@ -357,7 +359,7 @@ pub fn verify_output_with(
     for value in adapter.annotations_fields() {
         cancel.check()?;
         let ranges = counted_tag_ranges(&value, &mut field_budget);
-        match residual_matches_in(&value, &owned, &ranges, cancel) {
+        match residual_matches_in(&value, &compiled, &ranges, cancel) {
             Some(found) => remaining += found,
             None => {
                 return Ok(failed(
@@ -404,7 +406,7 @@ pub fn verify_output_with(
         cancel.check()?;
         let text = String::from_utf8_lossy(bytes);
         let ranges = counted_tag_ranges(&text, &mut raw_budget);
-        match residual_matches_in(&text, &owned, &ranges, cancel) {
+        match residual_matches_in(&text, &compiled, &ranges, cancel) {
             Some(found) => remaining += found,
             None => {
                 return Ok(failed(

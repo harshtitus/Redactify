@@ -10,6 +10,9 @@ Used for traceability and coverage reporting.
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
+
 import pytest
 
 # Technique: requirements_based_testing
@@ -414,6 +417,10 @@ TEST_TO_REQUIREMENT = {
     "test_nb_001_no_outbound_during_processing": ["NB-001", "V11.1", "6.1"],
     "test_nb_002_offline_bundle_check": ["NB-002", "V11.2", "6.2"],
     "test_nb_003_no_network_in_import": ["NB-003", "V11.1", "6.1"],
+    # ZIP bomb and resource limit tests
+    "test_zz_001_zip_bomb_rejected": ["ZIPBOMB-001", "V5.2", "V12.3"],
+    "test_zz_002_zip_bomb_timeout_enforced": ["ZIPBOMB-002", "V5.2", "V12.3"],
+    "test_zz_003_resource_limits_enforced": ["ZIPBOMB-003", "V5.2", "V12.3"],
 }
 
 # =============================================================================
@@ -461,6 +468,9 @@ REQUIREMENT_TO_TESTS = {
     "NB-001": ["test_nb_001_no_outbound_during_processing"],
     "NB-002": ["test_nb_002_offline_bundle_check"],
     "NB-003": ["test_nb_003_no_network_in_import"],
+    "ZIPBOMB-001": ["test_zz_001_zip_bomb_rejected"],
+    "ZIPBOMB-002": ["test_zz_002_zip_bomb_timeout_enforced"],
+    "ZIPBOMB-003": ["test_zz_003_resource_limits_enforced"],
 }
 
 # =============================================================================
@@ -468,7 +478,7 @@ REQUIREMENT_TO_TESTS = {
 # =============================================================================
 
 COVERAGE_SUMMARY = {
-    "total_tests": 37,
+    "total_tests": len(TEST_TO_REQUIREMENT),
     "asvs_areas_covered": len(ASVS_MAPPING),
     "tcasvs_areas_covered": len(TCASVS_MAPPING),
     "requirements_covered": len(REQUIREMENT_TO_TESTS),
@@ -583,6 +593,27 @@ def test_matrix_tcasvs_coverage_complete():
     mapped_sections = set(TCASVS_MAPPING.keys())
     missing = expected_tcasvs_sections - mapped_sections
     assert not missing, f"Missing TCASVS sections in mapping: {missing}"
+
+
+@pytest.mark.security
+@pytest.mark.requirement("MATRIX-VALIDATION")
+def test_matrix_names_match_the_real_security_tests():
+    """The matrix lists exactly the tests that test_security_comprehensive.py defines.
+
+    The other matrix tests only compare this file's tables with each other, so a
+    renamed, added or deleted security test went unnoticed.
+    """
+    source = Path(__file__).with_name("test_security_comprehensive.py")
+    real = {
+        node.name
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8")))
+        if isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+    }
+    mapped = set(TEST_TO_REQUIREMENT)
+    for tests in REQUIREMENT_TO_TESTS.values():
+        mapped.update(tests)
+    assert real - mapped == set(), "security tests missing from the matrix"
+    assert mapped - real == set(), "matrix names with no such test"
 
 
 if __name__ == "__main__":

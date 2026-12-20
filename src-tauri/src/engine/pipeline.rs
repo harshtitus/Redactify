@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use crate::engine::matcher::{find_matches, MatchSpan};
+use crate::engine::matcher::{find_matches_compiled, CompiledRules, MatchSpan};
 use crate::engine::overlap::resolve_overlaps;
 use crate::engine::replacement::{
     apply_spans, labelled_tag, prefix_of, ReplacementMode, DEFAULT_TAG,
@@ -261,10 +261,11 @@ fn match_segments(
 ) -> Result<Vec<(String, Vec<MatchSpan>)>> {
     let mut per_segment = Vec::new();
     cancel.set_total(segments.len() as u64);
+    let compiled = CompiledRules::new(rules);
 
     for segment in segments {
         cancel.check()?;
-        let matches = find_matches(&segment.content, rules, cancel)?;
+        let matches = find_matches_compiled(&segment.content, &compiled, cancel)?;
         cancel.advance();
         if matches.is_empty() {
             continue;

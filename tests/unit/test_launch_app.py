@@ -1,5 +1,7 @@
 """Tests for tools/launch_app.py and tools/build_app.py.
 
+Requirement: TRD §2.3 (build, continuous integration and release).
+
 A short Python process stands in for the app, and nothing here builds, closes or
 looks for a real Redactify.
 """

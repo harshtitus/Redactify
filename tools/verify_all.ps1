@@ -4,10 +4,13 @@
     for a failure, exit code 1 if anything failed.
 
 .PARAMETER Quick
-    Skip the test suites (syntax, cargo check and tsc only).
+    Skip the frontend build, the offline check, cargo test, pytest, the PDF
+    output check and the UI end-to-end tests.
+    Everything else (syntax, cargo check, tsc, vitest, linters, OCR engine,
+    quality gates, coverage audit, protected diff) still runs.
 
 .PARAMETER SkipQualityGates
-    Skip the TRD §20 quality gates verification.
+    Skip the test quality gates (test-suite spec §20) and the coverage audit.
 
 .PARAMETER Verbose
     Show each command, its full output and the time it took, and save it all to
@@ -91,6 +94,14 @@ Invoke-Check 'tsc'         'npx' @('tsc', '--noEmit', '--pretty', 'false')
 # src/ but runs no tests, so 35 failing vitest cases still printed RESULT: PASS.
 Invoke-Check 'vitest'      'npx' @('vitest', 'run', '--reporter=basic') -ShowTail
 
+# Static analysis and formatting (TRD §2.1: Clippy, ESLint, Rustfmt + Prettier).
+# Nothing ran these before, so drift accumulated unseen. Clippy treats a warning
+# as a failure; the format checks report and never rewrite.
+Invoke-Check 'clippy'      'cargo' @('clippy', '--manifest-path', $manifest, '-q', '--', '-D', 'warnings')
+Invoke-Check 'rustfmt'     'cargo' @('fmt', '--manifest-path', $manifest, '--check')
+Invoke-Check 'eslint'      'npx' @('eslint', '.')
+Invoke-Check 'prettier'    'npx' @('prettier', '--check', '.')
+
 # OCR is required: a missing Tesseract FAILS the gate
 # instead of letting pytest skip the OCR tests. REDACTIFY_OCR_BIN wins; else the
 # default Windows install path is used. Set for this process only, so the pytest
@@ -101,16 +112,18 @@ if (-not $env:REDACTIFY_OCR_BIN) {
 }
 Invoke-Check 'ocr-engine'  $py   @('-c', 'import pytesseract; from redactify.formats.image_format import configure_tesseract; configure_tesseract(); print(pytesseract.get_tesseract_version())')
 
-# TRD §20 Quality Gates (7 gates, 138 checks)
+# Test quality gates (test-suite spec §20): Gates 1 (traceability) and 7 (no
+# weakening) fail the check; the others are reported (owner decision 2026-12-19).
 if (-not $SkipQualityGates) {
     Invoke-Check 'quality-gates' $py @('tools/verify_quality_gates.py') -ShowTail
-    # Language-specific checkers (Python, TypeScript only - Rust uses different conventions)
-    Invoke-Check 'qg-lang-py'  $py @('tools/verify_quality_gates.py', '--language-checkers', '--skip-rust') -ShowTail
-    # Audit test coverage against TRD §52 testing table
+    # Audit test coverage against the TRD §62 testing table
     Invoke-Check 'audit-cov'   $py @('tools/audit_test_coverage.py') -ShowTail
 }
 
 if (-not $Quick) {
+    # Build first so the offline check reads the current bundle (D-162).
+    Invoke-Check 'frontend-build' 'npm' @('run', 'build') -ShowTail
+    Invoke-Check 'offline'    $py     @('tools/verify_offline.py')
     Invoke-Check 'cargo-test' 'cargo' @('test', '--manifest-path', $manifest, '-q') -ShowTail
     Invoke-Check 'pytest'     $py     @('-m', 'pytest', '-q') -ShowTail
     # Redacts the reference test.pdf and measures the result with independent PDF

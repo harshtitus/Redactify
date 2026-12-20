@@ -252,7 +252,7 @@ pub fn analyse(
             // Advisory candidate matching for an altered identifier
             // (TRD 1.4 section 45.6): close in edit distance, and shaped like
             // this configuration's identifiers. Never proof of identity.
-            let mut candidates: Vec<(usize, String)> = unknown_tokens
+            let mut candidates: Vec<(usize, usize, String)> = unknown_tokens
                 .iter()
                 .filter_map(|token| {
                     // Compared inside the brackets: the brackets (TRD 1.4
@@ -261,12 +261,10 @@ pub fn analyse(
                     // `[RDT-PERSON-0001]` as it was to `RDT-PERSON-0001`. A
                     // tool that only stripped the brackets gives distance 0 and
                     // is still reported for review, never restored silently.
-                    let distance = edit_distance(
-                        crate::placeholder::identifier::unbracketed(token),
-                        crate::placeholder::identifier::unbracketed(&entity.placeholder),
-                        2,
-                    )?;
-                    Some((distance, token.clone()))
+                    let returned = crate::placeholder::identifier::unbracketed(token);
+                    let expected = crate::placeholder::identifier::unbracketed(&entity.placeholder);
+                    let distance = edit_distance(returned, expected, 2)?;
+                    Some((osa_distance(returned, expected), distance, token.clone()))
                 })
                 .collect();
             if candidates.is_empty() {
@@ -274,13 +272,22 @@ pub fn analyse(
                 candidates = loose_spans
                     .iter()
                     .filter_map(|span| {
-                        let distance = edit_distance(&letters_and_digits(span), &expected_key, 2)?;
-                        Some((distance, span.clone()))
+                        let returned = letters_and_digits(span);
+                        let distance = edit_distance(&returned, &expected_key, 2)?;
+                        Some((
+                            osa_distance(&returned, &expected_key),
+                            distance,
+                            span.clone(),
+                        ))
                     })
                     .collect();
             }
+            // Which tokens are candidates is decided by edit distance alone (above);
+            // the order they are shown in puts a swap of two adjacent characters,
+            // a common slip, ahead of two unrelated edits (owner decision, option C).
             candidates.sort();
-            let candidates: Vec<String> = candidates.into_iter().map(|(_, token)| token).collect();
+            let candidates: Vec<String> =
+                candidates.into_iter().map(|(_, _, token)| token).collect();
             if candidates.len() == 1 {
                 (PlaceholderStatus::Altered, candidates, true)
             } else if candidates.len() > 1 {
@@ -546,6 +553,39 @@ fn edit_distance(left: &str, right: &str, max: usize) -> Option<usize> {
     }
     let distance = previous[right.len()];
     (distance <= max).then_some(distance)
+}
+
+/// Optimal string alignment distance: Levenshtein with a swap of two adjacent
+/// characters counted as one edit, each substring edited at most once.
+///
+/// Used only to order candidates that `edit_distance` has already admitted,
+/// never to admit one (TRD 45.6: matching is advisory). Admitted strings are
+/// at most 64 characters or identifier-shaped and within 2 edits of each
+/// other, so the full matrix is small.
+fn osa_distance(left: &str, right: &str) -> usize {
+    let left: Vec<char> = left.chars().collect();
+    let right: Vec<char> = right.chars().collect();
+    let width = right.len() + 1;
+    let mut d = vec![0usize; (left.len() + 1) * width];
+    for i in 0..=left.len() {
+        d[i * width] = i;
+    }
+    for (j, cell) in d.iter_mut().enumerate().take(width) {
+        *cell = j;
+    }
+    for i in 1..=left.len() {
+        for j in 1..=right.len() {
+            let cost = usize::from(left[i - 1] != right[j - 1]);
+            let mut best = (d[(i - 1) * width + j] + 1)
+                .min(d[i * width + j - 1] + 1)
+                .min(d[(i - 1) * width + j - 1] + cost);
+            if i > 1 && j > 1 && left[i - 1] == right[j - 2] && left[i - 2] == right[j - 1] {
+                best = best.min(d[(i - 2) * width + j - 2] + 1);
+            }
+            d[i * width + j] = best;
+        }
+    }
+    d[left.len() * width + right.len()]
 }
 
 #[cfg(test)]
@@ -847,6 +887,36 @@ mod tests {
             edit_distance("completely-different", "RDT-ORG-0001", 2),
             None
         );
+    }
+
+    #[test]
+    fn osa_counts_an_adjacent_swap_as_one_edit() {
+        assert_eq!(osa_distance("RDT-ORG-0010", "RDT-ORG-0001"), 1);
+        assert_eq!(edit_distance("RDT-ORG-0010", "RDT-ORG-0001", 2), Some(2));
+        assert_eq!(osa_distance("RDT-ORG-0001", "RDT-ORG-0001"), 0);
+        assert_eq!(osa_distance("RDT-ORG-001", "RDT-ORG-0001"), 1);
+        // Each substring is edited once: "ca" -> "abc" is 3, not 2.
+        assert_eq!(osa_distance("ca", "abc"), 3);
+        assert_eq!(osa_distance("", "abc"), 3);
+    }
+
+    #[test]
+    fn a_swap_ranks_ahead_of_two_edits_without_changing_the_candidates() {
+        // Both returned tokens are within edit distance 2 of the expected tag,
+        // so both are candidates and the tag stays Ambiguous, as before. By
+        // edit distance they tie (2 each) and text order would put 0011 first;
+        // the swap is one OSA edit, so it is listed first.
+        let payload = one_entity_payload("RDT-ORG-0089", "Acme", 1);
+        let segments = vec![segment("s1", "first RDT-ORG-0098 then RDT-ORG-0011")];
+        let report = analyse(&segments, &[], &payload).unwrap();
+        let result = report
+            .results
+            .iter()
+            .find(|result| result.placeholder == "RDT-ORG-0089")
+            .unwrap();
+        assert_eq!(result.status, PlaceholderStatus::Ambiguous);
+        assert_eq!(result.candidate_matches.len(), 2);
+        assert!(result.candidate_matches[0].contains("RDT-ORG-0098"));
     }
 }
 

@@ -18,7 +18,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::engine::candidates::{find_candidates, CandidateKind, CandidateOptions};
-use crate::engine::matcher::find_matches;
+use crate::engine::matcher::{find_matches, find_matches_compiled, CompiledRules};
 use crate::engine::pipeline::CancelToken;
 use crate::models::RedactionRule;
 use crate::Result;
@@ -141,8 +141,8 @@ fn sentences(text: &str) -> Vec<&str> {
 /// The value is run through the same matcher the job used: any match at all
 /// means the rule machinery owns this value, so its survival is not a missed
 /// detection the warning exists to name.
-fn covered_by_rules(value: &str, rules: &[RedactionRule], cancel: &CancelToken) -> bool {
-    find_matches(value, rules, cancel)
+fn covered_by_rules(value: &str, rules: &CompiledRules<'_>, cancel: &CancelToken) -> bool {
+    find_matches_compiled(value, rules, cancel)
         .map(|matches| !matches.is_empty())
         .unwrap_or(false)
 }
@@ -165,6 +165,9 @@ pub fn assess(
         return Ok(Vec::new());
     }
     let mut warnings = Vec::new();
+    // Compiled once: W1 tests every candidate and reference value against
+    // every rule.
+    let compiled = CompiledRules::new(rules);
 
     // W1: surviving person candidates and reference-list values.
     let candidate_opts = CandidateOptions {
@@ -178,16 +181,18 @@ pub fn assess(
     };
     for segment in segments {
         cancel.check()?;
+        // Lower-cased once per segment for every count below.
+        let lowered = segment.replaced_text.to_lowercase();
         let candidates = find_candidates(&[segment.replaced_text], &candidate_opts);
         for candidate in candidates {
             // The candidate's own count counts CONTEXT hits (honorifics,
             // labels), not occurrences; the warning is about repetition, so
             // the value is recounted in the redacted text itself.
-            let occurrences = count_whole_word(segment.replaced_text, &candidate.value);
+            let occurrences = count_whole_word_lowered(&lowered, &candidate.value);
             if occurrences < opts.person_threshold {
                 continue;
             }
-            if covered_by_rules(&candidate.value, rules, cancel) {
+            if covered_by_rules(&candidate.value, &compiled, cancel) {
                 continue;
             }
             warnings.push(ResidualWarning {
@@ -204,8 +209,9 @@ pub fn assess(
             if value.trim().is_empty() {
                 continue;
             }
-            let count = count_whole_word(segment.replaced_text, value);
-            if count >= opts.person_threshold.max(1) && !covered_by_rules(value, rules, cancel) {
+            let count = count_whole_word_lowered(&lowered, value);
+            if count >= opts.person_threshold.max(1) && !covered_by_rules(value, &compiled, cancel)
+            {
                 warnings.push(ResidualWarning {
                     kind: ResidualWarningKind::ReferenceListValue,
                     message: format!(
@@ -276,8 +282,11 @@ pub fn assess(
 
 /// Case-insensitive whole-word occurrence count, mirroring the Python
 /// reference-list matcher so both engines count the same way.
-fn count_whole_word(text: &str, value: &str) -> usize {
-    let lowered = text.to_lowercase();
+///
+/// `lowered` is the text already lower-cased: a segment checked against many
+/// values (a reference list holds up to 100 000) is lower-cased once rather
+/// than once per value.
+fn count_whole_word_lowered(lowered: &str, value: &str) -> usize {
     let needle = value.trim().to_lowercase();
     if needle.is_empty() {
         return 0;

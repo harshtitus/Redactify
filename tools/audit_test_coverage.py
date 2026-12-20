@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit test coverage against TRD §52 testing table.
+"""Audit test coverage against the TRD §62 testing table.
 
 This script verifies that every named test in docs/TESTING_TABLE_AUDIT.md
 still exists in the codebase and asserts the expected behaviour.
@@ -153,7 +153,7 @@ def check_frontend_row(test_file: str, test_func: str) -> Tuple[bool, str]:
 
 
 def check_python_quality_gates(test_file: str, test_func: str) -> Tuple[bool, str]:
-    """Check a Python test file for TRD §20 quality gates.
+    """Check a Python test file for the test quality gates (test-suite spec §20).
 
     Returns (passed, error_message).
     Checks: requirement IDs, technique tags, oracle independence, synthetic data, no weakening.

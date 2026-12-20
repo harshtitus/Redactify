@@ -122,3 +122,4 @@ playwright-report/
 # Documentation website build output and cache (zensical)
 /_site/
 /.cache/
+test-results

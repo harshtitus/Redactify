@@ -1,3 +1,5 @@
+//! Requirement: TRD §29 (PDF processing), §61 (file validation).
+//!
 //! RUSTSEC-2026-0187: a PDF with very deeply nested objects overflowed the
 //! stack in `lopdf` and killed the process. Opening one must return (an error
 //! or a document), never crash. Synthetic data only.

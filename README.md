@@ -172,9 +172,13 @@ Redactify makes **zero outbound network connections** at runtime. The applicatio
 |---|---|---|
 | Node.js and npm | 18 or later | Frontend build and the Tauri CLI |
 | Rust (MSVC toolchain) | 1.94 or later | Backend and the Tauri shell (1.94 is `rten` 0.26's MSRV, the highest in the dependency graph) |
-| Microsoft C++ Build Tools | "Desktop development with C++" workload | Linking the Rust backend on Windows |
+| Microsoft C++ Build Tools | "Desktop development with C++" workload, with the Windows SDK | Linking the Rust backend on Windows |
 | Microsoft Edge WebView2 Runtime | current | Rendering the window (present on current Windows 10/11) |
 | Python | 3.13 or later | Optional: the pytest suite only. The suite uses `Path.read_text(newline=...)`, which 3.13 introduced |
+
+The full list of dependencies, grouped by language (C/C++, Rust,
+JavaScript/TypeScript, Python), with install commands, is in
+[docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 The desktop application targets Windows 10/11. The general Tauri 2
 prerequisites are listed at <https://v2.tauri.app/start/prerequisites/>.
@@ -287,42 +291,51 @@ Run from the repository root:
 ```text
 cargo test --manifest-path src-tauri/Cargo.toml                       Rust unit + integration tests
 cargo test --manifest-path src-tauri/Cargo.toml --no-fail-fast        run every test target even if one fails
-cargo clippy --manifest-path src-tauri/Cargo.toml                     linting
-cargo fmt --manifest-path src-tauri/Cargo.toml -- --check             formatting check
+cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings      linting (warnings fail, as in the gate)
+cargo fmt --manifest-path src-tauri/Cargo.toml --check                formatting check
 npm run e2e:ui                                                        UI end-to-end tests (Playwright, fake backend; needs its Chromium browser)
 ```
 
 ### One-command verification
 
 ```powershell
-.\tools\verify_all.ps1                    # Full gate: syntax, cargo check, tsc, vitest, cargo test, pytest, PDF output check, quality gates, audit coverage, protected-file check
-.\tools\verify_all.ps1 -Quick             # syntax, cargo check, tsc, vitest, quality gates, audit coverage only (no test suites)
-.\tools\verify_all.ps1 -SkipQualityGates  # syntax, cargo check, tsc, vitest, cargo test, pytest, protected-file check (skip quality gates)
+.\tools\verify_all.ps1                    # Full gate (below)
+.\tools\verify_all.ps1 -Quick             # skips the frontend build, offline check, cargo test, pytest, the PDF output check and UI end-to-end
+.\tools\verify_all.ps1 -SkipQualityGates  # skips the quality gates and the coverage audit
 ```
 
-The script is read-only and prints one line per check. The protected-file check
-needs the repository to be a git repository and is skipped otherwise.
+The full gate runs, in order: Python syntax, `cargo check`, `tsc`, Vitest,
+Clippy, Rustfmt, ESLint, Prettier, the OCR engine check, the quality gates, the
+coverage audit, the frontend build, the offline check (`tools/verify_offline.py`),
+`cargo test`, pytest, the PDF output check, the UI end-to-end tests and the protected-file check. `tools/verify_all.py` runs the same checks
+on any OS (`--quick`, `--skip-quality-gates`).
+
+The script is read-only and prints one line per check. The OCR engine check
+fails without Tesseract, and the UI end-to-end step is skipped without
+Playwright Chromium (see [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)). The
+protected-file check needs a git repository with at least one commit and is
+skipped otherwise. A skipped step is not verified.
 
 ### Quality gates verification
 
 ```powershell
-# Full TRD §20 quality gates (7 gates, 138 checks)
-.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py
-
-# Language-specific quality gate checkers (Python, TypeScript)
-.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --language-checkers
-
-# Language-specific quality gate checkers (Python, TypeScript, Rust)
-.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --language-checkers --skip-rust
-
-# With verbose output
-.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --language-checkers --verbose
-
-# With JSON output for CI/CD integration
-.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --language-checkers --json
+.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py                       # Python, TypeScript and Rust test files
+.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --skip-rust           # Python and TypeScript only
+.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --language-checkers   # add a per-language table
+.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --verbose             # list every report-only gap
+.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --json                # machine-readable report
 ```
 
-The quality gates verify all 7 TRD §20 requirements:
+A static check of the test files: no test is run. **Gates 1 and 7 are
+enforced** (a failure exits 1); Gates 2, 3 and 6 are reported as counts, and
+Gates 4 and 5 need manual review (owner decision 2026-12-19). Gate 1 accepts a
+`Requirement:` tag, a TRD or spec section, a `DEF-n` or `D-n` item or a PRD ID.
+Gate 7 fails on `pytest.mark.skip`/`skipif`, an `xfail` without `strict=True`
+and a `DEF-n` reason, `#[ignore]`, and `it.skip`/`.only`/`.todo`/`xit`; a
+runtime `pytest.skip()` is reported as a warning.
+
+The gates are the seven test quality gates of the test-suite specification
+(`docs/REDACTIFY_TEST_SUITE_GENERATION_SPEC_1_2.md` §20):
 1. **Traceability** - Every test references a requirement ID
 2. **Technique tags** - Tests are tagged with technique
 3. **Oracle independence** - Tests don't use the system under test to verify itself
@@ -337,8 +350,10 @@ The quality gates verify all 7 TRD §20 requirements:
 .\.venv\Scripts\python.exe .\tools\audit_test_coverage.py
 ```
 
-Checks that every row in the TRD §62 testing table has a corresponding test
-that fails without the feature. Currently 47/50 rows covered (3 marked MISSING).
+Checks that every covered row of the TRD §62 testing table
+(`docs/TESTING_TABLE_AUDIT.md`) names a test file that exists and contains the
+named test. It is a static check: it does not run the tests. Currently 47 of 50
+rows are covered and checked (3 marked MISSING).
 
 ### OCR
 
@@ -363,21 +378,20 @@ ruleset, used by the pytest suite to validate behaviour without testing the
 implementation with the implementation. Set up its virtual environment once:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements.lock.txt pytest
 ```
 
-Then run the suite. It defaults to driving a CLI binary (`REDACTIFY_BIN`); to
-test against the Python engine directly, select the library backend:
+Create `.venv` on the machine that uses it; a copied one points at another
+machine's Python and fails. Then run the suite:
 
 ```powershell
-$env:REDACTIFY_ENGINE = "library"; $env:REDACTIFY_MODULE = "redactify"
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Without either a binary or the library backend, most tests error with
-`EngineUnavailable`. The suite's `tests/source_review/` tests also scan the
+It tests the Python engine (`backend: library` in `tests/test_settings.yaml`).
+To drive a built executable instead, set `$env:REDACTIFY_ENGINE = "cli"` and
+`$env:REDACTIFY_BIN` to its path. The suite's `tests/source_review/` tests also scan the
 Rust, TypeScript and config sources for forbidden patterns.
 
 ### Python engine verification
@@ -392,8 +406,7 @@ label validation, preset rules, serialisation, recovery and verification.
 ### Other scripts
 
 ```text
-scripts/verify-offline.ps1            network-activity review
-scripts/verify-release.ps1            full release verification (builds, tests, lint, format)
+scripts/verify-offline.ps1            network-activity review (tools/verify_offline.py also runs in the full gate)
 scripts/generate-test-documents.ps1   regenerate the deterministic test fixtures
 ```
 
@@ -428,13 +441,12 @@ website/        documentation website pages (Zensical; zensical.toml)
 | `.\tools\build_app.ps1 -Quick` | Build executable only (no installers, no tests) |
 | `.\tools\launch_app.ps1` | Launch built binary, verify window renders |
 | `.\tools\close_app.ps1` | Close every running Redactify window and confirm it has gone (exit 1 if one is left) |
-| `.\tools\verify_all.ps1` | Full gate: syntax, cargo check, tsc, vitest, cargo test, pytest, PDF output check (`verify_redactify.py`), quality gates, audit coverage, protected diff |
-| `.\tools\verify_all.ps1 -Quick` | Syntax, cargo check, tsc, vitest, quality gates, audit coverage only (no test suites) |
-| `.\tools\verify_all.ps1 -SkipQualityGates` | Syntax, cargo check, tsc, vitest, cargo test, pytest, protected diff (skip quality gates) |
-| `.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py` | Full TRD §20 quality gates (7 gates, 138 checks) |
-| `.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --language-checkers` | Language-specific checkers (Python, TypeScript) |
-| `.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py --language-checkers --skip-rust` | Language-specific checkers (Python, TypeScript, Rust) |
-| `.\.venv\Scripts\python.exe .\tools\audit_test_coverage.py` | Audit TRD §62 testing table coverage |
+| `.\tools\verify_all.ps1` | Full gate (see [One-command verification](#one-command-verification)) |
+| `.\tools\verify_all.ps1 -Quick` | Gate without the frontend build, offline check, cargo test, pytest, the PDF output check and UI end-to-end |
+| `.\tools\verify_all.ps1 -SkipQualityGates` | Gate without the quality gates and coverage audit |
+| `.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py` | Test quality gates (test-suite spec §20): Gates 1 and 7 enforced, the rest reported |
+| `.\.venv\Scripts\python.exe .\tools\audit_test_coverage.py` | Static check of the TRD §62 testing table |
+| `.\.venv\Scripts\python.exe .\tools\verify_ai_assisted.py` | AI-assisted workflow check (TXT and DOCX) with independent readers |
 
 ## Configuration
 

@@ -180,10 +180,188 @@ fn word_bounds(text: &str, start: usize, end: usize) -> (usize, usize) {
     (start, end)
 }
 
+/// A set of rules compiled once and reused for every text a job searches.
+///
+/// Compiling a rule costs far more than searching a short segment, and a job
+/// searches one segment at a time, so recompiling every rule per segment made
+/// matching cost (segments x rules) compiles. Each rule here is compiled the
+/// first time it is used, in rule order, so a faulty rule fails at the same
+/// point it did before and a job with no text compiles nothing.
+///
+/// The set is owned by the job that built it and dropped with it: compiled
+/// literals hold rule values, including job-scoped reference-list values
+/// (TRD 59.6), so there is deliberately no process-wide cache.
+///
+/// Plain literal rules (see [`plain_literal`]) are not compiled one regex
+/// each: they share one Aho-Corasick automaton that finds every occurrence of
+/// every such literal in a single pass. A job-scoped reference list adds one
+/// literal rule per value, up to 100 000 of them (TRD 59.6), which is where
+/// one regex per value was slowest. The automaton runs in `Standard` mode with
+/// overlapping search, so no occurrence of one literal hides another; each
+/// rule's own leftmost, non-overlapping occurrences are then taken from that
+/// list, which is exactly what `find_iter` on the escaped literal yields, and
+/// spans are produced in rule order as before. Overlap resolution between
+/// rules (TRD 18) therefore sees the same input as before.
+pub struct CompiledRules<'a> {
+    rules: Vec<Entry<'a>>,
+    /// The distinct normalised literals, indexed by `Entry::literal`.
+    literals: Vec<String>,
+    automaton: std::sync::OnceLock<aho_corasick::AhoCorasick>,
+}
+
+struct Entry<'a> {
+    rule: &'a RedactionRule,
+    regex: std::sync::OnceLock<Option<Regex>>,
+    /// Set when the rule is a plain literal searched by the automaton.
+    literal: Option<usize>,
+}
+
+/// The normalised text of a rule that matches as plain, case-sensitive text,
+/// or `None` for a rule that must run as a regex.
+///
+/// Only rules whose regex form is the escaped literal and nothing else
+/// qualify: case-insensitive rules need Unicode case folding, which the
+/// automaton does not do (it folds ASCII only), whole-word rules add `\b`, and
+/// a rule with a value group needs captures. A literal longer than
+/// `MAX_PATTERN_LEN` stays a regex, so the compiled-size limit still applies to
+/// it as before.
+fn plain_literal(rule: &RedactionRule) -> Option<String> {
+    if !matches!(rule.match_type, MatchType::Literal | MatchType::Phrase)
+        || !rule.case_sensitive
+        || rule.whole_word
+        || rule.pattern.trim().is_empty()
+        || rule.pattern.len() > MAX_PATTERN_LEN
+        || crate::presets::value_group_for(&rule.id).is_some()
+    {
+        return None;
+    }
+    Some(normalize(&rule.pattern).text)
+}
+
+impl<'a> CompiledRules<'a> {
+    /// Prepare the enabled rules of `rules`, in order. Nothing is compiled yet.
+    pub fn new(rules: &'a [RedactionRule]) -> Self {
+        Self::build(rules, true)
+    }
+
+    /// The same set with every rule run as its own regex. For tests and the
+    /// `bench_matching` example, which compare it with the automaton; the
+    /// application never uses it.
+    #[doc(hidden)]
+    pub fn without_automaton(rules: &'a [RedactionRule]) -> Self {
+        Self::build(rules, false)
+    }
+
+    fn build(rules: &'a [RedactionRule], use_automaton: bool) -> Self {
+        let mut literals = Vec::new();
+        let mut index_of = std::collections::HashMap::new();
+        let entries = rules
+            .iter()
+            .filter(|rule| rule.enabled)
+            .map(|rule| {
+                let literal = plain_literal(rule).filter(|_| use_automaton).map(|text| {
+                    *index_of.entry(text.clone()).or_insert_with(|| {
+                        literals.push(text);
+                        literals.len() - 1
+                    })
+                });
+                Entry {
+                    rule,
+                    regex: std::sync::OnceLock::new(),
+                    literal,
+                }
+            })
+            .collect();
+        Self {
+            rules: entries,
+            literals,
+            automaton: std::sync::OnceLock::new(),
+        }
+    }
+
+    /// The compiled form of entry `index`, compiling it on first use. A compile
+    /// error is not stored, so it is reported again by the next caller.
+    fn compiled(&self, index: usize) -> Result<Option<&Regex>> {
+        let entry = &self.rules[index];
+        if let Some(compiled) = entry.regex.get() {
+            return Ok(compiled.as_ref());
+        }
+        let compiled = compile_rule(entry.rule)?;
+        Ok(entry.regex.get_or_init(|| compiled).as_ref())
+    }
+
+    /// The automaton over every plain literal, built on first use.
+    fn automaton(&self) -> Result<&aho_corasick::AhoCorasick> {
+        if let Some(automaton) = self.automaton.get() {
+            return Ok(automaton);
+        }
+        // A contiguous NFA: the crate documents the DFA as "very slow to build"
+        // with "exorbitant" memory, which a 100 000-value list would pay.
+        let built = aho_corasick::AhoCorasick::builder()
+            .match_kind(aho_corasick::MatchKind::Standard)
+            .kind(Some(aho_corasick::AhoCorasickKind::ContiguousNFA))
+            .build(&self.literals)
+            .map_err(|_| RedactifyError::ResourceLimitExceeded)?;
+        Ok(self.automaton.get_or_init(|| built))
+    }
+
+    /// Every literal's leftmost, non-overlapping occurrences in `haystack`,
+    /// keyed by literal index: what `find_iter` on each escaped literal
+    /// returns, found in one pass.
+    fn literal_hits(
+        &self,
+        haystack: &str,
+        cancel: &CancelToken,
+    ) -> Result<std::collections::HashMap<usize, Vec<(usize, usize)>>> {
+        let mut hits: std::collections::HashMap<usize, Vec<(usize, usize)>> =
+            std::collections::HashMap::new();
+        for (seen, found) in self
+            .automaton()?
+            .find_overlapping_iter(haystack)
+            .enumerate()
+        {
+            if seen % 1024 == 0 {
+                cancel.check()?;
+            }
+            hits.entry(found.pattern().as_usize())
+                .or_default()
+                .push((found.start(), found.end()));
+        }
+        for occurrences in hits.values_mut() {
+            // Overlapping search reports by end position; one literal has one
+            // length, so sorting by start keeps the same order, and a greedy
+            // left-to-right pass keeps the occurrences `find_iter` keeps.
+            occurrences.sort_unstable();
+            let mut last_end = 0;
+            occurrences.retain(|&(start, end)| {
+                let keep = start >= last_end;
+                if keep {
+                    last_end = end;
+                }
+                keep
+            });
+        }
+        Ok(hits)
+    }
+}
+
 /// Find every match of every rule in `text`.
+///
+/// Compiles the rules for this one call. A caller that searches many texts
+/// with the same rules should build a [`CompiledRules`] once and call
+/// [`find_matches_compiled`].
 pub fn find_matches(
     text: &str,
     rules: &[RedactionRule],
+    cancel: &CancelToken,
+) -> Result<Vec<MatchSpan>> {
+    find_matches_compiled(text, &CompiledRules::new(rules), cancel)
+}
+
+/// Find every match of every rule of a compiled set in `text`.
+pub fn find_matches_compiled(
+    text: &str,
+    compiled: &CompiledRules<'_>,
     cancel: &CancelToken,
 ) -> Result<Vec<MatchSpan>> {
     // Matching runs on the NFC form so a rule written `é` matches a document
@@ -195,10 +373,27 @@ pub fn find_matches(
     let haystack = normalized.text.as_str();
 
     let mut spans = Vec::new();
+    // Found once per text, the first time a literal rule is reached.
+    let mut literal_hits = None;
 
-    for rule in rules.iter().filter(|rule| rule.enabled) {
+    for (index, entry) in compiled.rules.iter().enumerate() {
+        let rule = entry.rule;
         cancel.check()?;
-        let Some(pattern) = compile_rule(rule)? else {
+
+        if let Some(literal) = entry.literal {
+            if literal_hits.is_none() {
+                literal_hits = Some(compiled.literal_hits(haystack, cancel)?);
+            }
+            let found = literal_hits
+                .as_ref()
+                .and_then(|hits| hits.get(&literal))
+                .map_or(&[][..], Vec::as_slice);
+            // A plain literal is never whole-word, so it is always widened.
+            push_found(&mut spans, text, &normalized, rule, true, found, cancel)?;
+            continue;
+        }
+
+        let Some(pattern) = compiled.compiled(index)? else {
             continue;
         };
 
@@ -243,42 +438,63 @@ pub fn find_matches(
         // instead of leaving a trailing `s` beside the tag.
         let extend =
             !rule.whole_word && matches!(rule.match_type, MatchType::Literal | MatchType::Phrase);
-        let mut previous_end = 0;
-        for found in pattern.find_iter(haystack) {
+        let mut found = Vec::new();
+        for occurrence in pattern.find_iter(haystack) {
             cancel.check()?;
-            let found = found.map_err(match_error)?;
-            if found.end() == found.start() {
-                // A zero-width match has nothing to redact.
-                continue;
-            }
-            let (start, end) = if extend {
-                word_bounds(haystack, found.start(), found.end())
-            } else {
-                (found.start(), found.end())
-            };
-            if extend && start < previous_end {
-                // A second occurrence inside a word already covered.
-                continue;
-            }
-            previous_end = end;
-            let (start, end) = normalized.original_range(start, end);
-            if start >= end {
-                continue;
-            }
-            spans.push(MatchSpan {
-                start,
-                end,
-                rule_id: rule.id.clone(),
-                text: text[start..end].to_string(),
-                priority: rule.priority,
-                match_type: rule.match_type,
-                confidence: rule.confidence.unwrap_or(1.0),
-                location: DocumentLocation::TextOffset { start, end },
-            });
+            let occurrence = occurrence.map_err(match_error)?;
+            found.push((occurrence.start(), occurrence.end()));
         }
+        push_found(&mut spans, text, &normalized, rule, extend, &found, cancel)?;
     }
 
     Ok(spans)
+}
+
+/// Turn one rule's occurrences in the normalised text, in order, into spans
+/// over the original text.
+fn push_found(
+    spans: &mut Vec<MatchSpan>,
+    text: &str,
+    normalized: &crate::engine::normalize::Normalized,
+    rule: &RedactionRule,
+    extend: bool,
+    found: &[(usize, usize)],
+    cancel: &CancelToken,
+) -> Result<()> {
+    let haystack = normalized.text.as_str();
+    let mut previous_end = 0;
+    for &(found_start, found_end) in found {
+        cancel.check()?;
+        if found_end == found_start {
+            // A zero-width match has nothing to redact.
+            continue;
+        }
+        let (start, end) = if extend {
+            word_bounds(haystack, found_start, found_end)
+        } else {
+            (found_start, found_end)
+        };
+        if extend && start < previous_end {
+            // A second occurrence inside a word already covered.
+            continue;
+        }
+        previous_end = end;
+        let (start, end) = normalized.original_range(start, end);
+        if start >= end {
+            continue;
+        }
+        spans.push(MatchSpan {
+            start,
+            end,
+            rule_id: rule.id.clone(),
+            text: text[start..end].to_string(),
+            priority: rule.priority,
+            match_type: rule.match_type,
+            confidence: rule.confidence.unwrap_or(1.0),
+            location: DocumentLocation::TextOffset { start, end },
+        });
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -610,6 +826,168 @@ mod dev5_bounded_execution {
         .expect("matches");
         assert_eq!(spans.len(), 1);
         assert_eq!(spans[0].text, "hunter2");
+    }
+
+    fn rule(id: &str, pattern: &str, match_type: MatchType) -> RedactionRule {
+        RedactionRule {
+            id: id.to_string(),
+            name: id.to_string(),
+            pattern: pattern.to_string(),
+            match_type,
+            case_sensitive: true,
+            enabled: true,
+            category: RuleCategory::Custom,
+            ..Default::default()
+        }
+    }
+
+    fn literal(id: &str, pattern: &str) -> RedactionRule {
+        rule(id, pattern, MatchType::Literal)
+    }
+
+    fn span_keys(spans: &[MatchSpan]) -> Vec<(usize, usize, String)> {
+        spans
+            .iter()
+            .map(|s| (s.start, s.end, s.rule_id.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn a_compiled_set_reused_across_texts_matches_like_a_fresh_compile() {
+        let mut whole = literal("w", "guide");
+        whole.whole_word = true;
+        let mut off = literal("off", "never");
+        off.enabled = false;
+        let mut insensitive = literal("i", "Proposal");
+        insensitive.case_sensitive = false;
+        let rules = vec![
+            literal("lit", "SECRET"),
+            whole,
+            off,
+            insensitive,
+            rule("phone", r"\d{3}-\d{4}", MatchType::Regex),
+            rule("key", r"(?<=key=)\w+", MatchType::Regex),
+        ];
+        let texts = [
+            "SECRET guide guidelines 555-1234",
+            "proposals and PROPOSAL, key=abc",
+            "a cafe\u{0301} SECRETS never",
+            "",
+        ];
+        let cancel = CancelToken::new();
+        let compiled = CompiledRules::new(&rules);
+        // Twice over, so the second pass runs entirely on cached regexes.
+        for _ in 0..2 {
+            for text in texts {
+                let fresh = find_matches(text, &rules, &cancel).unwrap();
+                let reused = find_matches_compiled(text, &compiled, &cancel).unwrap();
+                assert_eq!(span_keys(&fresh), span_keys(&reused));
+            }
+        }
+        assert!(!find_matches_compiled(texts[0], &compiled, &cancel)
+            .unwrap()
+            .iter()
+            .any(|s| s.rule_id == "off"));
+    }
+
+    /// Spans with and without the automaton, compared in full and in order.
+    fn assert_automaton_agrees(rules: &[RedactionRule], texts: &[&str]) {
+        let cancel = CancelToken::new();
+        let with = CompiledRules::new(rules);
+        let without = CompiledRules::without_automaton(rules);
+        for text in texts {
+            let a = find_matches_compiled(text, &with, &cancel).unwrap();
+            let b = find_matches_compiled(text, &without, &cancel).unwrap();
+            let keys = |spans: &[MatchSpan]| -> Vec<(usize, usize, String, String)> {
+                spans
+                    .iter()
+                    .map(|s| (s.start, s.end, s.rule_id.clone(), s.text.clone()))
+                    .collect()
+            };
+            assert_eq!(keys(&a), keys(&b), "text {text:?}");
+        }
+    }
+
+    #[test]
+    fn the_automaton_matches_overlapping_and_repeated_literals_like_regexes() {
+        let rules = vec![
+            literal("ab", "ab"),
+            literal("abc", "abc"),
+            literal("b", "b"),
+            literal("aa", "aa"),
+            literal("dup1", "abc"),
+            literal("dup2", "abc"),
+            literal("proposal", "proposal"),
+            literal("cafe", "cafe\u{0301}"),
+            literal("multi", "Zürich"),
+            rule("phone", r"\d{3}-\d{4}", MatchType::Regex),
+            literal("space", "  "),
+        ];
+        assert_automaton_agrees(
+            &rules,
+            &[
+                "",
+                "abcabc ab b aaaa aaa",
+                "proposals proposal xproposalx",
+                "a caf\u{e9} and a cafe\u{0301}",
+                "Zürich, ZÜRICH, zürich 555-1234",
+                "a    b   c",
+            ],
+        );
+    }
+
+    #[test]
+    fn the_automaton_agrees_on_many_generated_literals() {
+        // A fixed pseudo-random generator, so the case is the same every run.
+        let mut state: u32 = 12_345;
+        let mut next = move |n: u32| {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (state >> 16) % n
+        };
+        let alphabet = ['a', 'b', 'c', ' ', 'é', '-'];
+        let mut word =
+            |len: u32| -> String { (0..len).map(|_| alphabet[next(6) as usize]).collect() };
+        let rules: Vec<RedactionRule> = (0..300)
+            .map(|i| literal(&format!("r{i:03}"), &word(1 + i % 4)))
+            .collect();
+        let texts: Vec<String> = (0..20).map(|i| word(40 + i * 7)).collect();
+        let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+        assert_automaton_agrees(&rules, &texts);
+    }
+
+    #[test]
+    fn only_plain_case_sensitive_literals_use_the_automaton() {
+        let mut insensitive = literal("i", "abc");
+        insensitive.case_sensitive = false;
+        let mut whole = literal("w", "abc");
+        whole.whole_word = true;
+        let phrase = rule("p", "two words", MatchType::Phrase);
+        let compiled = CompiledRules::new(&[]);
+        assert!(compiled.literals.is_empty());
+        let rules = vec![
+            insensitive,
+            whole,
+            phrase,
+            literal("l", "abc"),
+            literal("blank", "  "),
+        ];
+        let compiled = CompiledRules::new(&rules);
+        let used: Vec<bool> = compiled.rules.iter().map(|e| e.literal.is_some()).collect();
+        assert_eq!(used, vec![false, false, true, true, false]);
+    }
+
+    #[test]
+    fn a_compiled_set_reports_an_invalid_rule_on_every_use() {
+        let rules = vec![
+            literal("ok", "a"),
+            rule("bad", "(unclosed", MatchType::Regex),
+        ];
+        let compiled = CompiledRules::new(&rules);
+        let cancel = CancelToken::new();
+        for _ in 0..2 {
+            let error = find_matches_compiled("a", &compiled, &cancel).unwrap_err();
+            assert_eq!(error.code(), "REGEX_ERROR");
+        }
     }
 
     #[test]

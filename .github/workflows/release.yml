@@ -37,6 +37,8 @@ jobs:
         with:
           toolchain: stable
           cache: true
+          # The quick gate runs Clippy and Rustfmt (D-153).
+          components: clippy, rustfmt
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -64,6 +66,22 @@ jobs:
 
       - name: Run cargo tests (see .github/ci-skipped-tests.txt)
         run: bash .github/scripts/cargo-test-ci.sh
+
+      # Dependency audits (TRD 1.4 §2.3, D-161). A failure stops the release:
+      # releasing with an open vulnerability needs a recorded owner decision.
+      - name: cargo audit
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit --file src-tauri/Cargo.lock
+
+      - name: npm audit (shipped dependencies)
+        run: npm audit --omit=dev
+
+      - name: pip-audit
+        shell: bash
+        run: |
+          .venv/Scripts/python.exe -m pip install pip-audit
+          .venv/Scripts/python.exe -m pip_audit -r requirements.txt
 
       - name: Build with Tauri
         uses: tauri-apps/tauri-action@v0

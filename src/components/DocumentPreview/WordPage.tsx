@@ -31,7 +31,8 @@ export function WordPage({ base64, zoom }: Props): JSX.Element {
     }).then(
       () => {
         // The preview is offline: a link in the document must not go anywhere.
-        if (wanted) element.querySelectorAll("[href]").forEach((link) => link.removeAttribute("href"));
+        if (wanted)
+          element.querySelectorAll("[href]").forEach((link) => link.removeAttribute("href"));
       },
       () => {
         if (wanted) setProblem("This Word document could not be drawn.");
