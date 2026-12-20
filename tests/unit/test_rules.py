@@ -104,7 +104,7 @@ LITERAL_CASES = [
 ]
 
 
-@pytest.mark.requirement(["RED-001", "RED-002", "RED-003", "RED-005", "RED-006", "RED-007", "TRD 14", "TRD 16"])
+@pytest.mark.requirement(["RED-001", "RED-002", "RED-003", "RED-004", "RED-005", "RED-006", "RED-007", "TRD 14", "TRD 16"])
 @pytest.mark.technique("equivalence_partitioning")
 @pytest.mark.technique("decision_table")
 @pytest.mark.parametrize(
