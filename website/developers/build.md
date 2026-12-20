@@ -1,58 +1,47 @@
 ---
-title: "Build Redactify from source"
-description: "Build and run Redactify, a Tauri 2 desktop app with a Rust backend and React frontend, from source on Windows."
+title: "Developers: start here"
+description: "Build Redactify from source, run it in development, and find where each part of the code lives."
 ---
 
-# Build from source
+# Start here
 
 ## Requirements
 
-| Tool | Version |
-|---|---|
-| Node.js and npm | 18 or later |
-| Rust (MSVC toolchain) | 1.94 or later |
-| Microsoft C++ Build Tools | "Desktop development with C++", with the Windows SDK |
-| Microsoft Edge WebView2 Runtime | current |
-| Python | 3.13 or later (tests only) |
-| Tesseract OCR, Playwright Chromium | for the full verification gate only |
+Node.js 18+, Rust 1.94+ (MSVC), Microsoft C++ Build Tools with the Windows SDK,
+the WebView2 runtime, and Python 3.13 for the tests. The full gate also needs
+Tesseract and Playwright Chromium. Install commands for each:
+[`docs/DEPENDENCIES.md`](https://github.com/harshtitus/Redactify/blob/main/docs/DEPENDENCIES.md).
 
-Every dependency, with install commands, is listed in
-[DEPENDENCIES.md](https://github.com/harshtitus/Redactify/blob/main/docs/DEPENDENCIES.md).
-See also the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
-
-## Run in development
+## Run and build
 
 ```powershell
 npm install
-npx tauri dev
-```
-
-## Build
-
-```powershell
-npx tauri build --no-bundle   # executable only: src-tauri\target\release\redactify.exe
+npx tauri dev                 # run in development
+npx tauri build --no-bundle   # src-tauri\target\release\redactify.exe
 npx tauri build               # also the MSI and NSIS installers
 ```
 
-Building the installers may download the WiX and NSIS tools and the WebView2
-offline installer. The application itself never uses the network.
+`tools\build_app.ps1` builds both installers, then runs `cargo test` and pytest
+(`-Quick`: the executable only). OCR is a default Cargo feature; build without
+it using `--no-default-features`. Building the installers may download WiX,
+NSIS and WebView2; the app itself never uses the network.
 
-`tools\build_app.ps1` builds the executable and both installers, then runs
-`cargo test` and pytest (`-Quick` builds the executable only). OCR is on by default; build without it with
-`cargo build --manifest-path src-tauri/Cargo.toml --no-default-features`.
+## Where the code is
 
-## Project layout
+| To change | Look in |
+|---|---|
+| Screens and dialogs | `src/components/`, sequencing in `src/App.tsx` |
+| Frontend state and calls to the backend | `src/stores/`, `src/services/` (`tauriClient.ts`) |
+| Commands the frontend calls | `src-tauri/src/commands/`, registered in `lib.rs` |
+| A redaction job | `commands::redaction::apply_redactions` -> `RedactionRequest::resolved_replacement_mode` -> `engine::pipeline::run_pipeline` |
+| Matching, overlaps, tags | `src-tauri/src/engine/` (`matcher`, `overlap`, `replacement`, `labelling`) |
+| One file format | `src-tauri/src/formats/` (one adapter per format; OCR in `ocr.rs`) |
+| Recovery files and encryption | `src-tauri/src/recovery/`, `src-tauri/src/crypto/` |
+| Restoring AI-edited documents | `src-tauri/src/placeholder/`, `reconciliation/`, `restoration/` |
+| Checking the output | `src-tauri/src/verification/` |
+| Presets and settings | `src-tauri/src/presets.rs`, `src-tauri/src/storage/` |
+| Python reference engine (tests only) | `redactify/` |
 
-```text
-src/          React + TypeScript frontend
-src-tauri/    Rust backend and Tauri shell: engine, formats, crypto, recovery, verification
-redactify/    Python reference engine used by the tests
-tests/        pytest suite
-tools/        build, launch and verification scripts
-docs/         product, technical and security documents
-website/      this website
-```
-
-The full requirements are in the
-[technical requirements document](https://github.com/harshtitus/Redactify/blob/main/docs/REDACTIFY_TRD_1_4.md) and the
-[decision log](https://github.com/harshtitus/Redactify/blob/main/docs/IMPLEMENTATION_DECISIONS.md).
+To reproduce a job, go through the command path, not `run_pipeline` directly.
+Next: [architecture](architecture.md), [testing](testing.md),
+[specifications](specs.md).

@@ -249,24 +249,38 @@ pub fn analyse(
             .unwrap_or_default();
 
         let (status, candidates, requires_review) = if actual == 0 {
+            // Sequence similarity first (TRD 1.4 section 45.6; D-152 amended
+            // 2026-12-20): a tag with this job's prefix and this tag's number
+            // under another label is the same entity relabelled. It outranks
+            // edit-distance candidates, whose number may name another value.
+            let same_number: Vec<(usize, usize, String)> = unknown_tokens
+                .iter()
+                .filter(|token| same_number_other_label(token, &entity.placeholder, &config))
+                .map(|token| (0, 0, token.clone()))
+                .collect();
             // Advisory candidate matching for an altered identifier
             // (TRD 1.4 section 45.6): close in edit distance, and shaped like
             // this configuration's identifiers. Never proof of identity.
-            let mut candidates: Vec<(usize, usize, String)> = unknown_tokens
-                .iter()
-                .filter_map(|token| {
-                    // Compared inside the brackets: the brackets (TRD 1.4
-                    // section 40.2) are syntax, not part of the identity, so a
-                    // returned `RDT-PERSON-0002` is as close to
-                    // `[RDT-PERSON-0001]` as it was to `RDT-PERSON-0001`. A
-                    // tool that only stripped the brackets gives distance 0 and
-                    // is still reported for review, never restored silently.
-                    let returned = crate::placeholder::identifier::unbracketed(token);
-                    let expected = crate::placeholder::identifier::unbracketed(&entity.placeholder);
-                    let distance = edit_distance(returned, expected, 2)?;
-                    Some((osa_distance(returned, expected), distance, token.clone()))
-                })
-                .collect();
+            let mut candidates: Vec<(usize, usize, String)> = if !same_number.is_empty() {
+                same_number
+            } else {
+                unknown_tokens
+                    .iter()
+                    .filter_map(|token| {
+                        // Compared inside the brackets: the brackets (TRD 1.4
+                        // section 40.2) are syntax, not part of the identity, so a
+                        // returned `RDT-PERSON-0002` is as close to
+                        // `[RDT-PERSON-0001]` as it was to `RDT-PERSON-0001`. A
+                        // tool that only stripped the brackets gives distance 0 and
+                        // is still reported for review, never restored silently.
+                        let returned = crate::placeholder::identifier::unbracketed(token);
+                        let expected =
+                            crate::placeholder::identifier::unbracketed(&entity.placeholder);
+                        let distance = edit_distance(returned, expected, 2)?;
+                        Some((osa_distance(returned, expected), distance, token.clone()))
+                    })
+                    .collect()
+            };
             if candidates.is_empty() {
                 let expected_key = letters_and_digits(&entity.placeholder);
                 candidates = loose_spans
@@ -517,6 +531,31 @@ fn bracketed_spans(content: &str) -> Vec<String> {
 }
 
 /// Upper-case letters and digits only, for the loose comparison of DEV-17.
+/// Whether `returned` is `expected` with only its label changed: the same
+/// prefix and the same number, as written, under a different label. Labels may
+/// contain the separator, so the prefix ends at the first separator and the
+/// number starts after the last.
+fn same_number_other_label(
+    returned: &str,
+    expected: &str,
+    config: &crate::placeholder::PlaceholderConfig,
+) -> bool {
+    fn parts<'a>(tag: &'a str, separator: &str) -> Option<(&'a str, &'a str, &'a str)> {
+        let bare = crate::placeholder::identifier::unbracketed(tag);
+        let (prefix, rest) = bare.split_once(separator)?;
+        let (label, number) = rest.rsplit_once(separator)?;
+        let numeric = !number.is_empty() && number.chars().all(|c| c.is_ascii_digit());
+        (numeric && !label.is_empty()).then_some((prefix, label, number))
+    }
+    let separator = config.separator.as_str();
+    match (parts(returned, separator), parts(expected, separator)) {
+        (Some((rp, rl, rn)), Some((ep, el, en))) => {
+            rp == config.prefix && rp == ep && rn == en && rl != el
+        }
+        _ => false,
+    }
+}
+
 fn letters_and_digits(text: &str) -> String {
     text.chars()
         .filter(char::is_ascii_alphanumeric)
@@ -738,6 +777,81 @@ mod tests {
             .unwrap();
         assert_eq!(ambiguous.status, PlaceholderStatus::Ambiguous);
         assert_eq!(ambiguous.candidate_matches.len(), 2);
+    }
+
+    /// TRD 1.4 section 45.6 (sequence similarity; D-152 amended 2026-12-20):
+    /// a returned tag with the job's prefix and an expected tag's number but
+    /// another label is that tag's single candidate, for review only.
+    #[test]
+    fn a_relabelled_tag_with_the_same_number_is_the_single_candidate() {
+        let payload = payload(
+            vec![
+                entity("RDT-DOC-0001", "Acme", 2),
+                entity("RDT-DOC-0002", "Jane", 1),
+            ],
+            PlaceholderConfig::default(),
+        );
+        let segments = vec![segment(
+            "s1",
+            "RDT-NOUN-0001 met RDT-NOUN-0002 at RDT-NOUN-0001.",
+        )];
+        let report = analyse(&segments, &[], &payload).unwrap();
+        for (expected, returned) in [
+            ("RDT-DOC-0001", "RDT-NOUN-0001"),
+            ("RDT-DOC-0002", "RDT-NOUN-0002"),
+        ] {
+            let result = report
+                .results
+                .iter()
+                .find(|result| result.placeholder == expected)
+                .unwrap();
+            assert_eq!(result.status, PlaceholderStatus::Altered, "{expected}");
+            assert_eq!(result.candidate_matches, vec![returned.to_string()]);
+            assert!(result.requires_user_review);
+        }
+        assert_eq!(report.unknown_placeholders, 0);
+        assert_eq!(report.status, ReconciliationStatus::RequiresUserReview);
+    }
+
+    /// A same-number tag outranks nearby tags whose NUMBER differs: those
+    /// name other values, so they are not offered beside it.
+    #[test]
+    fn a_same_number_candidate_replaces_different_number_candidates() {
+        let payload = payload(
+            vec![
+                entity("RDT-NOUN-0003", "Acme", 1),
+                entity("RDT-DOC-0001", "Jane", 1),
+            ],
+            PlaceholderConfig::default(),
+        );
+        let segments = vec![segment("s1", "RDT-NOUN-0001 and RDT-ENTITY-0003")];
+        let report = analyse(&segments, &[], &payload).unwrap();
+        let result = report
+            .results
+            .iter()
+            .find(|result| result.placeholder == "RDT-NOUN-0003")
+            .unwrap();
+        assert_eq!(result.status, PlaceholderStatus::Altered);
+        assert_eq!(
+            result.candidate_matches,
+            vec!["RDT-ENTITY-0003".to_string()]
+        );
+    }
+
+    /// The prefix must match: another prefix with the same number is not a
+    /// candidate, and the number is compared as written (`01` is not `0001`).
+    #[test]
+    fn a_same_number_needs_the_same_prefix_and_the_exact_number() {
+        let payload = one_entity_payload("RDT-DOC-0001", "Acme", 1);
+        let segments = vec![segment("s1", "XYZ-NOUN-0001 and RDT-NOUN-01")];
+        let report = analyse(&segments, &[], &payload).unwrap();
+        let result = report
+            .results
+            .iter()
+            .find(|result| result.placeholder == "RDT-DOC-0001")
+            .unwrap();
+        assert_eq!(result.status, PlaceholderStatus::Missing);
+        assert!(result.candidate_matches.is_empty());
     }
 
     /// TRD 1.4 section 45.7: additional occurrences are reported as

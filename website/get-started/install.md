@@ -1,45 +1,43 @@
 ---
-title: "Install Redactify on Windows"
-description: "Download and install Redactify, the offline document redaction tool, on Windows 10 or 11. MSI and per-user installers, checksums and the SmartScreen warning explained."
+title: "Install on Windows"
+description: "Download, check and install Redactify on Windows 10 or 11, with the per-user or the all-users installer."
 ---
 
 # Install on Windows
 
-Redactify runs on **Windows 10 and 11 (64-bit)**.
+Redactify runs on **Windows 10 and 11 (64-bit)**. Installing needs no internet
+connection: the installer includes the WebView2 runtime the app uses.
 
 ## 1. Download
 
-Get the latest installer from [GitHub Releases](https://github.com/harshtitus/Redactify/releases). If no release is
-listed yet, you can [build it from source](../developers/build.md).
+Get the latest installer from
+[GitHub Releases](https://github.com/harshtitus/Redactify/releases), which also
+has each release's notes. Changes between releases are in the
+[commit history](https://github.com/harshtitus/Redactify/commits/main).
 
 | Installer | Use it when |
 |---|---|
-| `Redactify_<version>_x64-setup.exe` | You want a per-user install. No administrator rights needed. Installs to `%LOCALAPPDATA%\Redactify`. |
-| `Redactify_<version>_x64_en-US.msi` | You install for every user, or deploy through Group Policy. Needs an administrator. |
+| `Redactify_<version>_x64-setup.exe` | Per-user install, no administrator rights. Installs to `%LOCALAPPDATA%\Redactify`. |
+| `Redactify_<version>_x64_en-US.msi` | All users, or Group Policy deployment. Needs an administrator. |
 
-## 2. Check the download (recommended)
+## 2. Check the download
 
-The release notes list the SHA-256 checksum of each installer. In PowerShell:
+Compare the file's SHA-256 with the value in the release notes:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\Redactify_1.0.0_x64-setup.exe
 ```
 
-The value must match the one listed for that file in the release notes. If it
-doesn't, don't run the installer: download it again. Some releases also include
-a `SHA256SUMS.txt` with the same values.
+If they differ, don't run it; download it again.
 
 ## 3. Install
 
-The installers are not code-signed, so Windows SmartScreen shows
-**"Windows protected your PC"**. Choose **More info**, then **Run anyway**.
-
-The installer includes the Microsoft Edge WebView2 runtime the app needs, so
-installing works without an internet connection.
+The installers are not code-signed, so Windows SmartScreen shows **"Windows
+protected your PC"**. Choose **More info**, then **Run anyway**.
 
 ## Uninstall
 
-Use **Settings > Apps** (or *Add or remove programs*). Your settings folder,
-`%APPDATA%\Redactify`, is kept; delete it by hand if you want it gone.
+Use **Settings > Apps**. Your settings folder, `%APPDATA%\Redactify`, is kept;
+delete it by hand if you want it gone.
 
 Next: the [step-by-step guide](walkthrough.md).

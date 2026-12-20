@@ -182,7 +182,10 @@ try {
   await page.screenshot({ path: `${OUT}/03-print-preview.png` });
 
   // The step-by-step guide: one shot per step, cropped to the part that matters.
-  const walk = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5 });
+  const walk = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1.5,
+  });
   await walk.addInitScript((given) => {
     window.__TAURI_INTERNALS__ = {
       invoke: (command) =>
@@ -200,7 +203,12 @@ try {
   await walk.screenshot({ path: `${WALK}/1-open.png` });
 
   const words = walk.getByLabel("Word, phrase or regular expression to obscure");
-  for (const term of ["Jane Citizen", "jane.citizen@example.com", "0400 000 000", "4111 1111 1111 1111"]) {
+  for (const term of [
+    "Jane Citizen",
+    "jane.citizen@example.com",
+    "0400 000 000",
+    "4111 1111 1111 1111",
+  ]) {
     await words.fill(term);
     await walk.getByRole("button", { name: "Add", exact: true }).click();
   }

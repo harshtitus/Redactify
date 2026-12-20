@@ -1,28 +1,20 @@
 ---
 title: "Testing"
-description: "How Redactify is tested: Rust, Vitest, pytest with an independent Python reference engine, UI end-to-end tests and the one-command verification gate."
+description: "Run Redactify's verification gate and test suites, and the rules every test follows."
 ---
 
 # Testing
 
-Run the whole gate from the repository root:
-
 ```powershell
-.\tools\verify_all.ps1          # everything
-.\tools\verify_all.ps1 -Quick   # without the build, offline check, cargo test, pytest, PDF check and UI end-to-end
+.\tools\verify_all.ps1          # the whole gate
+.\tools\verify_all.ps1 -Quick   # skips the build, offline check, cargo test, pytest, PDF check and UI end-to-end
 ```
 
-It runs syntax checks, `cargo check`, TypeScript, Vitest, Clippy, Rustfmt,
-ESLint, Prettier, the OCR engine check, quality gates, coverage audit, the
-frontend build, the offline check, `cargo test`, pytest, a PDF output check, the UI end-to-end tests and a check
-that protected files are unchanged.
-
-The OCR engine check needs Tesseract and the UI end-to-end tests need
-Playwright's Chromium (`npx playwright install chromium`); a skipped step
-counts as not verified. The test quality gates enforce traceability (every
-test file cites a requirement) and no weakening (no skipped or ignored test);
-see the
-[README](https://github.com/harshtitus/Redactify/blob/main/README.md#quality-gates-verification).
+The gate runs type and syntax checks, Clippy, Rustfmt, ESLint, Prettier, the
+test suites, the offline check, a PDF output check, UI end-to-end tests and a
+check that protected files are unchanged. The OCR check needs Tesseract and the
+UI tests need Playwright Chromium (`npx playwright install chromium`). A
+skipped step counts as **not verified**.
 
 | Suite | Command |
 |---|---|
@@ -31,7 +23,14 @@ see the
 | Python | `.\.venv\Scripts\python.exe -m pytest -q` |
 | UI end-to-end | `npm run e2e:ui` |
 
-The `redactify/` Python package is an independent second engine over the same
-rules, so the tests check the app against something other than itself.
+The Python package in `redactify/` is a second, independent engine, so the
+tests check the app against something other than itself.
 
-Tests never use real documents, and no test may be skipped or weakened to pass.
+## Rules for tests
+
+- Every test file cites the requirement it checks.
+- No test is skipped, ignored or weakened to pass.
+- Tests use synthetic documents only, never real ones.
+
+How tests are designed and traced to requirements:
+[test suite specification](https://github.com/harshtitus/Redactify/blob/main/docs/REDACTIFY_TEST_SUITE_GENERATION_SPEC_1_2.md).

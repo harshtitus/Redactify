@@ -16,47 +16,38 @@ site_dir = "_site"
 # Existing developer documents are included from docs/, not copied.
 watch = ["docs"]
 
+# One tab per audience: people redacting, organisations evaluating, developers.
 nav = [
   { "Home" = "index.md" },
-  { "Get started" = [
+  { "Use" = [
     { "Install on Windows" = "get-started/install.md" },
     { "Step-by-step guide" = "get-started/walkthrough.md" },
-    { "Your first redaction" = "get-started/first-redaction.md" },
-  ] },
-  { "Guides" = [
     { "Redact a PDF" = "guides/redact-pdf.md" },
-    { "Redact a Word document" = "guides/redact-word.md" },
-    { "Spreadsheets, CSV and other files" = "guides/other-formats.md" },
-    { "Images and scanned PDFs" = "guides/images-and-ocr.md" },
-    { "Preview before you export" = "guides/print-preview.md" },
-    { "Rules, presets and lists" = "guides/rules-and-presets.md" },
-    { "Replacement tags" = "guides/replacement-tags.md" },
-    { "Reversible redaction" = "guides/reversible-redaction.md" },
-    { "Restore a document" = "guides/restore.md" },
-    { "Use an AI tool safely" = "guides/ai-assisted.md" },
-    { "Check a redaction" = "guides/verify.md" },
+    { "Word, spreadsheets, images and other files" = "guides/file-types.md" },
+    { "Rules, presets and tags" = "guides/rules-and-presets.md" },
+    { "Preview and verify" = "guides/preview-and-verify.md" },
+    { "Undo a redaction and use AI tools" = "guides/reversible-redaction.md" },
   ] },
-  { "Reference" = [
-    { "Supported formats" = "reference/formats.md" },
-    { "Settings and files" = "reference/settings.md" },
+  { "Help" = [
+    { "FAQ and troubleshooting" = "reference/help.md" },
     { "Known limitations" = "reference/limitations.md" },
-    { "FAQ" = "reference/faq.md" },
-    { "Troubleshooting" = "reference/troubleshooting.md" },
+    { "Settings and files" = "reference/settings.md" },
   ] },
-  { "Security" = [
+  { "Organisations" = [
+    "security/index.md",
     { "Privacy" = "security/privacy.md" },
     { "Security model" = "security/security-model.md" },
     { "Recovery file format" = "security/recovery-format.md" },
   ] },
   { "Developers" = [
-    { "Build from source" = "developers/build.md" },
+    { "Start here" = "developers/build.md" },
     { "Architecture" = "developers/architecture.md" },
     { "Commands (IPC)" = "developers/ipc.md" },
     { "Testing" = "developers/testing.md" },
+    { "Specifications" = "developers/specs.md" },
     { "Releases" = "developers/releases.md" },
     { "Contributing" = "developers/contributing.md" },
   ] },
-  { "Releases and changes" = "changelog.md" },
 ]
 
 [project.theme]
@@ -73,6 +64,8 @@ features = [
   "navigation.instant",
   "navigation.path",
   "navigation.sections",
+  "navigation.tabs",
+  "navigation.tabs.sticky",
   "navigation.top",
   "navigation.tracking",
   "search.highlight",
@@ -112,4 +105,19 @@ pymdownx.keys = {}
 
 [project.plugins.search]
 [project.plugins.social]
-[project.plugins.include-markdown]
+
+# Pages merged into others: old links keep working.
+[project.plugins.redirects.redirect_maps]
+"get-started/first-redaction.md" = "get-started/walkthrough.md"
+"guides/redact-word.md" = "guides/file-types.md"
+"guides/other-formats.md" = "guides/file-types.md"
+"guides/images-and-ocr.md" = "guides/file-types.md"
+"reference/formats.md" = "guides/file-types.md"
+"guides/replacement-tags.md" = "guides/rules-and-presets.md"
+"guides/print-preview.md" = "guides/preview-and-verify.md"
+"guides/verify.md" = "guides/preview-and-verify.md"
+"guides/restore.md" = "guides/reversible-redaction.md"
+"guides/ai-assisted.md" = "guides/reversible-redaction.md"
+"reference/faq.md" = "reference/help.md"
+"reference/troubleshooting.md" = "reference/help.md"
+"changelog.md" = "get-started/install.md"

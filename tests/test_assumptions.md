@@ -297,4 +297,4 @@ silently incorrect result rather than a visible failure.
 | `tests/ambiguities.md` | The underlying unresolved questions |
 | `tests/untestable.md` | Requirements needing manual review or unavailable tooling |
 | `tests/assessment_report.md` | Execution results and limitations |
-| `REDACTIFY_TEST_SUITE_GENERATION_SPEC.md` §7.1 | Implementation status and remaining gaps |
+| `docs/STATUS.md` | Implementation status and remaining gaps |
