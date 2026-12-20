@@ -1,14 +1,14 @@
 # TRD §62 Testing Table Row Coverage Audit
 
 **Date:** 2026-12-20 (refresh of the 2026-11-24 audit)
-**Source:** `docs/REDACTIFY_TRD_1_4.md` §62 Testing Requirements (23 areas)
+**Source:** `docs/REDACTIFY_TRD_1_4.md` §62 Testing Requirements (27 areas)
 **Scope:** Every case of the §62 table mapped to a test that asserts it
 **Checked by:** `tools/audit_test_coverage.py` (cited file exists and names the test)
 
 The 2026-11-24 audit was written against TRD 1.3. It cited §52 and §35.2.1 and
-covered 16 of the 23 areas. This refresh follows TRD 1.4 §62 wording, cites §38.1.1.1 for
+covered 16 of what are now 27 areas. This refresh follows TRD 1.4 §62 wording, cites §38.1.1.1 for
 document order, and adds the Theme, Detection, Review, Modes, Original parts,
-Verification counting and Page count areas. No test was changed.
+Verification counting, Page count, Restore destination, Verification notice code, Interface feedback and keyboard, and Relabelled tags (added by D-164) areas. No test was changed.
 
 ---
 
@@ -94,6 +94,17 @@ Verification counting and Page count areas. No test was changed.
 | 76 | Page count | A PDF with a properties block counts only its pages (1) | `src-tauri/tests/page_count.rs` | `a_pdf_with_properties_counts_only_its_pages` | ✅ |
 | 77 | Page count | a two-page PDF reports 2 | `src-tauri/tests/page_count.rs` | `a_multi_page_pdf_counts_its_pages` | ✅ |
 | 78 | Page count | a text file reports 0 | `src-tauri/tests/page_count.rs` | `a_format_without_pages_reports_none` | ✅ |
+| 79 | Restore destination | A bare restore file name is written beside the redacted document, not in the working directory (61.3) | `src-tauri/tests/restore_destination.rs` | `a_bare_restore_name_is_written_beside_the_redacted_document` | ✅ |
+| 80 | Verification notice code | a format not rated for rehydration is reported as `NOTICE`, never `GENERAL` (70.1) | `src-tauri/tests/verification_notice_codes.rs` | `unrated_rehydration_format_is_a_notice_not_a_failed_step` | ✅ |
+| 81 | Verification notice code | text that already looks like a tag (40.5) is reported as `NOTICE`, never `GENERAL` | `src-tauri/tests/verification_notice_codes.rs` | `existing_tag_text_is_a_notice_not_a_failed_step` | ✅ |
+| 82 | Interface feedback and keyboard | Export and Verify state why they are disabled, for each gate state | — | — | ❌ MISSING: `ActionBar.blocked.test.tsx` (`explains each blocked state and none when export is allowed`) asserts it, but the file fails the test-suite spec §20 quality gates (no synthetic-data marker), so it is not counted |
+| 83 | Interface feedback and keyboard | the rule tabs move, wrap and activate by keyboard | — | — | ❌ MISSING: `RulesPanel.keyboard.test.tsx` (`moves and activates with ArrowRight, wrapping from the last tab to the first`) asserts it, but the file fails the test-suite spec §20 quality gates (no synthetic-data marker), so it is not counted |
+| 84 | Interface feedback and keyboard | a dialog holds focus, closes on Escape and returns focus | — | — | ❌ MISSING: `useModalBehaviour.test.tsx` (`returns focus to the control that opened it`) asserts it, but the file fails the test-suite spec §20 quality gates (no synthetic-data marker), so it is not counted |
+| 85 | Interface feedback and keyboard | the preview note says detected values are hidden | — | — | ❌ MISSING: `DocumentPreview.hint.test.tsx` (`says detected values are hidden and undetected text is shown as written`) asserts it, but the file fails the test-suite spec §20 quality gates (no synthetic-data marker), so it is not counted |
+| 86 | Interface feedback and keyboard | Settings lists planned features as disabled (6.6) | — | — | ❌ MISSING: `SettingsDialog.features.test.tsx` (`lists every registry entry as a disabled, unchecked, labelled switch while planned`) asserts it, but the file fails the test-suite spec §20 quality gates (no synthetic-data marker), so it is not counted |
+| 87 | Relabelled tags | a returned tag with the job's prefix and an expected tag's number under another label is that tag's single Altered candidate (45.6, D-164) | `src-tauri/src/reconciliation/mod.rs` | `a_relabelled_tag_with_the_same_number_is_the_single_candidate` | ✅ |
+| 88 | Relabelled tags | when a same-number tag exists, edit-distance candidates are not offered | `src-tauri/src/reconciliation/mod.rs` | `a_same_number_candidate_replaces_different_number_candidates` | ✅ |
+| 89 | Relabelled tags | a different prefix, or a number written differently (`01` for `0001`), is not a candidate | `src-tauri/src/reconciliation/mod.rs` | `a_same_number_needs_the_same_prefix_and_the_exact_number` | ✅ |
 
 ---
 
@@ -101,11 +112,11 @@ Verification counting and Page count areas. No test was changed.
 
 | Status | Count |
 |--------|-------|
-| ✅ Covered | 56 |
+| ✅ Covered | 62 |
 | ⚠️ Covered with caveat | 11 |
-| ❌ Missing, not deferred | 8 |
+| ❌ Missing, not deferred | 13 |
 | ❌ Missing, deferred (§72.1) | 3 |
-| **Total** | **78** |
+| **Total** | **89** |
 
 ### Missing, not deferred
 
@@ -114,7 +125,7 @@ Verification counting and Page count areas. No test was changed.
 3. **Row 55:** the store's fallback from an invalid theme to system is not asserted.
 4. **Rows 62–64:** preselection in review. No preselection exists in the code, and D-121 says candidates are never pre-ticked. The owner needs to settle whether §62 or D-121 holds.
 5. **Row 66:** no test asserts exactly two modes across Rust, TypeScript and the settings schema.
-6. **Rows 65 and 71:** a test asserts the case, but its file fails the test-suite spec §20 quality gates (no synthetic-data marker: `TEST_`, `FAKE-` or `synthetic@example`). Bringing the file up to the gates would count the row.
+6. **Rows 65, 71 and 82–86:** a test asserts the case, but its file fails the test-suite spec §20 quality gates (no synthetic-data marker: `TEST_`, `FAKE-` or `synthetic@example`). Bringing the file up to the gates would count the row. Rows 82–86 are keyboard, focus and disabled-state tests that hold no document data, so the owner may decide the synthetic-data check should not apply to them (`tools/audit_test_coverage.py`, `check_python_quality_gates`).
 
 ### Missing, deferred
 
