@@ -28,7 +28,7 @@ const MODES: ReadonlyArray<{
   {
     name: "labelled",
     label: "Replace with a label naming the kind of value",
-    hint: "A match becomes [RDT-SSN-0001]: the kind of value, numbered so repeats of one value share a number. Your own rules without a label use NOUN. Reveals the kind of value but not the value.",
+    hint: "A match becomes [RDT-SSN-0001]: the kind of value, numbered so repeats of one value share a number. Your own rules without a label use ENTITY. Reveals the kind of value but not the value.",
   },
   {
     name: "blank",

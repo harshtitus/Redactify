@@ -30,6 +30,16 @@ describe("ReplacementModeSelector", () => {
     expect(screen.getByRole("radio", { name: /blank out/i })).toBeInTheDocument();
   });
 
+  // Requirement: TRD 13.1 (a rule with no label is tagged ENTITY)
+  // Technique: requirements_based_testing
+  // Oracle: Independent - the hint text compared with the engine's fallback label
+  test("REPLACEMENT: TRD 13.1: the labelled hint names ENTITY for unlabelled rules", () => {
+    render(<ReplacementModeSelector />);
+
+    expect(screen.getByText(/rules without a label use ENTITY\./)).toBeInTheDocument();
+    expect(screen.queryByText(/\bNOUN\b/)).not.toBeInTheDocument();
+  });
+
   // Requirement: FR-020
   // Technique: equivalence_partitioning
   // Oracle: Independent - verifies input presence via screen query

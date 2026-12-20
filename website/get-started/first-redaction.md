@@ -5,6 +5,9 @@ description: "A step-by-step guide to redacting a document with Redactify: open 
 
 # Your first redaction
 
+New to Redactify? The [step-by-step guide](walkthrough.md) walks through
+every step with pictures. This page is the short version.
+
 Everything below happens offline, on your PC.
 
 1. **Open a document.** Click **Open File** and choose a file. Redactify

@@ -11,7 +11,7 @@ and writes a clean copy. Everything happens on your computer. Nothing is
 uploaded, and the app makes no network connection at all.
 
 [Download for Windows](https://github.com/harshtitus/Redactify/releases){ .md-button .md-button--primary }
-[Your first redaction](get-started/first-redaction.md){ .md-button }
+[Step-by-step guide](get-started/walkthrough.md){ .md-button }
 
 ![Redactify window: rules on the left, the document preview in the middle, redaction settings on the right](assets/screenshot.png)
 
