@@ -203,8 +203,10 @@ service function correspond one to one.
 | `list_reference_lists`, `import_reference_list`, `clear_reference_list`, `get_match_evidence` | same | DEF-3, DEF-4 (IPC_SPEC) |
 | `list_jobs`, `get_job_status` | same | D-119, D-121 (IPC_SPEC) |
 | `inspect_preset_file`, `trust_preset_file`, `untrust_preset_hash`, `preview_rehydration` | same | D-126, D-129 (IPC_SPEC) |
+| `read_original_docx`*, `build_redacted_preview`*, `render_redacted_page`* | same | D-150 (IPC_SPEC) |
+| `set_manual_regions`*, `clear_manual_regions`*, `render_page_preview`* | same | D-143 (IPC_SPEC) |
 
-These 42 commands are the whole IPC surface (TRD 1.4 §8, `lib.rs` `generate_handler!`). The 1.3 conceptual
+These 48 commands are the whole IPC surface (TRD 1.4 §8, `lib.rs` `generate_handler!`). The 1.3 conceptual
 commands (`generate_placeholders`, `import_ai_modified_document`,
 `restore_ai_modified_document` and the rest) were never registered; TRD 1.4 §10
 maps them to the shipped commands.

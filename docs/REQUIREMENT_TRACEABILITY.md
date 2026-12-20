@@ -111,7 +111,7 @@ command that was not run has no row.
 | `font_metrics_of` only read `/Widths` behind a reference, so the inline `/Widths` a fallback font carries made its resource unmeasurable on re-inspection | same 58-violation run | The reader accepts inline arrays and references |
 | `enforce_allowed_root` canonicalised the OUTPUT path, which does not exist yet, so authorising a root refused every fresh destination — the restriction disabled itself exactly when switched on. Latent because production never set `allowed_root` (only tests did) | surfaced by the new service integration test, which authorises a root as the architecture intends | `a_fresh_output_inside_the_root_is_accepted`, `a_fresh_output_outside_the_root_is_refused` (pipeline.rs); the service test drives a full redaction with a root set |
 | Settings validation was documented as "called before persisting" but `update_application_settings` never called it: a crafted IPC payload could persist a weakened control | `settings.rs` command body called `save_settings` directly | `an_invalid_setting_is_not_persisted`; the service function now runs `validate_settings` first |
-| Rules/preset/settings logic lived inside `#[tauri::command]` bodies taking `State<'_, Session>`, so those operations were not callable without the Tauri runtime — the "one shared application service" only covered some commands | all `*_impl` service functions extracted and re-exported from `redactify_lib::service`; Tauri commands are thin wrappers | `tests/service_api.rs` proves the service drives the full workflow without Tauri; the command wrappers return identical results |
+| Rules/preset/settings logic lived inside `#[tauri::command]` bodies taking `State<'_, Session>`, so those operations were not callable without the Tauri runtime — the "one shared application service" only covered some commands | all `*_impl` service functions extracted and re-exported from `redactify_lib::service`; Tauri commands are thin wrappers | `src-tauri/tests/service_api.rs` proves the service drives the full workflow without Tauri; the command wrappers return identical results |
 
 ### Known limitations (documented, not silently skipped)
 
@@ -168,23 +168,23 @@ This section maps the 29 test requirements from `tests/requirements.json` (19 fu
 
 | Requirement | TRD Section | Implementation Module | Test | Acceptance Criterion | Audit Status |
 |---|---|---|---|---|---|
-| RED-001 | §13, §16, §19 | `engine/matcher.rs`, `engine/overlap.rs`, `engine/pipeline.rs` | `tests/unit/custom_keyword/test_red_001_exact_keyword.py` (3 tests) | Exact keyword detected and replaced; surrounding content intact | PASS all checks |
-| RED-002 | §13, §16, §19 | `engine/matcher.rs`, `engine/overlap.rs` | `tests/unit/custom_keyword/test_red_002_multiple_occurrences.py` (2 tests) | All occurrences redacted; no false positives | PASS all checks |
-| RED-003 | §13 | `engine/matcher.rs` | `tests/unit/custom_keyword/test_red_003_keyword_not_present.py` | No changes; no errors | PASS all checks |
-| RED-004 | §13, §15 | `engine/matcher.rs`, `engine/normalize.rs` | `tests/unit/custom_keyword/test_red_004_case_insensitive.py` | All case variants detected and replaced | PASS all checks |
-| RED-005 | §13, §15 | `engine/matcher.rs`, `engine/normalize.rs` | `tests/unit/custom_keyword/test_red_005_case_sensitive.py` | Only exact case match detected and replaced | PASS all checks |
-| RED-006 | §13, §16 | `engine/matcher.rs`, `engine/overlap.rs` | `tests/unit/custom_keyword/test_red_006_phrase_matching.py` | Exact phrase detected and replaced as unit | PASS all checks |
-| RED-007 | §13, §15, §16 | `engine/matcher.rs`, `engine/normalize.rs`, `engine/overlap.rs` | `tests/unit/custom_keyword/test_red_007_word_boundary.py` (2 tests) | Word boundary configurable; default documented | DEFECT — Default behavior ambiguous (ambiguities.md §RED-007) |
-| RED-008 | §11, §13 | `engine/matcher.rs`, `commands/rules.rs::validate_pattern` | `tests/unit/custom_keyword/test_red_008_special_characters.py` | Special chars literal in non-regex mode; regex processed when marked | PASS all checks |
-| RED-009 | §13, §15 | `engine/normalize.rs`, `encoding_rs` | `tests/unit/custom_keyword/test_red_009_unicode.py` | Unicode patterns detected; surrounding Unicode preserved | PASS all checks |
-| RED-010 | §11, §13 | `commands/rules.rs::validate_rule_set` | `tests/unit/custom_keyword/test_red_010_empty_rule.py` (2 tests) | Empty pattern handled safely; no crash/loop | PASS all checks |
-| RED-011 | §11, §13, §3.3 | `commands/rules.rs::validate_pattern`, `engine/matcher.rs` | `tests/unit/custom_keyword/test_red_011_extremely_long_rule.py` | Pattern processed within resource limits; no crash | DEFECT — "Excessive memory" undefined (ambiguities.md §RED-011) |
+| RED-001 | §13, §16, §19 | `engine/matcher.rs`, `engine/overlap.rs`, `engine/pipeline.rs` | `tests/unit/test_rules.py::test_literal_rule_replaces_each_match_with_one_block_per_character` (case `exact_keyword_mid_sentence`) | Exact keyword detected and replaced; surrounding content intact | PASS all checks |
+| RED-002 | §13, §16, §19 | `engine/matcher.rs`, `engine/overlap.rs` | `tests/unit/test_rules.py::test_literal_rule_replaces_each_match_with_one_block_per_character` (cases `multiple_occurrences`, `separated_matches`, `touching_matches_boundary`) | All occurrences redacted; no false positives | PASS all checks |
+| RED-003 | §13 | `engine/matcher.rs` | `tests/unit/test_rules.py::test_literal_rule_replaces_each_match_with_one_block_per_character` (case `keyword_absent`) | No changes; no errors | PASS all checks |
+| RED-004 | §13, §15 | `engine/matcher.rs`, `engine/normalize.rs` | `tests/unit/test_rules.py::test_literal_rule_replaces_each_match_with_one_block_per_character` (case `case_insensitive_all_variants`; the test's marker does not list RED-004) | All case variants detected and replaced | PASS all checks |
+| RED-005 | §13, §15 | `engine/matcher.rs`, `engine/normalize.rs` | `tests/unit/test_rules.py::test_literal_rule_replaces_each_match_with_one_block_per_character` (case `case_sensitive_exact_case_only`) | Only exact case match detected and replaced | PASS all checks |
+| RED-006 | §13, §16 | `engine/matcher.rs`, `engine/overlap.rs` | `tests/unit/test_rules.py::test_literal_rule_replaces_each_match_with_one_block_per_character` (case `phrase_with_space`) | Exact phrase detected and replaced as unit | PASS all checks |
+| RED-007 | §13, §15, §16 | `engine/matcher.rs`, `engine/normalize.rs`, `engine/overlap.rs` | `tests/unit/test_rules.py::test_literal_rule_replaces_each_match_with_one_block_per_character` (cases `word_boundary_on_*`, `word_boundary_off_matches_substring`) | Word boundary configurable; default documented | DEFECT — Default behavior ambiguous (ambiguities.md §RED-007) |
+| RED-008 | §11, §13 | `engine/matcher.rs`, `commands/rules.rs::validate_pattern` | `tests/unit/test_rules.py::test_literal_rule_treats_regex_metacharacters_as_plain_text` | Special chars literal in non-regex mode; regex processed when marked | PASS all checks |
+| RED-009 | §13, §15 | `engine/normalize.rs`, `encoding_rs` | `tests/unit/test_rules.py::test_literal_rule_preserves_surrounding_unicode_text`, `test_nfc_pattern_matches_nfd_document_text` | Unicode patterns detected; surrounding Unicode preserved | PASS all checks |
+| RED-010 | §11, §13 | `commands/rules.rs::validate_rule_set` | `tests/unit/test_rules.py::test_empty_or_blank_literal_rule_is_ignored_and_input_is_preserved` | Empty pattern handled safely; no crash/loop | PASS all checks |
+| RED-011 | §11, §13, §3.3 | `commands/rules.rs::validate_pattern`, `engine/matcher.rs` | `tests/unit/test_rules.py::test_ten_thousand_character_literal_rule_is_matched_exactly`, `test_regex_pattern_length_limit_is_enforced_at_the_boundary` | Pattern processed within resource limits; no crash | DEFECT — "Excessive memory" undefined (ambiguities.md §RED-011) |
 | INPUT_VALIDATION | §8, §33, §51.3 | `commands/document.rs::open_document`, `formats/*/mod.rs` | `tests/integration/test_structured_formats.py::test_input_validation_*` (5 tests) | Actual signature inspected; mismatched rejected; genuine accepted | DEFECT — Strict vs heuristic detection ambiguous (ambiguities.md) |
 | MALFORMED_DOCUMENT | §8, §21, §22, §26, §31 | `formats/*/mod.rs`, `engine/pipeline.rs` | `tests/integration/test_pdf.py`, `test_structured_formats.py::test_malformed_*` (4 tests) | Typed error raised; original unchanged; no partial output | DEFECT — Zero-byte file semantics ambiguous (ambiguities.md) |
 | OUTPUT_VALIDATION | §27, §57, §58 | `verification/`, `formats/*/mod.rs` | `tests/integration/test_pdf.py`, `test_structured_formats.py::test_output_validation_*` (5 tests) | Output reopens in independent parser; non-sensitive structure intact | PASS all checks |
 | POLYGLOT | §8, §33, §51.3 | `formats/*/mod.rs`, `engine/pipeline.rs` | `tests/integration/test_structured_formats.py::test_polyglot_*` (3 tests) | Leading signature determines format; trailing payload stripped | DEFECT — Strip vs ignore ambiguous (ambiguities.md §POLYGLOT) |
-| UNICODE | §13, §15, §27 | `engine/normalize.rs`, `unicode-normalization`, `encoding_rs` | `tests/unit/custom_keyword/test_red_009_unicode.py` (3 tests) | Target redacted; surrounding Unicode preserved byte-for-byte | DEFECT — NFC/NFD preservation policy ambiguous (ambiguities.md §UNICODE) |
-| CORRUPTION | §13, §19, §38.1 | `engine/replacement.rs`, `engine/pipeline.rs` | `tests/unit/test_replacement_overlapping.py::test_corruption_*` (3 tests) | Non-sensitive content unchanged; length preserved in length-preserving mode | DEFECT — Non-length-preserving mode support ambiguous (ambiguities.md §CORRUPTION) |
+| UNICODE | §13, §15, §27 | `engine/normalize.rs`, `unicode-normalization`, `encoding_rs` | `tests/unit/test_rules.py::test_literal_rule_preserves_surrounding_unicode_text`, `test_nfc_pattern_matches_nfd_document_text`, `test_non_ascii_literal_ignores_case_sensitive_flag_by_design` | Target redacted; surrounding Unicode preserved byte-for-byte | DEFECT — NFC/NFD preservation policy ambiguous (ambiguities.md §UNICODE) |
+| CORRUPTION | §13, §19, §38.1 | `engine/replacement.rs`, `engine/pipeline.rs` | `tests/unit/test_validation.py::test_corruption_*` (3 tests) | Non-sensitive content unchanged; length preserved in length-preserving mode | DEFECT — Non-length-preserving mode support ambiguous (ambiguities.md §CORRUPTION) |
 | CRYPTO-KAT | §17, §18, §43 | `crypto/`, `recovery/` | `tests/unit/test_cryptography.py::test_crypto_kat_*` (2 tests) | Ciphertext/tag match NIST AES-256-GCM vectors; key 256-bit, nonce 96-bit | PASS all checks |
 | ENV | §6, §8 | `tests/conftest.py` (RedactionEngine adapter) | `tests/unit/test_validation.py::test_env_*` (2 tests) | Adapter refuses unconfigured; fixtures synthetic only | PASS all checks |
 | THEME-001 | §6.2.1 | `src/stores/settingsStore.ts`, `src/services/settingsService.ts` | `src/components/SettingsDialog/SettingsDialog.test.tsx`, `src/stores/settingsStore.test.ts` | Three theme options rendered: Light, Dark, Use system setting | PASS all checks |
@@ -222,14 +222,14 @@ This section maps the 29 test requirements from `tests/requirements.json` (19 fu
 
 | Requirement Group | Mappings | Status | Notes |
 |---|---|---|---|
-| RED (RED-001..011) | 32 | IMPLEMENTED | All traced to `tests/unit/custom_keyword/test_red_*.py` |
+| RED (RED-001..011) | 32 | IMPLEMENTED | All traced to `tests/unit/test_rules.py` (consolidated from `tests/unit/custom_keyword/`) |
 | DET (detection) | 7 | IMPLEMENTED | Traced to `tests/unit/test_detection_functionality.py` |
 | INPUT_VALIDATION | 5 | IMPLEMENTED | Traced to `tests/integration/test_structured_formats.py` |
 | MALFORMED_DOCUMENT | 4 | IMPLEMENTED | Traced to `tests/integration/test_pdf.py`, `test_structured_formats.py` |
 | OUTPUT_VALIDATION | 5 | IMPLEMENTED | Traced to `tests/integration/test_pdf.py`, `test_structured_formats.py` |
 | POLYGLOT | 3 | IMPLEMENTED | Traced to `tests/integration/test_structured_formats.py` |
-| UNICODE | 3 | IMPLEMENTED | Traced to `tests/unit/custom_keyword/test_red_009_unicode.py` |
-| CORRUPTION | 3 | IMPLEMENTED | Traced to `tests/unit/test_replacement_overlapping.py` |
+| UNICODE | 3 | IMPLEMENTED | Traced to `tests/unit/test_rules.py` (Unicode literal tests) |
+| CORRUPTION | 3 | IMPLEMENTED | Traced to `tests/unit/test_validation.py::test_corruption_*` |
 | CRYPTO | 2 | IMPLEMENTED | Traced to `tests/unit/test_cryptography.py` |
 | ENV | 2 | IMPLEMENTED | Traced to `tests/unit/test_validation.py` |
 | HARDCODED | 5 | IMPLEMENTED | Source review: `tests/source_review/test_forbidden_patterns.py` |

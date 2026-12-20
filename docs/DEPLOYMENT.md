@@ -143,12 +143,12 @@ release must not describe the workflow as fully supported for that case.
    added, it needs a signing key pair (`tauri signer generate`), a public key
    in `tauri.conf.json > plugins > updater`, and an update-manifest host.
    Adding it reintroduces a network dependency and must go through the
-   threat model (`docs/THREAT_MODEL.md`) first.
+   threat model (`docs/SECURITY_MODEL.md` §5) first.
 4. **Dependency audits.** Run and record on the release checklist:
    `cargo audit` (from `src-tauri/`), `npm audit --omit=dev`, and
    `pip-audit -r requirements.txt`. Known-acceptable findings are listed in
    `docs/DEPENDENCIES.md`.
-5. **Recovery-format review.** Confirm that `docs/RECOVERYFORMAT.md` documents
+5. **Recovery-format review.** Confirm that `docs/RECOVERY_FORMAT.md` documents
    the current recovery-container version, the AI-assisted recovery mode, the
    placeholder-mapping schema and the compatibility policy for older standard
    recovery containers. An unsupported recovery version must be rejected
@@ -189,7 +189,7 @@ Release documentation must state clearly that:
 
 ## 7. Known limitations and accepted findings
 
-See `docs/THREAT_MODEL.md` for residual risks and `docs/FORMAT_SUPPORT.md`
+See `docs/SECURITY_MODEL.md` §3 and §5.5 for residual risks and `docs/FORMAT_SUPPORT.md`
 for per-format limitations (including which content each format can and
 cannot guarantee to sanitise, reconcile or restore). Dependency findings that
 are known and accepted (dev-only npm advisories, the transitive

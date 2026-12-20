@@ -48,7 +48,7 @@ Every command is invoked through the Tauri IPC system and is subject to the capa
 | `clear_manual_regions` | Empty the drawn regions for a document (D-143) |
 | `render_page_preview` | Render one page as a PNG for drawing regions (D-143) |
 
-The application registers exactly these 33 commands (`src-tauri/src/lib.rs`; TRD 1.4 §8). The three region commands (D-143) are added to the table above; the TRD amendment that counts them is a draft in `docs/Reports/12122026_TRD_MANUAL_REGIONS_AMENDMENT.md`, and this count line predates them.
+The application registers exactly these 48 commands (`src-tauri/src/lib.rs`, `generate_handler!`; TRD 1.4 §8), counted from the code on 2026-12-20.
 
 ## Command Details
 
@@ -491,13 +491,13 @@ The application registers exactly these 33 commands (`src-tauri/src/lib.rs`; TRD
 - **Response**: `ApplicationSettings`:
   ```text
   {
-    settings: Settings,          // see `src-tauri/src/storage.rs` for the full type
+    settings: Settings,          // see `src-tauri/src/storage/` for the full type
     config_directory: string | null   // absolute path to the application config directory
   }
   ```
 - **Errors**: None.
 - **Permissions**: None.
-- **Sensitive data crosses IPC?** No. The `Settings` type deliberately contains no passwords, keys, or document values (see `src-tauri/src/storage.rs`).
+- **Sensitive data crosses IPC?** No. The `Settings` type deliberately contains no passwords, keys, or document values (see `src-tauri/src/storage/`).
 - **Cancellation**: N/A.
 - **Progress events**: None.
 

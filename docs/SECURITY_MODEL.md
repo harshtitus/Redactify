@@ -32,7 +32,7 @@ operations (spec §3.2). All sensitive processing occurs in Rust.
 | Control | Implementation | Verified by |
 |---|---|---|
 | Least-privilege capability | `capabilities/default.json` grants `core:default`, window set-title/close, webview devtools toggle and the dialog plugin only. No shell, http, process or filesystem permission is granted. | Python source_review capability review; `tauri build` schema validation |
-| Exposed command surface | Only the 19 commands listed in `src-tauri/src/lib.rs::run()`. | `lib.rs` review |
+| Exposed command surface | Only the 48 commands listed in `src-tauri/src/lib.rs::run()` (`generate_handler!`; TRD 1.4 §8). | `lib.rs` review |
 | Frontend input re-validated in Rust | Every command re-validates paths and payloads; `validate_path` runs again on each call. | `commands::tests::rejects_traversal`, `rejects_nul_byte`, `rejects_path_outside_root` |
 | No arbitrary shell execution | Nothing in the crate links a shell/process API; React cannot invoke one. | Source review |
 | Restrictive CSP | `tauri.conf.json` sets `default-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'`. Prototype pollution is mitigated by `freezePrototype: true`. No `dangerousDisableAssetCspModification`. | Source review; config review |
@@ -118,7 +118,7 @@ Redactify implements selected security controls informed by the Australian
 Information Security Manual (ISM), consistent with the PRD and TRD wording.
 Redactify does not claim to be fully secure, ISM-certified or
 government-certified. See `docs/SECURITY_MODEL.md` for the implemented
-controls and `docs/THREAT_MODEL.md` for the threat model.
+controls and §5 below for the threat model.
 
 Key commitments:
 
@@ -158,8 +158,8 @@ the commands in `README.md`.
 | ID | Threat | Impact | Mitigation | Verification |
 |---|---|---|---|---|
 | T-01 | Path traversal: a crafted path or document path component escapes the authorised directory | Arbitrary file read/write | `validate_path` / `validate_output_path` reject `..`, NUL bytes and outside-root paths on every command | `commands::tests::rejects_traversal`, `rejects_nul_byte`, `rejects_path_outside_root` |
-| T-02 | Malformed document exploits the format parser | Memory unsafety, arbitrary code execution | Rust (memory-safe) parsers; a parser failure is reported as `CorruptedDocument`, never a text fallback | `tests/fixtures/malformed/` regression corpus; registry tests |
-| T-03 | Decompression bomb (deeply nested or oversized ZIP/DOCX/XLSX/PPTX) | Resource exhaustion, denial of service | Bounded resource usage and configured size limits (`ResourceLimitExceeded`); ZIP structure validated before parsing | Malformed-file tests; `tests/fixtures/security/` |
+| T-02 | Malformed document exploits the format parser | Memory unsafety, arbitrary code execution | Rust (memory-safe) parsers; a parser failure is reported as `CorruptedDocument`, never a text fallback | `tests/fixtures/malicious/` regression corpus; registry tests |
+| T-03 | Decompression bomb (deeply nested or oversized ZIP/DOCX/XLSX/PPTX) | Resource exhaustion, denial of service | Bounded resource usage and configured size limits (`ResourceLimitExceeded`); ZIP structure validated before parsing | Malformed-file tests; `tests/fixtures/malicious/` |
 | T-04 | Invalid JSON imported as rules, presets or settings | Unsafe configuration, disabled security controls | Every imported JSON is validated against a versioned schema; incompatible schemas are rejected safely; `validate_settings` refuses a value that would weaken a security control | `commands::rules::tests`, `commands::settings::tests`, `formats::json_format::tests::invalid_json_is_rejected` |
 | T-05 | Invalid regular expression in a user rule | Parser crash, catastrophic backtracking | `regex` crate (linear-time guarantee); a non-compiling rule is rejected as `RegexError` before any rule is stored | `commands::rules::tests::rejects_a_regex_that_does_not_compile`, `engine::matcher::tests::invalid_regex_is_reported` |
 | T-06 | Tampered recovery container (modified ciphertext, hash or header) | Restoration into wrong positions, corrupted original | AES-256-GCM authentication before plaintext parsing; hash mismatch stops recovery by default | `crypto::tests::tampered_ciphertext_is_rejected`, `recovery::tests::modified_document_is_detected` |
