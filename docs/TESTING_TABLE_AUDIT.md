@@ -98,8 +98,8 @@ Verification counting, Page count, Restore destination, Verification notice code
 | 80 | Verification notice code | a format not rated for rehydration is reported as `NOTICE`, never `GENERAL` (70.1) | `src-tauri/tests/verification_notice_codes.rs` | `unrated_rehydration_format_is_a_notice_not_a_failed_step` | ✅ |
 | 81 | Verification notice code | text that already looks like a tag (40.5) is reported as `NOTICE`, never `GENERAL` | `src-tauri/tests/verification_notice_codes.rs` | `existing_tag_text_is_a_notice_not_a_failed_step` | ✅ |
 | 82 | Interface feedback and keyboard | Export and Verify state why they are disabled, for each gate state | — | — | ❌ MISSING: `ActionBar.blocked.test.tsx` (`explains each blocked state and none when export is allowed`) asserts it, but the file fails the test-suite spec §20 quality gates (no synthetic-data marker), so it is not counted |
-| 83 | Interface feedback and keyboard | the rule tabs move, wrap and activate by keyboard | — | — | ❌ MISSING: `RulesPanel.keyboard.test.tsx` (`moves and activates with ArrowRight, wrapping from the last tab to the first`) asserts it, but the file fails the test-suite spec §20 quality gates (no synthetic-data marker), so it is not counted |
-| 84 | Interface feedback and keyboard | a dialog holds focus, closes on Escape and returns focus | — | — | ❌ MISSING: `useModalBehaviour.test.tsx` (`returns focus to the control that opened it`) asserts it, but the file fails the test-suite spec §20 quality gates (no synthetic-data marker), so it is not counted |
+| 83 | Interface feedback and keyboard | the rule tabs move, wrap and activate by keyboard | `src/components/RulesPanel/RulesPanel.keyboard.test.tsx` | `moves and activates with ArrowRight, wrapping from the last tab to the first` | ✅ (exempt from the synthetic-data check, owner 2026-12-20) |
+| 84 | Interface feedback and keyboard | a dialog holds focus, closes on Escape and returns focus | `src/components/dialogs/useModalBehaviour.test.tsx` | `returns focus to the control that opened it` | ✅ (exempt from the synthetic-data check, owner 2026-12-20) |
 | 85 | Interface feedback and keyboard | the preview note says detected values are hidden | — | — | ❌ MISSING: `DocumentPreview.hint.test.tsx` (`says detected values are hidden and undetected text is shown as written`) asserts it, but the file fails the test-suite spec §20 quality gates (no synthetic-data marker), so it is not counted |
 | 86 | Interface feedback and keyboard | Settings lists planned features as disabled (6.6) | — | — | ❌ MISSING: `SettingsDialog.features.test.tsx` (`lists every registry entry as a disabled, unchecked, labelled switch while planned`) asserts it, but the file fails the test-suite spec §20 quality gates (no synthetic-data marker), so it is not counted |
 | 87 | Relabelled tags | a returned tag with the job's prefix and an expected tag's number under another label is that tag's single Altered candidate (45.6, D-164) | `src-tauri/src/reconciliation/mod.rs` | `a_relabelled_tag_with_the_same_number_is_the_single_candidate` | ✅ |
@@ -112,9 +112,9 @@ Verification counting, Page count, Restore destination, Verification notice code
 
 | Status | Count |
 |--------|-------|
-| ✅ Covered | 62 |
+| ✅ Covered | 64 |
 | ⚠️ Covered with caveat | 11 |
-| ❌ Missing, not deferred | 13 |
+| ❌ Missing, not deferred | 11 |
 | ❌ Missing, deferred (§72.1) | 3 |
 | **Total** | **89** |
 
@@ -125,7 +125,7 @@ Verification counting, Page count, Restore destination, Verification notice code
 3. **Row 55:** the store's fallback from an invalid theme to system is not asserted.
 4. **Rows 62–64:** preselection in review. No preselection exists in the code, and D-121 says candidates are never pre-ticked. The owner needs to settle whether §62 or D-121 holds.
 5. **Row 66:** no test asserts exactly two modes across Rust, TypeScript and the settings schema.
-6. **Rows 65, 71 and 82–86:** a test asserts the case, but its file fails the test-suite spec §20 quality gates (no synthetic-data marker: `TEST_`, `FAKE-` or `synthetic@example`). Bringing the file up to the gates would count the row. Rows 82–86 are keyboard, focus and disabled-state tests that hold no document data, so the owner may decide the synthetic-data check should not apply to them (`tools/audit_test_coverage.py`, `check_python_quality_gates`).
+6. **Rows 65, 71, 82, 85 and 86:** a test asserts the case, but its file fails the test-suite spec §20 quality gates (no synthetic-data marker: `TEST_`, `FAKE-` or `synthetic@example`). Bringing the file up to the gates would count the row. Rows 83 and 84 (keyboard and focus) are exempt from that check on the owner's instruction (`SYNTHETIC_DATA_EXEMPT` in `tools/audit_test_coverage.py`) and now count.
 
 ### Missing, deferred
 

@@ -152,6 +152,15 @@ def check_frontend_row(test_file: str, test_func: str) -> Tuple[bool, str]:
     return False, f"Test title '{test_func}' not found in {test_file} (no it/test/describe with this text)"
 
 
+# These tests drive keyboard and focus behaviour only and hold no document data,
+# so a synthetic-data marker would be meaningless. Exempted on the owner's
+# instruction, 2026-12-20. Every other quality check still applies.
+SYNTHETIC_DATA_EXEMPT = {
+    "src/components/RulesPanel/RulesPanel.keyboard.test.tsx",
+    "src/components/dialogs/useModalBehaviour.test.tsx",
+}
+
+
 def check_python_quality_gates(test_file: str, test_func: str) -> Tuple[bool, str]:
     """Check a Python test file for the test quality gates (test-suite spec §20).
 
@@ -183,7 +192,7 @@ def check_python_quality_gates(test_file: str, test_func: str) -> Tuple[bool, st
 
     # Check 4: Synthetic data patterns
     has_synth = bool(re.search(r'TEST_|FAKE-|synthetic@example|FAKE_', content))
-    if not has_synth:
+    if not has_synth and test_file.replace("\\", "/") not in SYNTHETIC_DATA_EXEMPT:
         errors.append("Missing synthetic data patterns (TEST_, FAKE-, synthetic@example)")
 
     # Check 5: No weakening markers (skip, ignore, xfail)
