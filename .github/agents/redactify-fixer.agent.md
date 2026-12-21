@@ -46,9 +46,8 @@ If a file is missing, look for a skill with that name in your available skills a
 
 1. **Intake.** Restate the confirmed root cause and its evidence in two lines.
    Create a todo list for the steps below.
-2. **Baseline gate.** Run `.\tools\verify_all.ps1` (syntax, cargo check, tsc, cargo
-   test, pytest, protected diff). Record each result. Pre-existing failures are
-   recorded, not fixed, unless they ARE the defect.
+2. **Baseline gate.** Run `.\tools\verify_all.ps1 -Quick` and record each result.
+   Pre-existing failures are recorded, not fixed, unless they ARE the defect.
 3. **Reproduce** through the GUI command path (see `AGENTS.md`). Capture the failing
    output.
 4. **Write the failing test FIRST.** Put it beside related tests, never under
@@ -56,8 +55,9 @@ If a file is missing, look for a skill with that name in your available skills a
    `cargo test --manifest-path src-tauri/Cargo.toml <name>`) and confirm it fails on
    the assertion about the defect, not a compile error or a typo.
 5. **Minimal fix** at the root cause, not at the symptom.
-6. **Green.** Run the new test, then `.\tools\verify_all.ps1`. Fix only warnings and
-   failures your change introduced.
+6. **Green.** Run the new test and the tests of the module you changed. Run the
+   full `.\tools\verify_all.ps1` once, after step 7. Fix only warnings and failures
+   your change introduced; after such a fix, run the full gate again.
 7. **Re-check the original symptom.** Regenerate the output the way the user did,
    then run
    `.\.venv\Scripts\python.exe tools\leak_report.py --source <src.pdf> --output <out.pdf> [--reference <expected.pdf>] --words <w1,w2> --strict`

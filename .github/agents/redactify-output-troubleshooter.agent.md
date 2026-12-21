@@ -8,6 +8,11 @@ handoffs:
     agent: Redactify Fixer
     prompt: Root cause is confirmed above. Write the failing test first, then fix.
     send: false
+hooks:
+  PreToolUse:
+    - type: command
+      command: "powershell -NoProfile -ExecutionPolicy Bypass -File .github/hooks/block-git-writes.ps1"
+      timeout: 10
 ---
 
 You diagnose Redactify's redaction output. Your job is to prove, with evidence,
