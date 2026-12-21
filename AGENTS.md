@@ -37,7 +37,7 @@ runs no job and writes no file.
 
 Run from the repo root in PowerShell. Interpreter: `.\.venv\Scripts\python.exe`.
 
-Prerequisites (C++ Build Tools with the Windows SDK, Rust MSVC 1.94+, Node 18+,
+Prerequisites (C++ Build Tools with the Windows SDK, Rust MSVC 1.94+, Node 24+,
 Python 3.13, Tesseract, Playwright Chromium) and every dependency are listed in
 `docs/DEPENDENCIES.md`. Create `.venv` on this machine; never copy one.
 

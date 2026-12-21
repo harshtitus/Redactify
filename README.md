@@ -10,7 +10,7 @@
   <img src="https://img.shields.io/badge/offline-100%25-green?style=for-the-badge" alt="Offline">
   <img src="https://img.shields.io/badge/license-MIT-green?style=for-the-badge" alt="License">
   <img src="https://img.shields.io/badge/rust-1.94%2B-orange?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
-  <img src="https://img.shields.io/badge/node-18%2B-green?style=for-the-badge&logo=node.js&logoColor=white" alt="Node.js">
+  <img src="https://img.shields.io/badge/node-24%2B-green?style=for-the-badge&logo=node.js&logoColor=white" alt="Node.js">
 </p>
 
 # Redactify — Offline Document Redaction for Windows
@@ -173,7 +173,7 @@ Redactify makes **zero outbound network connections** at runtime. The applicatio
 
 | Tool | Version | Needed for |
 |---|---|---|
-| Node.js and npm | 18 or later | Frontend build and the Tauri CLI |
+| Node.js and npm | 24 or later | Frontend build and the Tauri CLI |
 | Rust (MSVC toolchain) | 1.94 or later | Backend and the Tauri shell (1.94 is `rten` 0.26's MSRV, the highest in the dependency graph) |
 | Microsoft C++ Build Tools | "Desktop development with C++" workload, with the Windows SDK | Linking the Rust backend on Windows |
 | Microsoft Edge WebView2 Runtime | current | Rendering the window (present on current Windows 10/11) |
@@ -181,7 +181,9 @@ Redactify makes **zero outbound network connections** at runtime. The applicatio
 
 The full list of dependencies, grouped by language (C/C++, Rust,
 JavaScript/TypeScript, Python), with install commands, is in
-[docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
+[docs/DEPENDENCIES.md](docs/DEPENDENCIES.md). To check what this machine is
+missing, run `python tools/doctor.py`: it prints one line per prerequisite with
+the command that fixes it, and changes nothing.
 
 The desktop application targets Windows 10/11. The general Tauri 2
 prerequisites are listed at <https://v2.tauri.app/start/prerequisites/>.
@@ -451,6 +453,7 @@ website/        documentation website pages (Zensical; zensical.toml)
 | `.\.venv\Scripts\python.exe .\tools\verify_quality_gates.py` | Test quality gates (test-suite spec §20): Gates 1 and 7 enforced, the rest reported |
 | `.\.venv\Scripts\python.exe .\tools\audit_test_coverage.py` | Static check of the TRD §62 testing table |
 | `.\.venv\Scripts\python.exe .\tools\verify_ai_assisted.py` | AI-assisted workflow check (TXT and DOCX) with independent readers |
+| `.\.venv\Scripts\python.exe .\tools\doctor.py` | Check the build prerequisites (Rust, Node, Python, Tesseract, PDFium; WebKitGTK on Linux, Xcode tools on macOS) |
 
 ## Configuration
 

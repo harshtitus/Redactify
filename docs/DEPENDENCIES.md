@@ -19,7 +19,7 @@ No environment variables are required to build or run Redactify.
 |---|---|
 | 1. C++ Build Tools and Windows SDK | `winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"` |
 | 2. Rust (MSVC host, 1.94 or later) | `rustup default stable-x86_64-pc-windows-msvc` |
-| 3. Node.js 18 or later, then frontend packages | `npm install` |
+| 3. Node.js 24 or later, then frontend packages | `npm install` |
 | 4. Python 3.13 venv (Full only) | `py -3.13 -m venv .venv` then `.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements.lock.txt pytest` |
 | 5. Build | `.\tools\build_app.ps1 -Quick` or `.\tools\build_app.ps1` |
 
@@ -112,7 +112,7 @@ run time for OCR. Recognition is Latin-script only.
 
 | Item | Version | Needed for | Notes |
 |---|---|---|---|
-| Node.js and npm | 18 or later | Build | Run `npm install` in the repository root. `build_app.ps1` stops if `node_modules` has no Tauri CLI. |
+| Node.js and npm | 24 or later | Build | Run `npm install` in the repository root. `build_app.ps1` stops if `node_modules` has no Tauri CLI. |
 
 Each Tauri package must have the same minor version on the JS and Rust sides;
 `tauri build` refuses a mismatch. It compares every `@tauri-apps/plugin-*`

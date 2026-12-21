@@ -7,7 +7,7 @@ description: "Build Redactify from source, run it in development, and find where
 
 ## Requirements
 
-Node.js 18+, Rust 1.94+ (MSVC), Microsoft C++ Build Tools with the Windows SDK,
+Node.js 24+, Rust 1.94+ (MSVC), Microsoft C++ Build Tools with the Windows SDK,
 the WebView2 runtime, and Python 3.13 for the tests. The full gate also needs
 Tesseract and Playwright Chromium. Install commands for each:
 [`docs/DEPENDENCIES.md`](https://github.com/harshtitus/Redactify/blob/main/docs/DEPENDENCIES.md).

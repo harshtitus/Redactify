@@ -10,6 +10,13 @@ on:
 permissions:
   contents: read
 
+# A newer push cancels the older run of the same branch, so stale runs do not
+# hold the scarce macOS runners (jobs were cancelled after 15 minutes unstarted).
+# Pull requests are keyed separately from pushes.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   frontend:
     strategy:
@@ -21,10 +28,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Node 18 per README.md "Requirements" (Node.js & npm 18+).
+      # Node 24 per README.md "Requirements" (Node.js & npm 24+, D-173).
       - uses: actions/setup-node@v7
         with:
-          node-version: "18"
+          node-version: "24"
+          cache: npm
 
       - name: Install frontend dependencies
         run: npm ci
@@ -83,7 +91,8 @@ jobs:
       # before any Rust compilation.
       - uses: actions/setup-node@v7
         with:
-          node-version: "18"
+          node-version: "24"
+          cache: npm
 
       - name: Build the frontend
         run: |
@@ -113,15 +122,61 @@ jobs:
         run: bash .github/scripts/cargo-test-ci.sh
 
       - name: Build the app
+        id: build
         run: python tools/build_app.py --quick
 
       # Not yet proven on hosted runners, which may have no usable display.
       - name: Check that the app's interface loads
+        id: launch
         continue-on-error: true
         shell: bash
         run: |
           check="python tools/launch_app.py --check --wait 60"
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a $check; else $check; fi
+
+      # The launch check has continue-on-error, so failure() never sees it: test
+      # each step's own outcome instead.
+      - name: Upload the build and launch logs
+        if: always() && (steps.build.outcome == 'failure' || steps.launch.outcome == 'failure')
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.os }}
+          path: |
+            .build.log
+            .launch.log
+            .launch.err.log
+          if-no-files-found: ignore
+          include-hidden-files: true
+
+  # The stated minimum Rust (Cargo.toml rust-version) is otherwise never tested.
+  msrv:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: "1.94"
+
+      - name: Install Tauri v2 Linux build packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev build-essential \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+            libfontconfig1-dev libfreetype6-dev
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Build the frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: cargo check on Rust 1.94
+        run: cargo check --manifest-path src-tauri/Cargo.toml
 
   python-engine:
     strategy:
@@ -140,6 +195,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
+          cache: pip
 
       - name: Install Python dependencies
         run: pip install -r requirements.txt pytest
