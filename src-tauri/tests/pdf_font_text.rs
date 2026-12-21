@@ -371,10 +371,16 @@ fn a_value_in_a_later_content_stream_does_not_survive() {
 #[test]
 fn a_value_split_over_operators_leaves_no_piece_and_no_overlap() {
     // `F2` and `C2_0` draw every character half an em wide: 5.5 pt at 11 pt.
-    // `C2_0` cannot draw the tag: Helvetica does, 92.29 pt fitted to 0.994.
-    for (font, tag_width, show) in [
-        ("F2", 82.5, (|t| format!("({t}) Tj")) as fn(&str) -> String),
-        ("C2_0", 91.76, |t| format!("{} Tj", cid_hex(t))),
+    // `C2_0` cannot draw the tag, 92.29 pt wide in either font that can. It is
+    // fitted to the line's height (TRD 29.1): an installed Arial by 0.9 / 0.905,
+    // else (Linux) the standard Helvetica by 0.25 / 0.299.
+    for (font, tag_widths, show) in [
+        (
+            "F2",
+            &[82.5_f32][..],
+            (|t| format!("({t}) Tj")) as fn(&str) -> String,
+        ),
+        ("C2_0", &[91.76, 77.166], |t| format!("{} Tj", cid_hex(t))),
     ] {
         let page = |value: [&str; 2]| {
             // Kerned: the second piece starts 1 pt inside the first.
@@ -405,7 +411,7 @@ fn a_value_split_over_operators_leaves_no_piece_and_no_overlap() {
         assert_eq!(short.moves, long.moves, "{font}: the gap shows the length");
         // The text after the tag starts where the tag ends.
         assert!(
-            (short.moves[0] - tag_width).abs() < 0.01,
+            tag_widths.iter().any(|w| (short.moves[0] - w).abs() < 0.01),
             "{font}: {:?}",
             short.moves
         );

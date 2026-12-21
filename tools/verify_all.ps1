@@ -43,8 +43,10 @@ if ($Verbose) {
 # A duration as "4.2s", or "3m 07s" from a minute up.
 function Format-Elapsed {
     param([TimeSpan]$Time)
-    if ($Time.TotalMinutes -lt 1) { return '{0:F1}s' -f $Time.TotalSeconds }
-    return '{0}m {1:00}s' -f [math]::Floor($Time.TotalMinutes), $Time.Seconds
+    # Rounded first, so 59.97s reads "1m 00s", never "60.0s".
+    if ([math]::Round($Time.TotalSeconds, 1) -lt 60) { return '{0:F1}s' -f $Time.TotalSeconds }
+    $seconds = [int][math]::Round($Time.TotalSeconds)
+    return '{0}m {1:00}s' -f [math]::Floor($seconds / 60), ($seconds % 60)
 }
 
 # Print a line, and log it in a -Verbose run.
@@ -160,9 +162,10 @@ if (-not $Quick) {
 $timer = [Diagnostics.Stopwatch]::StartNew()
 $protected = @(& $py -B -c "import sys; sys.path.insert(0, 'tools'); import verify_all; print('\n'.join(verify_all.protected_paths()))")
 if ($LASTEXITCODE -ne 0 -or $protected.Count -eq 0) {
-    Write-Line 'protected-diff FAIL (cannot read the protected list from tools/verify_all.py)'
+    Write-Line "protected-diff FAIL (cannot read the protected list from tools/verify_all.py)  $(Format-Elapsed $timer.Elapsed)"
     Write-Line 'RESULT: FAIL'
     Write-Line "Total time: $(Format-Elapsed $script:total.Elapsed)"
+    if ($script:log) { $script:log.Dispose() }
     exit 1
 }
 & git rev-parse --is-inside-work-tree *> $null
@@ -173,10 +176,10 @@ if ($inRepo) {
     $hasCommit = ($LASTEXITCODE -eq 0)
 }
 if (-not $inRepo) {
-    Write-Line 'protected-diff SKIP (not a git repository: protected files are NOT being checked)'
+    Write-Line "protected-diff SKIP (not a git repository: protected files are NOT being checked)  $(Format-Elapsed $timer.Elapsed)"
     $script:warned = $true
 } elseif (-not $hasCommit) {
-    Write-Line 'protected-diff SKIP (no commits yet: nothing to compare against)'
+    Write-Line "protected-diff SKIP (no commits yet: nothing to compare against)  $(Format-Elapsed $timer.Elapsed)"
     $script:warned = $true
 } else {
     $gitLines = @(& git diff HEAD --stat -- @protected 2>&1 | ForEach-Object { "$_" } |

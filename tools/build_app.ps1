@@ -41,7 +41,8 @@ foreach ($arg in $args) {
 }
 
 $ErrorActionPreference = 'Stop'
-$script:startedAt = Get-Date
+# A stopwatch, not the wall clock: a clock change must not alter a duration.
+$script:clock = [Diagnostics.Stopwatch]::StartNew()
 
 # ---------------------------------------------------------------------------
 # Show help and exit if requested.
@@ -132,15 +133,33 @@ if ($Help -or $UnknownArguments.Count -gt 0) {
     exit 0
 }
 
+# Each phase's name and start, for the time it took and the closing summary.
+$script:phases = New-Object System.Collections.ArrayList
+
 # A duration as "4.2s", or "3m 07s" from a minute up.
 function Format-Elapsed {
     param([TimeSpan]$Time)
-    if ($Time.TotalMinutes -lt 1) { return '{0:F1}s' -f $Time.TotalSeconds }
-    return '{0}m {1:00}s' -f [math]::Floor($Time.TotalMinutes), $Time.Seconds
+    # Rounded first, so 59.97s reads "1m 00s", never "60.0s".
+    if ([math]::Round($Time.TotalSeconds, 1) -lt 60) { return '{0:F1}s' -f $Time.TotalSeconds }
+    $seconds = [int][math]::Round($Time.TotalSeconds)
+    return '{0}m {1:00}s' -f [math]::Floor($seconds / 60), ($seconds % 60)
+}
+
+function Write-Step {
+    param([string]$Message)
+    Write-Output "    $Message"
+}
+
+# Record and print how long the running phase took.
+function Complete-Phase {
+    if ($script:phases.Count -eq 0) { return }
+    $phase = $script:phases[$script:phases.Count - 1]
+    $phase.Took = $script:clock.Elapsed - $phase.Started
+    Write-Step "took $(Format-Elapsed $phase.Took)"
 }
 
 # ---------------------------------------------------------------------------
-# Stop the script, reporting a status and the total time.
+# Stop the script, reporting a status, the time each step took and the total.
 #
 # `$global:LASTEXITCODE` is set first because a dot-sourced script's own `exit`
 # does not reach the caller's `$LASTEXITCODE`: the caller would see 0 after a
@@ -149,9 +168,24 @@ function Format-Elapsed {
 function Stop-With {
     param([int]$Code)
     Write-Output ''
-    Write-Output "Total time: $(Format-Elapsed ((Get-Date) - $script:startedAt))"
+    Complete-Phase
+    if ($script:phases.Count -gt 0) {
+        Write-Output ''
+        Write-Output 'Time per step:'
+        foreach ($phase in $script:phases) {
+            Write-Output ('  {0,8}  {1}' -f (Format-Elapsed $phase.Took), $phase.Name)
+        }
+    }
+    Write-Output "Total time: $(Format-Elapsed $script:clock.Elapsed)"
     $global:LASTEXITCODE = $Code
     exit $Code
+}
+
+# An unexpected error still ends with the time taken.
+trap {
+    Write-Output ''
+    Write-Output "FAILED: $_"
+    Stop-With -Code 1
 }
 
 # ---------------------------------------------------------------------------
@@ -204,15 +238,12 @@ $script:bundle = -not $Quick
 $script:runTests = -not $Quick
 
 # Base phases: preflight, stop instance, decide recompile, prepare, build, collect log,
-# check binary, copy binary, build log, timing summary = 10
-# +1 for bundle (installers), +1 for tests, +1 for clean
-$script:stepTotal = 10
+# check binary, copy binary, build log = 9
+# +1 for bundle (installers), +2 for tests, +1 for clean
+$script:stepTotal = 9
 if ($script:bundle) { $script:stepTotal++ }
-if ($script:runTests) { $script:stepTotal++ }
+if ($script:runTests) { $script:stepTotal += 2 }
 if ($Clean) { $script:stepTotal++ }
-
-# Each phase's name and start, for the time it took and the closing summary.
-$script:phases = New-Object System.Collections.ArrayList
 
 # ---------------------------------------------------------------------------
 # Warn when this is the PowerShell Extension terminal.
@@ -251,22 +282,13 @@ if (-not $SkipExtensionTerminalCheck -and (Test-InExtensionTerminal)) {
 
 function Write-Phase {
     param([string]$Message)
-    $now = Get-Date
-    if ($script:phases.Count -gt 0) {
-        $previous = $script:phases[$script:phases.Count - 1]
-        $previous.Took = $now - $previous.Started
-        Write-Step "took $(Format-Elapsed $previous.Took)"
-    }
+    Complete-Phase
+    $now = $script:clock.Elapsed
     $script:stepNumber++
     [void]$script:phases.Add(@{ Name = $Message; Started = $now; Took = [TimeSpan]::Zero })
-    $elapsed = Format-Elapsed ($now - $script:startedAt)
+    $elapsed = Format-Elapsed $now
     Write-Output ''
     Write-Output ("=== [{0}/{1}] {2}  (+{3}) ===" -f $script:stepNumber, $script:stepTotal, $Message, $elapsed)
-}
-
-function Write-Step {
-    param([string]$Message)
-    Write-Output "    $Message"
 }
 
 function Write-Failure {
@@ -572,7 +594,7 @@ Push-Location $repoRoot
     # Run test suites if requested
     # ---------------------------------------------------------------------------
     if ($script:runTests -and $script:exitCode -eq 0) {
-        Write-Phase 'Running test suites (cargo test + pytest)'
+        Write-Phase 'Running cargo test'
 
         $py = Join-Path $repoRoot '.venv\Scripts\python.exe'
         $manifest = 'src-tauri/Cargo.toml'
@@ -583,7 +605,6 @@ Push-Location $repoRoot
         $ErrorActionPreference = 'Continue'
 
         # Cargo test
-        Write-Step 'Running cargo test...'
         $timer = [Diagnostics.Stopwatch]::StartNew()
         try {
             $cargoTestLines = @(& cargo test --manifest-path $manifest 2>&1 | ForEach-Object { "$_" })
@@ -612,7 +633,7 @@ Push-Location $repoRoot
 
         # Pytest
         $ErrorActionPreference = 'Continue'
-        Write-Step 'Running pytest...'
+        Write-Phase 'Running pytest'
         $timer = [Diagnostics.Stopwatch]::StartNew()
         try {
             $pytestLines = @(& $py -m pytest -q 2>&1 | ForEach-Object { "$_" })
@@ -659,7 +680,7 @@ if (Test-Path $stderrLogPath) {
 }
 
 Write-Output "exit code: $($script:exitCode)"
-Write-Output "elapsed:   $(Format-Elapsed ((Get-Date) - $script:startedAt))"
+Write-Output "elapsed:   $(Format-Elapsed $script:clock.Elapsed)"
 
 # ---------------------------------------------------------------------------
 # Report what was produced
@@ -723,14 +744,5 @@ Write-Output "log:       $logPath"
 Write-Phase 'Build log'
 Write-Output '--- last 25 log lines ---'
 Show-LogTail -Path $logPath -Lines 25
-
-# ---------------------------------------------------------------------------
-# Build timing summary
-# ---------------------------------------------------------------------------
-Write-Phase 'Build timing summary'
-for ($index = 0; $index -lt $script:phases.Count - 1; $index++) {
-    $phase = $script:phases[$index]
-    Write-Output ('  {0,8}  {1}' -f (Format-Elapsed $phase.Took), $phase.Name)
-}
 
 Stop-With -Code $script:exitCode

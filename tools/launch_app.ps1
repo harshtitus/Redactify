@@ -98,8 +98,9 @@ while ($i -lt $args.Count) {
 }
 
 $ErrorActionPreference = 'Stop'
-$script:startedAt = Get-Date
-$script:taskStartedAt = $script:startedAt
+# A stopwatch, not the wall clock: a clock change must not alter a duration.
+$script:clock = [Diagnostics.Stopwatch]::StartNew()
+$script:taskStartedAt = $script:clock.Elapsed
 
 # ---------------------------------------------------------------------------
 # Show help and exit if requested.
@@ -222,14 +223,16 @@ if ($Help -or $UnknownArguments.Count -gt 0) {
 # A duration as "4.2s", or "3m 07s" from a minute up.
 function Format-Elapsed {
     param([TimeSpan]$Time)
-    if ($Time.TotalMinutes -lt 1) { return '{0:F1}s' -f $Time.TotalSeconds }
-    return '{0}m {1:00}s' -f [math]::Floor($Time.TotalMinutes), $Time.Seconds
+    # Rounded first, so 59.97s reads "1m 00s", never "60.0s".
+    if ([math]::Round($Time.TotalSeconds, 1) -lt 60) { return '{0:F1}s' -f $Time.TotalSeconds }
+    $seconds = [int][math]::Round($Time.TotalSeconds)
+    return '{0}m {1:00}s' -f [math]::Floor($seconds / 60), ($seconds % 60)
 }
 
 # Report how long the task that just ended took. The next one starts now.
 function Write-Took {
     param([string]$Task)
-    $now = Get-Date
+    $now = $script:clock.Elapsed
     Write-Output "time:     $Task took $(Format-Elapsed ($now - $script:taskStartedAt))"
     $script:taskStartedAt = $now
 }
@@ -244,9 +247,16 @@ function Write-Took {
 function Stop-With {
     param([int]$Code)
     Write-Output ''
-    Write-Output "Total time: $(Format-Elapsed ((Get-Date) - $script:startedAt))"
+    Write-Output "Total time: $(Format-Elapsed $script:clock.Elapsed)"
     $global:LASTEXITCODE = $Code
     exit $Code
+}
+
+# An unexpected error still ends with the time taken.
+trap {
+    Write-Output ''
+    Write-Output "FAILED: $_"
+    Stop-With -Code 1
 }
 
 # ---------------------------------------------------------------------------
@@ -383,6 +393,7 @@ if (-not (Test-Path $BinaryPath)) {
         }
 
         Write-Failure "no binary at $BinaryPath." $remedy
+        Write-Took 'checking the binary'
         Stop-With -Code 1
     }
 }
@@ -452,6 +463,7 @@ if ($existing.Count -gt 0) {
             'Pass -Stop to close them first, or -Screenshot will capture the'
             'existing window rather than the one this run starts.'
         )
+        Write-Took 'checking for a running instance'
         Stop-With -Code 1
     }
 }
