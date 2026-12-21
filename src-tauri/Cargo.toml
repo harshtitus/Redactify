@@ -123,7 +123,7 @@ chrono = { version = "0.4", features = ["serde"] }
 # which the `.onnx` models cannot be loaded at all.
 [features]
 default = ["ocr"]
-ocr = ["dep:ocrs", "dep:rten"]
+ocr = ["dep:ocrs", "dep:rten", "dep:rten-imageproc", "dep:rten-tensor"]
 # Write recovery containers in format 4 (suite RCS-1). OFF by default: TRD 1.4
 # RFV-07 keeps the format 4 writer disabled until the independent
 # cryptographic review is recorded (TRD 48.5.1). Format 4 is always
@@ -151,6 +151,15 @@ features = ["onnx"]
 # takes an `rten::Model`, and a second copy of `rten` at another version is a
 # different type, so a mismatch would not compile.
 [dependencies.rten]
+version = "0.26"
+optional = true
+
+# The types `rten` and `ocrs` pass around; both already depend on these two.
+[dependencies.rten-imageproc]
+version = "0.26"
+optional = true
+
+[dependencies.rten-tensor]
 version = "0.26"
 optional = true
 

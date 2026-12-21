@@ -97,7 +97,7 @@ flowchart TB
         Pipe["engine::pipeline::run_pipeline<br/>load → detect type → adapter → extract → match →<br/>resolve overlaps → apply → sanitise metadata → write → verify"]
         Eng["engine/<br/>matcher · normalize · overlap · replacement<br/>candidates · labelling · residual · semantic"]
         Fmt["formats/ adapters<br/>pdf · docx · xlsx · pptx · text · csv · json<br/>markdown · html · image"]
-        OCR["formats/ocr.rs<br/>ocrs + rten + bundled models<br/>(Cargo feature ocr, default on)"]
+        OCR["formats/ocr.rs, ocr_detect.rs<br/>PP-OCRv6 tiny + ocrs on rten, bundled models<br/>(Cargo feature ocr, default on)"]
         Ph["placeholder/ · reconciliation/ · restoration/"]
         Rec["recovery/ + crypto/<br/>AES-256-GCM, key from Argon2id<br/>format 3 written; 1–4 read<br/>format 4 writer behind feature recovery-v4 (off)"]
         Ver["verification/<br/>re-open output, rescan, report"]
@@ -142,7 +142,7 @@ flowchart TB
 | PDF rehydration only | `pdfium-render` — PDFium is loaded at run time from `src-tauri/pdfium/`, not linked |
 | OOXML / archives | `zip` |
 | Text formats | `csv`, `html5ever` (HTML), plain adapters for TXT/JSON/Markdown |
-| Images + OCR | `image` (PNG/JPEG/TIFF/BMP/GIF), `ocrs` (vendored, patched for per-character confidence) on `rten` |
+| Images + OCR | `image` (PNG/JPEG/TIFF/BMP/GIF), `ocrs` (vendored, patched for per-character confidence) on `rten`; the PP-OCRv6 tiny model finds the text (D-171) |
 | Matching | `regex`, `fancy-regex` (look-arounds), `unicode-normalization`, `rust-stemmers` |
 | Crypto | `aes-gcm`, `argon2`, `sha2`, `hkdf`, `hmac`, `rand`, `zeroize` |
 

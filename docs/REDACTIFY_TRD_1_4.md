@@ -296,7 +296,7 @@ Version 1.4 also extends detection. The existing presets are regular-expression 
 | Pattern matching | `fancy-regex`, `regex` |
 | PDF stream filters | `flate2`, `weezl` (70.1) |
 | Text handling | `unicode-normalization`, `encoding_rs`, `rust-stemmers` |
-| Images and OCR | `image`, `ocrs` (vendored), `rten` |
+| Images and OCR | `image`, `ocrs` (vendored), `rten`, `rten-imageproc`, `rten-tensor`; PP-OCRv6 tiny text detector (34) |
 | Encryption and hashing | AES-GCM, Argon2 and SHA-2 crates (49 to 51) |
 | Errors, paths, time | `thiserror`, `dunce`, `chrono` |
 | Multi-literal search for literal rules and reference lists (59.6) | `aho-corasick` |
@@ -524,6 +524,7 @@ formats/json_format.rs     JSON adapter
 formats/markdown.rs        Markdown adapter
 formats/mod.rs             Format adapters
 formats/ocr.rs             The bundled OCR engine
+formats/ocr_detect.rs      Finding the text in an image with the PP-OCRv6 tiny detector (34)
 formats/pdf.rs             PDF adapter
 formats/pdf_rehydrate.rs   PDF adapter for rehydration (PDFium)
 formats/pdf_filters.rs     Decoding PDF stream filters for the verification raw scan
@@ -2051,8 +2052,12 @@ pub struct OcrWord {
 **Current behaviour.** OCR is the bundled `ocrs` engine (Cargo feature `ocr`, on by
 default) with its models in `src-tauri/models/`; it is invoked for standalone
 images (`formats/image.rs`, `formats/ocr.rs`) and for scanned PDF pages (29).
-`OcrWord` matches the model above. The image is decoded and passed to the engine
-unchanged: the preprocessing stage (rotation correction, scaling, contrast
+`OcrWord` matches the model above. The PP-OCRv6 tiny model finds the text
+(`formats/ocr_detect.rs`, D-171), and `ocrs` groups it into lines and reads it. Both
+models run locally in `rten`. The detector sees a page with its long side at 1280
+pixels, a strip at up to 4000 pixels, and never an enlarged image. Every use of OCR
+shares this step: manual rules, candidate detection (59), and pictures in Office
+documents. The decoded image is otherwise not altered: the preprocessing stage (rotation correction, scaling, contrast
 adjustment, noise reduction) is deferred (DEF-7). OCR honours the job's
 `CancelToken` (`recognise_with_cancel`). The single switch is `Settings.ocr_enabled`
 (56).

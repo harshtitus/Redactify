@@ -1,6 +1,7 @@
 //! The bundled OCR engine (TRD sections 2.1, 34-34).
 //!
-//! `ocrs` runs two ONNX models through `rten`, in process: no system library,
+//! Two ONNX models run through `rten`, in process: PP-OCRv6 tiny finds the text
+//! ([`super::ocr_detect`]) and `ocrs` reads it. No system library,
 //! no separate install and no network at build or run time. TRD section 2.1
 //! makes a locally bundled OCR engine a core capability, and TRD section 34
 //! requires the text inside an image to be read, so a value in one is redacted
@@ -20,7 +21,7 @@ use crate::formats::image::OcrWord;
 use crate::models::BoundingBox;
 
 /// The text-detection model's file name.
-const DETECTION_MODEL: &str = "text-detection.onnx";
+const DETECTION_MODEL: &str = "text-detection-ppocrv6-tiny.onnx";
 /// The text-recognition model's file name.
 const RECOGNITION_MODEL: &str = "text-recognition.onnx";
 
@@ -94,25 +95,32 @@ fn model_dir() -> Option<PathBuf> {
     )
 }
 
+/// The two models: where the text is, and what it says.
+#[cfg(feature = "ocr")]
+struct Engine {
+    detector: rten::Model,
+    reader: ocrs::OcrEngine,
+}
+
 /// The process-wide engine, built on first use.
 ///
 /// Building it loads ~12 MB of models and takes far longer than reading one
 /// image, so it must not happen per image. A failure is cached too: retrying a
 /// load that cannot succeed would make every image pay for it.
 #[cfg(feature = "ocr")]
-fn engine() -> Option<&'static ocrs::OcrEngine> {
-    static ENGINE: std::sync::OnceLock<Option<ocrs::OcrEngine>> = std::sync::OnceLock::new();
+fn engine() -> Option<&'static Engine> {
+    static ENGINE: std::sync::OnceLock<Option<Engine>> = std::sync::OnceLock::new();
     ENGINE
         .get_or_init(|| {
             let dir = model_dir()?;
-            let detection = rten::Model::load_file(dir.join(DETECTION_MODEL)).ok()?;
+            let detector = rten::Model::load_file(dir.join(DETECTION_MODEL)).ok()?;
             let recognition = rten::Model::load_file(dir.join(RECOGNITION_MODEL)).ok()?;
-            ocrs::OcrEngine::new(ocrs::OcrEngineParams {
-                detection_model: Some(detection),
+            let reader = ocrs::OcrEngine::new(ocrs::OcrEngineParams {
                 recognition_model: Some(recognition),
                 ..Default::default()
             })
-            .ok()
+            .ok()?;
+            Some(Engine { detector, reader })
         })
         .as_ref()
 }
@@ -204,26 +212,26 @@ fn recognise_with_engine_cancel(
     // Check cancellation before detection
     cancel.check()?;
 
-    let Ok(input) = engine.prepare_input(source) else {
+    let Ok(input) = engine.reader.prepare_input(source) else {
         return Ok(Vec::new());
     };
 
     // Check cancellation before detection
     cancel.check()?;
 
-    let Ok(word_rects) = engine.detect_words(&input) else {
+    let Some(text_boxes) = super::ocr_detect::detect(&engine.detector, &rgb) else {
         return Ok(Vec::new());
     };
 
     // Check cancellation before line finding
     cancel.check()?;
 
-    let line_rects = engine.find_text_lines(&input, &word_rects);
+    let line_rects = engine.reader.find_text_lines(&input, &text_boxes);
 
     // Check cancellation before recognition
     cancel.check()?;
 
-    let Ok(lines) = engine.recognize_text(&input, &line_rects) else {
+    let Ok(lines) = engine.reader.recognize_text(&input, &line_rects) else {
         return Ok(Vec::new());
     };
 
@@ -236,15 +244,17 @@ fn recognise_with_engine_cancel(
             }
             // The bounding rect's right and bottom edges are exclusive, so the
             // box is (left, top) plus (width, height) in image pixels -- the
-            // same space `ImageAdapter` fills in.
+            // same space `ImageAdapter` fills in. A box may start a pixel or two
+            // outside the image; only the part inside it is kept.
             let rect = word.bounding_rect();
+            let (left, top) = (rect.left().max(0), rect.top().max(0));
             words.push(OcrWord {
                 text,
                 bounds: BoundingBox {
-                    x: rect.left() as f32,
-                    y: rect.top() as f32,
-                    width: rect.width() as f32,
-                    height: rect.height() as f32,
+                    x: left as f32,
+                    y: top as f32,
+                    width: (rect.right() - left) as f32,
+                    height: (rect.bottom() - top) as f32,
                 },
                 confidence: word_confidence(word.confidence()),
             });
@@ -293,8 +303,8 @@ mod tests {
         );
     }
 
-    /// A washed-out, blurred copy of the same word makes the recogniser emit
-    /// uncertain fragments. Their scores must fall below the high band and
+    /// A washed-out, blurred copy of the same word with a pale strip across its
+    /// letters makes the recogniser emit uncertain fragments. Their scores must fall below the high band and
     /// differ from the clean word's score, so the three bands are reachable.
     #[test]
     #[cfg(feature = "ocr")]
@@ -303,6 +313,12 @@ mod tests {
         let mut grey = clean.to_luma8();
         for pixel in grey.pixels_mut() {
             pixel.0[0] = 120 + pixel.0[0] / 3;
+        }
+        for (_, _, pixel) in grey
+            .enumerate_pixels_mut()
+            .filter(|p| (35..50).contains(&p.1))
+        {
+            pixel.0[0] = 205;
         }
         let faded = image::DynamicImage::ImageLuma8(image::imageops::blur(&grey, 2.5));
 
@@ -424,6 +440,70 @@ mod tests {
             "the box must be non-empty and start inside the image, got {:?}",
             word.bounds
         );
+    }
+
+    /// `text_image("proposal")` drawn `height` pixels tall at each place.
+    #[cfg(feature = "ocr")]
+    fn page_of_words(size: (u32, u32), height: u32, places: &[(u32, u32)]) -> DynamicImage {
+        let word = test_support::text_image("proposal").to_luma8();
+        let width = word.width() * height / word.height();
+        let word =
+            image::imageops::resize(&word, width, height, image::imageops::FilterType::Triangle);
+        let mut page = GrayImage::from_pixel(size.0, size.1, Luma([255]));
+        for &(x, y) in places {
+            image::imageops::replace(&mut page, &word, i64::from(x), i64::from(y));
+        }
+        DynamicImage::ImageLuma8(page)
+    }
+
+    /// How many words at `places` were read, each inside its own box.
+    #[cfg(feature = "ocr")]
+    fn read_at(words: &[OcrWord], height: u32, places: &[(u32, u32)]) -> usize {
+        places
+            .iter()
+            .filter(|&&(x, y)| {
+                words.iter().any(|word| {
+                    let (cx, cy) = (
+                        word.bounds.x + word.bounds.width / 2.0,
+                        word.bounds.y + word.bounds.height / 2.0,
+                    );
+                    word.text == "proposal"
+                        && (x as f32..(x + 4 * height) as f32).contains(&cx)
+                        && (y as f32..(y + height) as f32).contains(&cy)
+                })
+            })
+            .count()
+    }
+
+    /// An A4 page at 200 dpi holding small text: every word on it is found. A
+    /// detector that shrinks the page to a small fixed size misses some, and a
+    /// missed word is a value left in the file.
+    #[test]
+    #[cfg(feature = "ocr")]
+    fn every_small_word_on_a_full_page_is_found() {
+        let places: Vec<(u32, u32)> = (0..30)
+            .flat_map(|row| (0..5).map(move |column| (120 + column * 290, 120 + row * 70)))
+            .collect();
+        let page = page_of_words((1654, 2339), 30, &places).to_rgb8();
+        let engine = engine().expect("the engine");
+        let boxes = super::super::ocr_detect::detect(&engine.detector, &page).expect("boxes");
+        for (x, y) in places {
+            // `text_image` draws the word 4 times as wide as it is high.
+            let middle = rten_imageproc::Point::from_yx(y as f32 + 15.0, x as f32 + 60.0);
+            assert!(
+                boxes.iter().any(|found| found.contains(middle)),
+                "no box around the word at {x}, {y}"
+            );
+        }
+    }
+
+    /// A long, low strip keeps its height, or its text would be unreadable.
+    #[test]
+    #[cfg(feature = "ocr")]
+    fn a_wide_strip_is_read_from_end_to_end() {
+        let places: Vec<(u32, u32)> = (0..10).map(|column| (40 + column * 390, 20)).collect();
+        let words = recognise(&page_of_words((3960, 80), 40, &places));
+        assert_eq!(read_at(&words, 40, &places), places.len());
     }
 
     #[test]

@@ -239,7 +239,7 @@ fn adjacent_values_in_one_operand_each_get_a_whole_tag() {
         ("F2", format!("[({line})] TJ"), "GB29 NWBK @ @ @ 19 ok."),
         (
             "F2",
-            format!("[(GB29 NW)3(BK 60)-4(16 13)5(31 92)2(68 19 ok.)] TJ"),
+            "[(GB29 NW)3(BK 60)-4(16 13)5(31 92)2(68 19 ok.)] TJ".to_string(),
             "GB29 NWBK @ @ @ 19 ok.",
         ),
         ("F1", format!("{} Tj", hex(line)), "GB29 NWBK @ @ @ 19 ok."),

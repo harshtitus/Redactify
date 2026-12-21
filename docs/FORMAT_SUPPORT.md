@@ -101,14 +101,14 @@ Every adapter explicitly reports:
 
 ## OCR
 
-OCR is a locally bundled engine behind the `ocr` feature flag. It is **on by default** (`default = ["ocr"]` in `Cargo.toml`) because with it off the application cannot inspect an image at all and every document holding one is reported as not fully sanitised. The engine is pure Rust (`ocrs` + `rten`), needs no system library or separate install, and never phones home. The pipeline is:
+OCR is a locally bundled engine behind the `ocr` feature flag. It is **on by default** (`default = ["ocr"]` in `Cargo.toml`) because with it off the application cannot inspect an image at all and every document holding one is reported as not fully sanitised. The engine is pure Rust (`ocrs` + `rten`, with the PP-OCRv6 tiny model finding the text, D-171), needs no system library or separate install, and never phones home. The pipeline is:
 
 ```text
 Image decode → pre-processing (rotation/scale/contrast/noise) → OCR
 → text + bounding boxes → rule matching → pixel-level image redaction
 ```
 
-**Status (TRD 1.4 §34, §35):** pre-processing (rotation/scale/contrast/noise) is not implemented (DEF-7); the decoded image is passed to the engine unchanged. Confidence bands (High ≥ 0.90, Medium ≥ 0.75, Low < 0.75) are implemented: the vendored, patched `ocrs` reports per-word scores (D-41).
+**Status (TRD 1.4 §34, §35):** pre-processing (rotation/scale/contrast/noise) is not implemented (DEF-7); the image is only scaled down for the text detector (long side 1280 pixels). Pages tilted by about 5 degrees or more are read poorly. Confidence bands (High ≥ 0.90, Medium ≥ 0.75, Low < 0.75) are implemented: the vendored, patched `ocrs` reports per-word scores (D-41).
 
 ## Rehydration support (TRD 1.4 §37.5)
 

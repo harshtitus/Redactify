@@ -89,10 +89,17 @@ dependencies; the application code does not use them directly.
 |---|---|---|
 | `ocrs` 0.13 | Locally bundled OCR engine (TRD §2.1, §34) | MIT or Apache-2.0. Pure Rust: no system library, no vcpkg, no separate install. The build uses the vendored, patched copy in `src-tauri/vendor/ocrs` (`[patch.crates-io]`), which adds per-character confidence. |
 | `rten` 0.26 | ONNX runtime used by `ocrs` | MIT or Apache-2.0. Pinned to the minor version `ocrs` 0.13 uses: a second `rten` would be a different type and would not compile. |
+| `rten-imageproc` 0.26, `rten-tensor` 0.26 | Rotated boxes and arrays for the text detector (`formats/ocr_detect.rs`) | MIT or Apache-2.0. Already in the graph through `ocrs`; now also used directly. |
 
-The models `src-tauri/models/text-detection.onnx` and
-`src-tauri/models/text-recognition.onnx` are in the repository and ship with the
-app (`bundle.resources` in `tauri.conf.json`). Nothing is downloaded at build or
+| Model in `src-tauri/models/` | Purpose | Licence and source |
+|---|---|---|
+| `text-detection-ppocrv6-tiny.onnx` (1.8 MB) | Finds the text in an image (D-171) | Apache-2.0, PaddlePaddle, `PP-OCRv6_tiny_det_onnx` |
+| `text-recognition.onnx` | Reads each line | CC-BY-SA-4.0, the `ocrs` project |
+
+Hashes, links and the licence text are in `src-tauri/models/README.md`. The models
+are in the repository and ship with the app (`bundle.resources` in
+`tauri.conf.json`). A folder named by `REDACTIFY_OCR_MODELS` must hold both files
+under these names. Nothing is downloaded at build or
 run time for OCR. Recognition is Latin-script only.
 
 ### Build-time crates (`[build-dependencies]`)

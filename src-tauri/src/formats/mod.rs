@@ -14,6 +14,8 @@ pub mod image;
 pub mod json_format;
 pub mod markdown;
 pub mod ocr;
+#[cfg(feature = "ocr")]
+mod ocr_detect;
 pub mod pdf;
 mod pdf_filters;
 mod pdf_forms;

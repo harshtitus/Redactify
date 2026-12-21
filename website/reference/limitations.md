@@ -29,5 +29,6 @@ description: "What Redactify cannot do: content no rule describes, PDF layout an
 - **Word metadata.** Revision number, timestamps and page and word counts are
   kept.
 - **Word preview** is a close likeness, not Word's exact layout.
-- **OCR** reads Latin-script text only, and can misread poor scans.
+- **OCR** reads Latin-script text only, and can misread poor scans. Scan pages
+  straight: a visibly tilted page is read less well.
 - **Platform.** The app is built and tested on Windows only.

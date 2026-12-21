@@ -361,8 +361,9 @@ rows are covered and checked (3 marked MISSING).
 ### OCR
 
 OCR is behind the `ocr` Cargo feature, which is **on by default**. It uses the
-pure-Rust `ocrs` engine with `rten`, and the two ONNX models in
-`src-tauri/models/` are bundled with the app. No system OCR install is needed
+pure-Rust `ocrs` engine with `rten`. PP-OCRv6 tiny finds the text and the `ocrs`
+model reads it; both ONNX models, in
+`src-tauri/models/`, are bundled with the app. No system OCR install is needed
 and no network service is called. Recognition is Latin-script only.
 
 To build without OCR:

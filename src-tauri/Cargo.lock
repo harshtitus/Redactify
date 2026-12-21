@@ -3418,6 +3418,8 @@ dependencies = [
  "rand 0.8.8",
  "regex",
  "rten",
+ "rten-imageproc",
+ "rten-tensor",
  "rust-stemmers",
  "serde",
  "serde_json",
