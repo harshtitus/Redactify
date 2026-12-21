@@ -644,6 +644,7 @@ code {
 
 .rule {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   border: 1px solid var(--color-border);
@@ -654,10 +655,6 @@ code {
 
 /* A rule that also matches inside other words (D-76): the note wraps onto
    its own line under the rule. */
-.rule--with-note {
-  flex-wrap: wrap;
-}
-
 .rule__note {
   flex-basis: 100%;
   display: flex;
@@ -709,12 +706,32 @@ code {
   color: var(--color-muted);
 }
 
+/* The title wraps, so it is always readable; only a very long pattern is cut
+   off, and its tooltip has the rest. */
 .rule__pattern {
   min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-weight: 600;
+}
+
+/* On a preset card the title keeps room beside the badges and buttons, which
+   wrap below it instead of squeezing it. */
+.rule > .rule__pattern {
+  flex: 1 1 8rem;
+}
+
+.rule__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.rule__badges:not(:empty) {
+  margin-top: 0.25rem;
 }
 
 .rule__pattern--disabled {

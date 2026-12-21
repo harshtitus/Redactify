@@ -19,10 +19,12 @@ import type { RedactionRule } from "../../types/rules";
 /**
  * What a rule is shown as. A rule added from a candidate has an empty pattern
  * on this side, because its value stays in the backend (DEV-1, D-86), so its
- * name is shown instead.
+ * name is shown instead. A preset rule is shown by name too: its pattern is a
+ * long regular expression the user did not write.
  */
-function shownPattern(rule: RedactionRule): string {
-  return rule.pattern !== "" ? rule.pattern : rule.name;
+function shownTitle(rule: RedactionRule): string {
+  const byName = rule.pattern === "" || rule.id.startsWith("preset:");
+  return byName && rule.name !== "" ? rule.name : rule.pattern;
 }
 
 interface RuleListFilters {
@@ -100,41 +102,43 @@ export function RuleList({ filters = {} }: RuleListProps = {}): JSX.Element {
           const found = matchCounts.get(rule.id) ?? 0;
           const partial = partialWordMatches(rule, previewTexts);
           return (
-            <li key={rule.id} className="rule rule--with-note">
+            <li key={rule.id} className="rule">
               <input
                 type="checkbox"
                 className="switch"
                 checked={rule.enabled}
                 onChange={() => void toggleRule(rule.id)}
-                aria-label={`Enable ${shownPattern(rule)}`}
+                aria-label={`Enable ${shownTitle(rule)}`}
               />
               <span className="rule__info">
                 <span
                   className={`rule__pattern${rule.enabled ? "" : " rule__pattern--disabled"}`}
-                  title={shownPattern(rule)}
+                  title={rule.pattern || rule.name}
                 >
-                  {shownPattern(rule)}
+                  {shownTitle(rule)}
                 </span>
                 <span className="rule__sub">
                   {rule.match_type} • {rule.category}
                 </span>
-              </span>
-              {rule.match_type === "preset" && <span className="rule__badge">preset</span>}
-              {rule.case_sensitive && <span className="rule__badge">Aa</span>}
-              {rule.whole_word && <span className="rule__badge">word</span>}
-              {/*
-              The label is what a reader will see in the output, so it is shown
-              here rather than only in the editor. A rule with no label writes a
-              bare `[RDT]`, and the absence is worth making visible.
-            */}
-              {rule.label !== null && rule.label !== "" && (
-                <span
-                  className="rule__badge rule__badge--label"
-                  title={`Written as [RDT-${rule.label}-0001] (with the default prefix)`}
-                >
-                  {rule.label}
+                <span className="rule__badges">
+                  {rule.match_type === "preset" && <span className="rule__badge">preset</span>}
+                  {rule.case_sensitive && <span className="rule__badge">Aa</span>}
+                  {rule.whole_word && <span className="rule__badge">word</span>}
+                  {/*
+                  The label is what a reader will see in the output, so it is shown
+                  here rather than only in the editor. A rule with no label writes a
+                  bare `[RDT]`, and the absence is worth making visible.
+                */}
+                  {rule.label !== null && rule.label !== "" && (
+                    <span
+                      className="rule__badge rule__badge--label"
+                      title={`Written as [RDT-${rule.label}-0001] (with the default prefix)`}
+                    >
+                      {rule.label}
+                    </span>
+                  )}
                 </span>
-              )}
+              </span>
               <span className="rule__count" title="Matches found in the last scan">
                 {found}
               </span>
@@ -142,7 +146,7 @@ export function RuleList({ filters = {} }: RuleListProps = {}): JSX.Element {
                 type="button"
                 className="ghost danger"
                 onClick={() => setPendingRemoval(rule)}
-                aria-label={`Remove ${shownPattern(rule)}`}
+                aria-label={`Remove ${shownTitle(rule)}`}
               >
                 🗑
               </button>
@@ -157,7 +161,7 @@ export function RuleList({ filters = {} }: RuleListProps = {}): JSX.Element {
                     type="button"
                     className="ghost rule__note-action"
                     onClick={() => void setWholeWord(rule.id)}
-                    aria-label={`Match whole words only for ${shownPattern(rule)}`}
+                    aria-label={`Match whole words only for ${shownTitle(rule)}`}
                   >
                     Match whole words only
                   </button>
@@ -170,7 +174,7 @@ export function RuleList({ filters = {} }: RuleListProps = {}): JSX.Element {
       {pendingRemoval !== null && (
         <ConfirmDialog
           title="Remove this rule?"
-          body={`"${pendingRemoval.pattern}" will no longer be redacted. You can add it again later.`}
+          body={`"${shownTitle(pendingRemoval)}" will no longer be redacted. You can add it again later.`}
           confirmLabel="Remove"
           tone="danger"
           onConfirm={() => {

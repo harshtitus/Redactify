@@ -11,8 +11,9 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     watch: {
-      // The Rust build output is not frontend source.
-      ignored: ["**/src-tauri/**"],
+      // Not frontend source. Watching the 32,000 files of `.venv` blocks the
+      // first page load for over a minute, which fails the end-to-end tests.
+      ignored: ["**/src-tauri/**", "**/.venv/**"],
     },
   },
   build: {
