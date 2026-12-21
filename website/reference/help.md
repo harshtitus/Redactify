@@ -36,7 +36,7 @@ job needs a password of at least 12 characters, entered twice. Images and drawn
 boxes need Irreversible mode.
 
 **A tag in a PDF looks very small.** A long tag on a short value is shrunk to
-fit. Use Blank or a shorter [tag](../guides/rules-and-presets.md#replacement-tags).
+fit. Use a shorter [tag](../guides/rules-and-presets.md#replacement-tags).
 
 **Restore says the document was edited.** Expected after editing. A labelled
 reversible job can still put values back; review each one when asked.

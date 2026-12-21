@@ -292,15 +292,6 @@ struct TextRun {
     /// Together with the font's glyph widths this is what sizes the width a
     /// tag adds beyond the value it replaced.
     font_size: Option<f32>,
-    /// Byte span of the `x` operand of the absolute `Tm` that positioned this
-    /// run, relative to the whole stream.
-    ///
-    /// A tag is longer than the value it replaced, so the text that follows it
-    /// on the same line must move right by the width the tag adds. The move is
-    /// written into the `Tm` operands themselves, which is what this span
-    /// locates. A run positioned only by `Td` chains carries the governing
-    /// `Tm`'s span anyway: rewriting that `Tm` moves the whole line.
-    tm: Option<TmSpan>,
     /// Whether the pen was explicitly positioned before this run was shown.
     ///
     /// A generator splits words across separately positioned fragments (each
@@ -347,19 +338,32 @@ struct TextRun {
     ctm: [f32; 6],
 }
 
-/// The absolute `Tm` that positioned a run.
+/// An operator that sets where the next line of text starts.
 #[derive(Debug, Clone, Copy)]
-struct TmSpan {
-    /// The matrix values.
+struct LinePosition {
+    kind: PositionKind,
+    /// The text matrix once the operator has run.
     values: [f32; 6],
-    /// The font size in effect at this `Tm`. A superscript fragment is drawn
+    /// The font size in effect at the operator. A superscript fragment is drawn
     /// at a smaller size and raised above the line's baseline, so the size is
     /// what separates a superscript on the line from a genuinely different
     /// line when a reflow decides what moves.
     font_size: Option<f32>,
-    /// Byte span of the `x` operand in the stream. Several operands share one
-    /// `Tm`, so this span also identifies it when a reflow deduplicates.
+    /// Byte span of the `x` operand in the stream. Empty for `T*`, which has
+    /// none: it marks where a move would be inserted.
     x_span: (usize, usize),
+    /// The text object (`BT` ... `ET`) the operator belongs to.
+    block: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PositionKind {
+    /// `Tm`: the position does not depend on what came before.
+    Absolute,
+    /// `Td`/`TD`: relative to the start of the current line.
+    Relative,
+    /// `T*`: the next line, at the current line's x.
+    NextLine,
 }
 
 /// The outcome of writing one tag into the stream.
@@ -409,16 +413,12 @@ struct TagWrite {
     refitted: bool,
 }
 
-/// The line geometry one tag's write moved, recovered at restore time so the
-/// move can be undone.
-///
-/// It mirrors the `TagWrite` fields `reflow_line_starts` reads, so the inverse
-/// pass applies exactly to the operands the forward pass moved: the same line
-/// test, the same line-start test, and the same "not before the tag" test.
+/// How far one tag moves the text after it on its line. Redaction applies it
+/// and restore applies it negated, through the same [`reposition`].
 #[derive(Debug, Clone, Copy)]
-struct RestoreShift {
-    /// Byte offset of the tag's own text-showing operator in the redacted
-    /// stream. A `Tm` at or before it positioned the tag's operand or
+struct LineShift {
+    /// Byte offset of the tag's own text-showing operator in the stream the
+    /// positions were read from. One at or before it positioned the tag or
     /// something earlier, so this tag did not move it.
     operator_offset: usize,
     /// The line the value was drawn on: the y of the line and the x of its
@@ -1058,9 +1058,9 @@ impl PdfAdapter {
                                     Some(Object::Array(widths)) => widths.clone(),
                                     _ => continue,
                                 },
-                                _ => continue,
+                                _ => Vec::new(),
                             };
-                            let widths: Vec<f32> = widths_object
+                            let mut widths: Vec<f32> = widths_object
                                 .iter()
                                 .filter_map(|o| match *o {
                                     Object::Integer(v) => Some(v as f32),
@@ -1068,11 +1068,18 @@ impl PdfAdapter {
                                     _ => None,
                                 })
                                 .collect();
-                            if widths.is_empty() {
-                                continue;
-                            }
-                            let first_char =
+                            let mut first_char =
                                 font.get(b"FirstChar").and_then(Object::as_i64).unwrap_or(0) as u32;
+                            if widths.is_empty() {
+                                // The standard fonts may leave `/Widths` out
+                                // (ISO 32000-1, 9.6.2.2): every reader knows
+                                // them. A composite font has no simple widths.
+                                let Some(standard) = standard_widths(font) else {
+                                    continue;
+                                };
+                                widths = standard;
+                                first_char = 32;
+                            }
                             let missing_width =
                                 font.get(b"MissingWidth")
                                     .and_then(Object::as_i64)
@@ -1863,6 +1870,21 @@ fn fallback_for(
     Some(FallbackResolution::Standard14(font))
 }
 
+/// The widths of codes 32..=126 for a simple font with no `/Widths`, which a
+/// reader draws in a standard font. `None` for a composite or drawn font.
+fn standard_widths(font: &lopdf::Dictionary) -> Option<Vec<f32>> {
+    let subtype = font.get(b"Subtype").ok().and_then(name_str)?;
+    if !matches!(subtype, "Type1" | "TrueType" | "MMType1") {
+        return None;
+    }
+    let base_font = font.get(b"BaseFont").ok().and_then(name_str)?;
+    if base_font.to_ascii_lowercase().contains("courier") {
+        return Some(vec![600.0; 95]);
+    }
+    let standard = FallbackFont::closest_to(base_font);
+    Some(standard.widths.iter().map(|&w| f32::from(w)).collect())
+}
+
 /// The `/BaseFont` name of the font a run is drawn in, when known.
 ///
 /// A write records it so the substitution warning can pair the font that
@@ -2254,6 +2276,20 @@ fn collect_content(
     stream: &[u8],
     image_xobjects: &BTreeMap<String, bool>,
 ) -> (Vec<TextRun>, Vec<PlacedImage>) {
+    let (runs, images, _) = scan_content(stream, image_xobjects);
+    (runs, images)
+}
+
+/// Every operator that positions a line of text, in stream order.
+fn line_positions(stream: &[u8]) -> Vec<LinePosition> {
+    scan_content(stream, &BTreeMap::new()).2
+}
+
+fn scan_content(
+    stream: &[u8],
+    image_xobjects: &BTreeMap<String, bool>,
+) -> (Vec<TextRun>, Vec<PlacedImage>, Vec<LinePosition>) {
+    let mut positions: Vec<LinePosition> = Vec::new();
     let mut runs = Vec::new();
     let mut images: Vec<PlacedImage> = Vec::new();
     let mut index = 0usize;
@@ -2266,7 +2302,6 @@ fn collect_content(
     let mut font: Option<String> = None;
     let mut font_size: Option<f32> = None;
     let mut leading: f32 = 0.0;
-    let mut tm: Option<TmSpan> = None;
     let mut positioned_since_show = false;
     let mut block = 0usize;
 
@@ -2352,10 +2387,12 @@ fn collect_content(
                     matrix = Some(new_matrix);
                     // The `x` operand is the fifth number; its byte span is
                     // what a reflow rewrite locates.
-                    tm = Some(TmSpan {
+                    positions.push(LinePosition {
+                        kind: PositionKind::Absolute,
                         values: new_matrix,
                         font_size,
                         x_span: (prefix_start + values[4].1, prefix_start + values[4].2),
+                        block,
                     });
                 }
             }
@@ -2368,18 +2405,32 @@ fn collect_content(
                     if operator == b"TD" {
                         leading = -ty;
                     }
-                    if let Some([a, b, c, d, e, f]) = matrix {
-                        matrix = Some([a, b, c, d, tx * a + ty * c + e, tx * b + ty * d + f]);
-                    }
-                    // A relative move composes from the governing absolute
-                    // `Tm`, so its span is left alone: rewriting that `Tm`
-                    // moves every `Td`-positioned run on the line with it.
+                    // `BT` starts from the identity matrix, so a `Td` with no
+                    // `Tm` before it (what LaTeX writes) is a known position.
+                    let [a, b, c, d, e, f] = matrix.unwrap_or(identity);
+                    let moved = [a, b, c, d, tx * a + ty * c + e, tx * b + ty * d + f];
+                    matrix = Some(moved);
+                    positions.push(LinePosition {
+                        kind: PositionKind::Relative,
+                        values: moved,
+                        font_size,
+                        x_span: (prefix_start + values[0].1, prefix_start + values[0].2),
+                        block,
+                    });
                 }
             }
             b"T*" => {
                 // `T*` moves to the next line using the leading.
                 if let Some([a, b, c, d, e, f]) = matrix {
-                    matrix = Some([a, b, c, d, e, f - leading]);
+                    let moved = [a, b, c, d, e - leading * c, f - leading * d];
+                    matrix = Some(moved);
+                    positions.push(LinePosition {
+                        kind: PositionKind::NextLine,
+                        values: moved,
+                        font_size,
+                        x_span: (index, index),
+                        block,
+                    });
                 }
             }
             b"TL" => {
@@ -2402,7 +2453,6 @@ fn collect_content(
                 // that is the distinction between a flowing line and separate
                 // text objects.
                 matrix = None;
-                tm = None;
                 leading = 0.0;
                 positioned_since_show = false;
                 block += 1;
@@ -2565,7 +2615,6 @@ fn collect_content(
                         ctm,
                         font: font.clone(),
                         font_size,
-                        tm,
                         positioned_before: positioned_since_show,
                         block,
                         kerning_after,
@@ -2581,7 +2630,7 @@ fn collect_content(
         index = after;
     }
 
-    (runs, images)
+    (runs, images, positions)
 }
 
 /// Text runs only: the entry point every text-only path uses.
@@ -3496,11 +3545,10 @@ fn write_tag_at_in(
         // same operand moves by this automatically, and the later `Tm`s on the
         // line are moved to match, so no glyph sits on top of another. Bounded
         // by the room measured above, so the move stays inside the page.
-        delta: if first_run.matrix.is_some() {
-            tag_width * scale - value_width
-        } else {
-            0.0
-        },
+        // Widths are in text space; the matrix scales them to the line's.
+        delta: first_run
+            .matrix
+            .map_or(0.0, |matrix| (tag_width * scale - value_width) * matrix[0]),
         refitted,
     })
 }
@@ -4003,116 +4051,137 @@ fn format_point(value: f32) -> String {
 ///
 /// A tag is written inline, so text after it in the SAME operand follows it
 /// automatically. Text after it on the same line but in a LATER operator is
-/// drawn at its own position, which does not follow the tag: the tag's glyphs
-/// would sit on top of it (or leave a gap behind it). Every absolute `Tm` on
-/// the tag's line that comes after the tag and starts at or after the tag's
-/// line start is therefore moved by the width the tag adds.
+/// drawn at its own position: left there, the tag would overlap it or leave a
+/// gap exactly as wide as the removed value, which tells a reader how long the
+/// value was.
 ///
-/// The `Tm` spans were recorded against the stream before it was rewritten, so
-/// each one is relocated by the splices that happened before it. The rewrites
-/// are applied right to left, because each rewrite changes the stream length.
-///
-/// A `Tm` positioned only by `Td` chains is not moved: its `tx` is relative to
-/// a line start recorded earlier, and moving that line start would move the
-/// tag too. The overlap such a run sees is accepted rather than guessed at.
-fn reflow_line_starts(stream: &mut Vec<u8>, runs: &[TextRun], writes: &[TagWrite]) -> usize {
-    let moves: Vec<&TagWrite> = writes.iter().filter(|write| write.delta != 0.0).collect();
-    if moves.is_empty() {
-        return 0;
-    }
+/// The positions were read before the stream was rewritten, so each one is
+/// relocated by the splices that happened before it.
+fn reflow_line_starts(
+    stream: &mut Vec<u8>,
+    positions: &[LinePosition],
+    writes: &[TagWrite],
+) -> usize {
+    let shifts: Vec<LineShift> = writes
+        .iter()
+        .filter(|write| write.delta != 0.0)
+        .map(|write| LineShift {
+            operator_offset: write.operator_offset,
+            line_y: write.line_y,
+            line_x: write.line_x,
+            line_font_size: write.line_font_size,
+            delta: write.delta,
+        })
+        .collect();
+    // An operator the write CONSUMED is skipped: a value that spans two text
+    // objects covers the operators between them, and their bytes no longer
+    // exist. Relocating one wrote the line's new x into whatever the rewritten
+    // operators put at that byte position -- `173.162TJ` on a real page.
+    let consumed: Vec<(usize, usize)> = writes
+        .iter()
+        .flat_map(|write| write.edits.iter().map(|&(from, to, _)| (from, to)))
+        .collect();
 
-    // The absolute `Tm`s the runs were positioned by, deduplicated by the byte
-    // span of their `x` operand: several operands share one `Tm`.
-    let mut tms: Vec<TmSpan> = Vec::new();
-    for run in runs {
-        let Some(tm) = run.tm else {
-            continue;
-        };
-        if tms.iter().any(|existing| existing.x_span == tm.x_span) {
-            continue;
-        }
-        tms.push(tm);
-    }
-
-    let mut edits: Vec<(usize, usize, f32)> = Vec::new();
-    for tm in &tms {
-        // Relocate the recorded span into the current stream: every splice at
-        // or before the `Tm` shifted it, and one after did not, because the
-        // edits are applied right to left.
-        //
-        // A `Tm` the write CONSUMED is skipped instead: a value that spans two
-        // text objects covers the operators between them, this `Tm` among
-        // them, and its bytes no longer exist. Relocating it wrote the line's
-        // new x into whatever the rewritten operators put at that byte
-        // position -- a kerning number gained the line coordinate
-        // `173.162TJ` glued to the array's `TJ` on a real page.
-        let consumed = writes.iter().any(|write| {
-            write
-                .edits
-                .iter()
-                .any(|(from, to, _)| *from < tm.x_span.1 && tm.x_span.0 < *to)
-        });
-        if consumed {
-            continue;
-        }
+    let mut moved = 0usize;
+    for (start, end, text) in reposition(positions, &shifts, &consumed).into_iter().rev() {
+        // Every splice at or before the position shifted it.
         let shift: isize = writes
             .iter()
             .flat_map(|write| write.edits.iter())
-            .filter(|(from, _, _)| *from <= tm.x_span.0)
+            .filter(|(from, _, _)| *from <= start)
             .map(|&(_, _, delta)| delta)
             .sum();
-        let current_start = tm.x_span.0 as isize + shift;
-        let current_end = tm.x_span.1 as isize + shift;
-        if current_start < 0 || current_end > stream.len() as isize || current_start >= current_end
-        {
+        let current_start = start as isize + shift;
+        let current_end = end as isize + shift;
+        if current_start < 0 || current_end > stream.len() as isize {
             continue;
         }
-
-        // The sum of the deltas of the tags this `Tm` follows on its line.
-        let mut move_by = 0.0f32;
-        for mv in &moves {
-            if tm.x_span.0 <= mv.operator_offset {
-                continue; // the tag's own `Tm` and everything earlier
-            }
-            // The line test must accommodate a superscript: a fragment such
-            // as the `th` of `5th` is drawn at a smaller size and raised
-            // above the line's baseline (3.96pt on a real document, against a
-            // 0.5pt tolerance), so a strict baseline comparison left it in
-            // place while the rest of the line moved and it ended up on top
-            // of the text that follows the tag. Half the larger of the two
-            // font sizes covers a superscript raise (0.33em is typical) and
-            // still excludes a genuinely different line, whose baseline sits
-            // a full line gap away (13.4pt against a 6.0pt tolerance on the
-            // same document). An unknown size is never guessed at: the
-            // strictest tolerance is used.
-            let tolerance = match (mv.line_font_size, tm.font_size) {
-                (Some(a), Some(b)) => a.max(b) * 0.5 + 0.5,
-                _ => 0.5,
-            };
-            if (mv.line_y - tm.values[5]).abs() > tolerance {
-                continue; // a different line
-            }
-            if tm.values[4] < mv.line_x {
-                continue; // before the tag on its line
-            }
-            move_by += mv.delta;
-        }
-        if move_by != 0.0 {
-            edits.push((
-                current_start as usize,
-                current_end as usize,
-                tm.values[4] + move_by,
-            ));
-        }
-    }
-
-    edits.sort_by_key(|(start, _, _)| std::cmp::Reverse(*start));
-    let mut moved = 0usize;
-    for (start, end, new_x) in edits {
-        stream.splice(start..end, format_point(new_x).into_bytes());
+        stream.splice(
+            current_start as usize..current_end as usize,
+            text.into_bytes(),
+        );
         moved += 1;
     }
     moved
+}
+
+/// The operand edits, in stream order, that move the text after each shift.
+///
+/// Only text on the shift's own line and after it moves. A `Td` is relative to
+/// the line before it, so the `Td` that leaves a moved line is corrected too:
+/// otherwise every following line would inherit the move.
+///
+/// shortcut: a `'` or `"` straight after a moved line keeps the move, because
+/// the scanner does not track the line it starts; track it there if a real
+/// file mixes them.
+fn reposition(
+    positions: &[LinePosition],
+    shifts: &[LineShift],
+    consumed: &[(usize, usize)],
+) -> Vec<(usize, usize, String)> {
+    let mut edits = Vec::new();
+    if shifts.is_empty() {
+        return edits;
+    }
+    let mut block = 0usize;
+    // The line start in the source, and where it is once the edits are made.
+    let (mut source_x, mut placed_x) = (0.0f32, 0.0f32);
+    for position in positions {
+        if position.block != block {
+            block = position.block;
+            (source_x, placed_x) = (0.0, 0.0);
+        }
+        let [a, b, _, _, x, y] = position.values;
+        let step = x - source_x;
+        source_x = x;
+        let (start, end) = position.x_span;
+        if consumed.iter().any(|(from, to)| *from < end && start < *to) {
+            continue;
+        }
+
+        let move_by: f32 = shifts
+            .iter()
+            .filter(|shift| {
+                // A superscript such as the `th` of `5th` is drawn smaller and
+                // raised (3.96pt on a real document) but belongs to the line.
+                // Half the larger font size covers that and still excludes the
+                // next line, a full gap away. An unknown size is never guessed.
+                let tolerance = match (shift.line_font_size, position.font_size) {
+                    (Some(a), Some(b)) => a.max(b) * 0.5 + 0.5,
+                    _ => 0.5,
+                };
+                start > shift.operator_offset
+                    && (shift.line_y - y).abs() <= tolerance
+                    && x >= shift.line_x
+            })
+            .map(|shift| shift.delta)
+            .sum();
+
+        if position.kind == PositionKind::Absolute {
+            if move_by != 0.0 {
+                edits.push((start, end, format_point(x + move_by)));
+            }
+            placed_x = x + move_by;
+            continue;
+        }
+        let needed = x + move_by - placed_x;
+        // A turned line's `tx` does not run along x, so it is left alone.
+        if (needed - step).abs() < 0.01 || a == 0.0 || b != 0.0 {
+            placed_x += step;
+            continue;
+        }
+        let tx = format_point(needed / a);
+        edits.push((
+            start,
+            end,
+            match position.kind {
+                PositionKind::NextLine => format!("{tx} 0 Td "),
+                _ => tx,
+            },
+        ));
+        placed_x = x + move_by;
+    }
+    edits
 }
 
 /// Delete the data the rules cannot reach (TRD 1.4 section 29).
@@ -4834,7 +4903,7 @@ impl DocumentAdapter for PdfAdapter {
         // The text that follows each tag on its line moves by the width the
         // tag added, so the tag's glyphs never sit on top of it and no gap is
         // left behind it. Every other line keeps its own position.
-        reflow_line_starts(&mut rewritten, &runs, &writes);
+        reflow_line_starts(&mut rewritten, &line_positions(&raw), &writes);
 
         if !writes.is_empty() {
             self.write_first_stream(page_id, rewritten);
@@ -4953,7 +5022,7 @@ impl DocumentAdapter for PdfAdapter {
         let mut edits: Vec<(usize, usize, String)> = Vec::new();
         let mut used: BTreeMap<String, usize> = BTreeMap::new();
         // The line geometry each tag's write moved, so the move can be undone.
-        let mut shifts: Vec<RestoreShift> = Vec::new();
+        let mut shifts: Vec<LineShift> = Vec::new();
         for pair in pairs {
             if pair.tag.is_empty() {
                 continue;
@@ -5036,15 +5105,15 @@ impl DocumentAdapter for PdfAdapter {
                     Some(&metrics),
                 );
                 if let (Some(tag_width), Some(value_width)) = (tag_width, value_width) {
-                    let delta = tag_width - value_width;
-                    if delta != 0.0 {
-                        if let Some(matrix) = run.matrix {
-                            shifts.push(RestoreShift {
+                    if let Some(matrix) = run.matrix {
+                        let delta = (tag_width - value_width) * matrix[0];
+                        if delta != 0.0 {
+                            shifts.push(LineShift {
                                 operator_offset: run.array_id,
                                 line_y: matrix[5],
                                 line_x: matrix[4],
                                 line_font_size: Some(original_size),
-                                delta,
+                                delta: -delta,
                             });
                         }
                     }
@@ -5062,64 +5131,15 @@ impl DocumentAdapter for PdfAdapter {
             return Ok(());
         }
 
-        // Undo the reflow: every absolute `Tm` the write moved on a tag's line
-        // is moved by the negative of the total the tag added. The predicate is
-        // `reflow_line_starts`'s, negated, so exactly the operands it moved are
-        // moved back and no other line is touched.
-        if !shifts.is_empty() {
-            let value_spans: Vec<(usize, usize)> =
-                edits.iter().map(|(from, to, _)| (*from, *to)).collect();
-            // The absolute `Tm`s the runs were positioned by, deduplicated by
-            // the byte span of their `x` operand, as the forward pass did.
-            let mut tms: Vec<TmSpan> = Vec::new();
-            for run in &runs {
-                let Some(tm) = run.tm else {
-                    continue;
-                };
-                if tms.iter().any(|existing| existing.x_span == tm.x_span) {
-                    continue;
-                }
-                tms.push(tm);
-            }
-            for tm in &tms {
-                // A `Tm` inside a value's splice has no bytes left to move.
-                if value_spans
-                    .iter()
-                    .any(|(from, to)| *from < tm.x_span.1 && tm.x_span.0 < *to)
-                {
-                    continue;
-                }
-                let mut move_by = 0.0f32;
-                for shift in &shifts {
-                    if tm.x_span.0 <= shift.operator_offset {
-                        continue; // the tag's own `Tm` and everything earlier
-                    }
-                    let tolerance = match (shift.line_font_size, tm.font_size) {
-                        (Some(a), Some(b)) => a.max(b) * 0.5 + 0.5,
-                        _ => 0.5,
-                    };
-                    if (shift.line_y - tm.values[5]).abs() > tolerance {
-                        continue; // a different line
-                    }
-                    if tm.values[4] < shift.line_x {
-                        continue; // before the tag on its line
-                    }
-                    move_by -= shift.delta;
-                }
-                if move_by != 0.0 {
-                    edits.push((
-                        tm.x_span.0,
-                        tm.x_span.1,
-                        format_point(tm.values[4] + move_by),
-                    ));
-                }
-            }
-        }
+        // Undo the reflow, through the same rule that made it.
+        let value_spans: Vec<(usize, usize)> =
+            edits.iter().map(|(from, to, _)| (*from, *to)).collect();
+        edits.extend(reposition(&line_positions(&raw), &shifts, &value_spans));
 
         edits.sort_by_key(|(from, _, _)| std::cmp::Reverse(*from));
         let mut rewritten = raw.clone();
         for (from, to, replacement) in edits {
-            if to > rewritten.len() || from >= to {
+            if to > rewritten.len() || from > to {
                 return Err(RedactifyError::RecoveryHashMismatch);
             }
             rewritten.splice(from..to, replacement.into_bytes());
@@ -5493,10 +5513,11 @@ mod tests {
         tag: &str,
         metrics: Option<&BTreeMap<String, FontMetrics>>,
     ) -> bool {
+        let positions = line_positions(stream);
         let Some(write) = write_tag_at(stream, runs, start, end, tag, metrics) else {
             return false;
         };
-        reflow_line_starts(stream, runs, &[write]);
+        reflow_line_starts(stream, &positions, &[write]);
         true
     }
 
@@ -5923,13 +5944,11 @@ mod tests {
         assert!(runs.is_empty() || !runs[0].text.contains("Hello"));
     }
 
-    /// A run carries the absolute `Tm` span a reflow rewrite locates.
+    /// The absolute `Tm` span a reflow rewrite locates is recorded.
     #[test]
     fn a_run_carries_the_absolute_tm_span_the_reflow_rewrites() {
         let stream = b"BT /F3 9.96 Tf 1 0 0 1 99.264 798 Tm [(header)] TJ ET".to_vec();
-        let runs = collect_text_runs(&stream);
-
-        let tm = runs[0].tm.expect("a Tm span");
+        let tm = line_positions(&stream)[0];
         assert_eq!(tm.values, [1.0, 0.0, 0.0, 1.0, 99.264, 798.0]);
         // The span points at the `99.264` operand itself.
         let x_text = std::str::from_utf8(&stream[tm.x_span.0..tm.x_span.1]).expect("utf-8");

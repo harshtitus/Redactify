@@ -60,15 +60,6 @@ interface SettingsStore {
    * whole run, not a property of any single rule.
    */
   replacementMode: ReplacementMode;
-  /**
-   * Whether the user chose a replacement mode, as opposed to it being the
-   * factory default.
-   *
-   * Only an explicit choice is sent with a job: with no mode the backend
-   * applies the format-aware default, so a PDF keeps its layout-preserving
-   * blank (TRD section 51c). Sending the factory default would override that.
-   */
-  replacementModeExplicit: boolean;
   /** What a labelled tag starts with (TRD section 35.2). Persisted. */
   labelPrefix: string;
   /** The current theme (TRD section 46). */
@@ -141,7 +132,6 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   ocrEnabled: false,
   formatOptions: DEFAULT_FORMAT_OPTIONS,
   replacementMode: DEFAULT_REPLACEMENT_MODE,
-  replacementModeExplicit: false,
   labelPrefix: DEFAULT_LABEL_PREFIX,
   theme: "system",
 
@@ -173,9 +163,6 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
           loaded.settings.default_redaction_tag,
           loaded.settings.label_prefix ?? DEFAULT_LABEL_PREFIX,
         ),
-        // A persisted mode that is not the factory default is an override, so
-        // it is sent; the factory default is not, so a PDF keeps its blank.
-        replacementModeExplicit: (loaded.settings.default_replacement_mode ?? "fixed") !== "fixed",
         // A missing value keeps the previous behaviour rather than flipping a
         // user's choice: the settings file predates both fields.
         caseSensitiveDefault: loaded.settings.case_sensitive_default ?? false,
@@ -198,7 +185,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   setReplacementTag: (replacementTag) => set({ replacementTag }),
 
   setReplacementMode: (replacementMode) => {
-    set({ replacementMode, replacementModeExplicit: true });
+    set({ replacementMode });
     // Persisted as a bare mode name, because the settings file has nowhere to
     // put a per-job tag or a fill character (TRD section 46).
     void get().save({

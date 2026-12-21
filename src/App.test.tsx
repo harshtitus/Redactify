@@ -453,7 +453,6 @@ describe("App", () => {
       backendLabelPrefix = "REDACTED";
       useSettingsStore.setState({
         replacementMode: { kind: "labelled", prefix: "REDACTED" },
-        replacementModeExplicit: true,
       });
       useDocumentStore.setState({
         sourcePath: "/tmp/TEST_FILE.txt",
@@ -552,20 +551,23 @@ describe("App", () => {
   });
 
   /**
-   * The factory default is not a choice. Sending it would override the
-   * backend's format-aware default, so a PDF would lose its layout-preserving
-   * blank (TRD section 51c).
+   * The panel shows a mode from the start, so that is the mode the job runs
+   * with. A PDF used to be blanked while the panel showed the fixed tag (D-165).
    */
   // Requirement: UI-002
   // Technique: boundary_value_analysis
   // Oracle: Independent - verifies IPC payload via mock, not app detector
-  test("UI-002: omits the replacement mode when the user has not chosen one", async () => {
+  test("UI-002: a PDF job sends the mode and tag the panel shows", async () => {
     act(() => {
-      useSettingsStore.setState({ mode: "irreversible", replacementModeExplicit: false });
+      backendSaveDestination = "/tmp/OUT.pdf";
+      useSettingsStore.setState({
+        mode: "irreversible",
+        replacementMode: { kind: "fixed", value: "[RDT]" },
+      });
       useDocumentStore.setState({
-        sourcePath: "/tmp/TEST_FILE.txt",
-        fileName: "TEST_FILE.txt",
-        fileType: "txt",
+        sourcePath: "/tmp/TEST_FILE.pdf",
+        fileName: "TEST_FILE.pdf",
+        fileType: "pdf",
       });
       useRuleStore.setState({
         activeRules: [
@@ -601,6 +603,11 @@ describe("App", () => {
     });
     render(<App />);
 
+    expect(screen.getByRole("radio", { name: /fixed tag/i })).toBeChecked();
+    const tag = screen.getByLabelText(/^Replacement Tag/);
+    // The saved settings have loaded, so they cannot overwrite the edit.
+    await waitFor(() => expect(tag).toHaveValue("[REDACTED]"));
+    fireEvent.change(tag, { target: { value: "[GONE]" } });
     fireEvent.click(screen.getByRole("button", { name: "Convert File" }));
     // Irreversible jobs ask for explicit consent first (UI spec section 27).
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -609,7 +616,9 @@ describe("App", () => {
       const call = invokeMock.mock.calls.find(([command]) => command === "apply_redactions");
       expect(call, "apply_redactions was never called").toBeDefined();
       const args = call?.[1] as { request?: Record<string, unknown> } | undefined;
-      expect(args?.request).not.toHaveProperty("replacement_mode");
+      expect(args?.request).toMatchObject({
+        replacement_mode: { kind: "fixed", value: "[GONE]" },
+      });
     });
   });
 

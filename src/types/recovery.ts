@@ -157,7 +157,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ocr_language: "eng",
   theme: "system",
   default_output_directory: null,
-  default_replacement_mode: "fixed",
+  default_replacement_mode: "labelled",
   case_sensitive_default: false,
   show_match_evidence: false,
   format_options: DEFAULT_FORMAT_OPTIONS,

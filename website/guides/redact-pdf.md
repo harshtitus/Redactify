@@ -10,12 +10,16 @@ and the output is checked to confirm it.
 
 ## Text
 
-Add rules and convert. PDFs use **Blank** replacement by default: each removed
-character becomes a space, so the line stays where it was. You can choose a
-[tag](rules-and-presets.md#replacement-tags) instead. A tag wider than its value
-is shrunk and the line re-flowed; if the PDF's font cannot draw the tag, a
-look-alike font is used. The verification report lists every line adjusted and
-font substituted.
+Add rules and convert. Each value is replaced by the
+[tag](rules-and-presets.md#replacement-tags) selected under **Replacement
+mode**, and the rest of the line closes up around it, so the gap does not show
+how long the value was. If the PDF's font cannot draw the tag, a look-alike font
+is used. The verification report lists every line adjusted and font substituted.
+
+!!! warning "Some lines can still hint at the length"
+    A line that filled the full text width ends early after a long value is
+    removed, or gets a smaller tag after a short one. Boxes painted over scanned
+    text are the size of the text, and **Blank** keeps the exact length.
 
 ## Signatures, photos and anything else: draw a box
 

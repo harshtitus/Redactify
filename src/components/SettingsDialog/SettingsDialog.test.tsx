@@ -21,7 +21,6 @@ const mockState = {
   ocrEnabled: false,
   formatOptions: {},
   replacementMode: { kind: "fixed" },
-  replacementModeExplicit: false,
   labelPrefix: "RDT",
   theme: "system",
   setReplacementTag: vi.fn(),

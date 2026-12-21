@@ -429,7 +429,7 @@ impl Default for Settings {
             // explicitly (for example `[REDACTED]` from an earlier version)
             // keeps it; only the default changes.
             default_redaction_tag: crate::engine::replacement::DEFAULT_TAG.to_string(),
-            default_replacement_mode: DefaultReplacementMode::Fixed,
+            default_replacement_mode: DefaultReplacementMode::Labelled,
             default_mode: RedactionMode::Irreversible,
             ocr_enabled: true,
             ocr_language: "eng".to_string(),
@@ -515,6 +515,15 @@ mod tests {
             json.matches("ocr_enabled").count(),
             1,
             "exactly one ocr_enabled key may be written: {json}"
+        );
+    }
+
+    /// D-166: a new installation starts with labelled tags.
+    #[test]
+    fn the_default_settings_use_labelled_tags() {
+        assert_eq!(
+            Settings::default().default_replacement_mode,
+            DefaultReplacementMode::Labelled
         );
     }
 

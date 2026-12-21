@@ -68,7 +68,7 @@ Threat IDs refer to the threat model in `docs/SECURITY_MODEL.md` (there is no se
 | UI State model | §29 | `src/stores/` | `ui:App.test.tsx` | Explicit typed states |
 | UI Layout | §28 | `src/components/` | `ui:*` component tests | Required panels present |
 | UI Accessibility | §30 | `src/components/` | `ui:*` (labels, roles) | Semantic labels; no accessible-name violations |
-| Replacement modes | §13, 38.1 | `engine/replacement.rs`, `commands/redaction.rs` | `engine::replacement::tests`, `commands::redaction::tests` | Fixed/Labelled/Blank work; Fixed default |
+| Replacement modes | §13, 38.1 | `engine/replacement.rs`, `commands/redaction.rs` | `engine::replacement::tests`, `commands::redaction::tests` | Fixed/Labelled/Blank work; Labelled default in the app (D-166) |
 | Overlap precedence | §12 | `engine/overlap.rs`, `engine/pipeline.rs::match_segments` | `engine::overlap::tests`, `engine::pipeline::tests` | Deterministic; per-segment resolution |
 | Labelled redaction | §49.1 | `engine/labelling.rs` | `engine/labelling::tests`, `e2e` | Labelled tags correct and unique per document |
 | Labelled spec | `REDACTIFY_LABELLED_REDACTION_SPEC.md` | `engine/labelling.rs` | `e2e` probes | Tag format `[RDT-<LABEL>-<NNNN>]` (TRD 1.4 section 40.2) |

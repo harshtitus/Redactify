@@ -102,14 +102,17 @@ pub fn validate_identifier(identifier: &str, config: &PlaceholderConfig) -> Resu
             "the placeholder identifier does not start with the configured prefix".to_string(),
         ));
     };
-    let mut segments = rest.split(separator);
-    let category = segments
-        .next()
-        .ok_or_else(|| invalid("the placeholder identifier has no category segment"))?;
-    let sequence = segments
-        .next()
+    // The sequence is the last segment: a label such as `AU-POSTCODE` holds
+    // the separator itself.
+    let (category, sequence) = rest
+        .rsplit_once(separator)
         .ok_or_else(|| invalid("the placeholder identifier has no sequence segment"))?;
-    if segments.next().is_some() {
+    // `PERSON-0001-9` is a finished identifier with something added, not a
+    // label: a written sequence is never shorter than the configured width.
+    let continued = category
+        .rsplit_once(separator)
+        .is_some_and(|(_, last)| !last.is_empty() && last.chars().all(|c| c.is_ascii_digit()));
+    if continued && sequence.len() < config.sequence_width {
         return Err(invalid("the placeholder identifier has too many segments"));
     }
     if !is_valid_category(category) {

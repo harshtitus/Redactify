@@ -95,7 +95,6 @@ export function App(): JSX.Element {
   const replacementTag = useSettingsStore((state) => state.replacementTag);
   const mode = useSettingsStore((state) => state.mode);
   const replacementMode = useSettingsStore((state) => state.replacementMode);
-  const replacementModeExplicit = useSettingsStore((state) => state.replacementModeExplicit);
   const formatOptions = useSettingsStore((state) => state.formatOptions);
   const outputDirectory = useSettingsStore((state) => state.outputDirectory);
   const loadSettings = useSettingsStore((state) => state.load);
@@ -405,7 +404,6 @@ export function App(): JSX.Element {
       password,
       replacementTag,
       replacementMode,
-      replacementModeExplicit,
       formatOptions,
       setOutputPath,
       asJob,

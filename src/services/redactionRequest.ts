@@ -17,6 +17,11 @@ export function buildRedactionRequest(
     document_id: sourcePath,
     mode: settings.mode,
     replacement_tag: settings.replacementTag,
+    // Always the mode the panel shows, with the tag as last edited (D-165).
+    replacement_mode:
+      settings.replacementMode.kind === "fixed"
+        ? { kind: "fixed", value: settings.replacementTag }
+        : settings.replacementMode,
     output_path: outputPath,
     // Sent only for a reversible job. An irreversible run writes no
     // container, so it has no use for the value and must not receive one.
@@ -28,12 +33,6 @@ export function buildRedactionRequest(
     residual_warnings_enabled: settings.settings.residual_warnings_enabled ?? true,
     residual_name_threshold: settings.settings.residual_name_threshold ?? 2,
   };
-  // Sent only when the user chose a mode. With no mode the backend applies
-  // the format-aware default, so a PDF keeps its layout-preserving blank
-  // (TRD section 51c).
-  if (settings.replacementModeExplicit) {
-    request.replacement_mode = settings.replacementMode;
-  }
   // The placeholder format travels with the job; the backend validates it
   // and never trusts the interface to decide what a valid identifier is.
   // The prefix is the one the labelled mode carries -- the user's

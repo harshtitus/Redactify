@@ -7,6 +7,8 @@
 
 import { MatchType, ReplacementMode, RedactionMode } from "./common";
 import type { RedactionRule } from "./rules";
+import { DEFAULT_SETTINGS } from "./recovery";
+import { DEFAULT_REPLACEMENT_MODE } from "./redaction";
 // Technique: equivalence_partitioning
 // Oracle: Independent - verifies output via independent text comparison
 // Technique: equivalence_partitioning
@@ -70,6 +72,14 @@ describe("Redaction Types", () => {
     expect("fixed" as ReplacementMode["kind"]).toBe("fixed");
     expect("labelled" as ReplacementMode["kind"]).toBe("labelled");
     expect("blank" as ReplacementMode["kind"]).toBe("blank");
+  });
+
+  // Requirement: RED-001 (D-166)
+  // Technique: equivalence_partitioning
+  // Oracle: Independent - the owner's decision, not derived from the code
+  test("RED-001: a new installation starts with labelled tags", () => {
+    expect(DEFAULT_REPLACEMENT_MODE).toEqual({ kind: "labelled", prefix: "RDT" });
+    expect(DEFAULT_SETTINGS.default_replacement_mode).toBe("labelled");
   });
 
   // Requirement: RED-001

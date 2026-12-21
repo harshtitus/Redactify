@@ -228,15 +228,18 @@ export type ReplacementMode =
 /** TRD 1.4 sections 38.1 and 56: the default fixed tag. */
 export const DEFAULT_REPLACEMENT_TAG = "[RDT]";
 
+/** The prefix a labelled tag starts with unless the user sets another. */
+export const DEFAULT_LABEL_PREFIX = "RDT";
+
 /**
  * The mode a new session starts in.
  *
- * Fixed, because it is the least surprising: a reader sees a stable
- * `[RDT]` regardless of what was removed (TRD section 35.1).
+ * Labelled (D-166): the reader sees what kind of value was removed, and which
+ * mentions are the same one.
  */
 export const DEFAULT_REPLACEMENT_MODE: ReplacementMode = {
-  kind: "fixed",
-  value: DEFAULT_REPLACEMENT_TAG,
+  kind: "labelled",
+  prefix: DEFAULT_LABEL_PREFIX,
 };
 
 /**
@@ -289,12 +292,10 @@ export interface RedactionRequest {
    */
   ocr_enabled: boolean;
   /**
-   * How each match is replaced. Optional, and omitted unless the user chose a
-   * mode: when it is absent the backend applies the format-aware default, so a
-   * PDF keeps its layout-preserving blank (TRD section 51c). The labelled
+   * How each match is replaced: the mode the panel shows (D-165). The labelled
    * prefix travels inside the mode rather than in a field of its own.
    */
-  replacement_mode?: ReplacementMode;
+  replacement_mode: ReplacementMode;
   /**
    * The placeholder identifier format for an AI-assisted job
    * (TRD 1.3 section 40.2). Sent only in the AI-assisted mode; the backend
@@ -306,9 +307,6 @@ export interface RedactionRequest {
   /** Times a surviving name-like value must appear before it is flagged. */
   residual_name_threshold?: number;
 }
-
-/** The prefix a labelled tag starts with unless the user sets another. */
-export const DEFAULT_LABEL_PREFIX = "RDT";
 
 /** Empty, or at most 32 ASCII letters, digits and hyphens (TRD section 35.2). */
 export function isValidLabelPrefix(prefix: string): boolean {

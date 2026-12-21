@@ -34,9 +34,9 @@ click **Reload** on the *Presets* tab. Limits are in
 
 | Mode | What is written | Use it for |
 |---|---|---|
-| **Fixed** (default) | `[RDT]` | Revealing nothing about what was removed |
-| **Labelled** | `[RDT-<LABEL>-0001]` | Readers or AI tools that need the kind of value, and that two mentions are the same |
-| **Blank** (PDF default) | One space per character | Keeping the layout exactly |
+| **Fixed** | `[RDT]` | Revealing nothing about what was removed |
+| **Labelled** (default) | `[RDT-<LABEL>-0001]` | Readers or AI tools that need the kind of value, and that two mentions are the same |
+| **Blank** | One space per character | Keeping the layout exactly. Shows how long each value was |
 
 In labelled mode the same value always gets the same number. A rule without a
 label uses `ENTITY`. The `RDT` prefix can be changed in Settings. Every mode

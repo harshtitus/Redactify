@@ -259,7 +259,9 @@ export function RedactionPanel({
       {changesLayout && (
         <p className="notice notice--warning" role="status">
           This PDF is rewritten in place, so a line that had a value replaced will change its
-          spacing or font size. The verification report lists every line affected.
+          spacing or font size. The verification report lists every line affected. If the line
+          filled the full text width, the gap left at its end can still hint at how long the value
+          was.
         </p>
       )}
 

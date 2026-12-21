@@ -187,7 +187,7 @@ the commands in `README.md`.
 
 The complete attack surface is:
 
-- 19 Tauri commands (`src-tauri/src/lib.rs`);
+- 48 Tauri commands (`src-tauri/src/lib.rs`);
 - the document parsers for TXT, CSV, JSON, Markdown, HTML, PDF, DOCX, XLSX,
   PPTX, TIFF, JPEG, PNG;
 - the `.rcpt` recovery container parser;

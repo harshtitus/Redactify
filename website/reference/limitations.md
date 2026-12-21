@@ -16,6 +16,9 @@ description: "What Redactify cannot do: content no rule describes, PDF layout an
   file would exceed 256 MiB is refused.
 - **PDF layout.** A tag wider than the value it replaces is shrunk and the line
   re-flowed. Long tags on short values can come out small.
+- **PDF value length.** On a line that filled the full text width, the space
+  left at the end, or a shrunken tag, can hint at how long the removed value
+  was. Painted boxes on scans and Blank mode show it directly.
 - **PDF fonts.** If the embedded font cannot draw a tag, a look-alike font that
   is not embedded is used.
 - **PDF metadata.** Matched values in document information and bookmarks are

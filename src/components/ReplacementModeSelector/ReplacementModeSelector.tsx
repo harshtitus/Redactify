@@ -33,7 +33,7 @@ const MODES: ReadonlyArray<{
   {
     name: "blank",
     label: "Blank out, preserving length",
-    hint: "Each matched character becomes a space, so the layout is unchanged.",
+    hint: "Each matched character becomes a space, so the layout is unchanged. Shows how long the removed text was, which can help someone guess it.",
   },
 ];
 

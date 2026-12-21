@@ -9,7 +9,7 @@ This page summarises status. The TRD is normative; where they differ, the TRD wi
 ## What is shipped (release 1)
 
 - Two redaction modes: Irreversible Sanitisation, and Reversible + Encrypted Recovery (TRD §38).
-- Replacement modes `fixed` (default `[RDT]`), `labelled` (`[RDT-<LABEL>-<NNNN>]`, one number per distinct value, one global counter) and `blank` (the PDF default) (TRD §38.1).
+- Replacement modes `fixed` (`[RDT]`), `labelled` (the default for a new installation, D-166; `[RDT-<LABEL>-<NNNN>]`, one number per distinct value, one global counter) and `blank` (TRD §38.1). The app always sends the mode the panel shows (D-165); the backend still falls back to `blank` for a PDF request that names no mode.
 - Formats: PDF, DOCX, XLSX, PPTX, TXT, CSV/TSV, JSON, Markdown, HTML, PNG, JPEG, TIFF, BMP, GIF, with 20 extensions in all (TRD §24). OCR for images and scanned PDF pages through the bundled, patched `ocrs`, with per-word confidence bands (TRD §34, §35).
 - Recovery: format 3 is written for every reversible job. Formats 1 to 4 are read. The format 4 writer and migration are built behind the Cargo feature `recovery-v4`, off until the independent cryptographic review (TRD §43.2, §48.5).
 - Exact restoration of every format. Rehydration of a returned document for DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX and XLSX (D-116, D-128): reconciliation, decisions, a separate output and re-verification (TRD §44 to §46). Original images and document-property parts are restored for DOCX, PPTX and XLSX (TRD §43.4).

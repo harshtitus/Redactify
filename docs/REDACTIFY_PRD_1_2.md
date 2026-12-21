@@ -864,7 +864,7 @@ OS standard app config path: Redactify/ with settings.json, presets.json, custom
 {
   "schema_version": 1,
   "default_redaction_tag": "[RDT]",
-  "default_replacement_mode": "fixed",
+  "default_replacement_mode": "labelled",
   "default_label_prefix": "REDACTED",
   "default_mode": "irreversible",
   "ocr_enabled": true,

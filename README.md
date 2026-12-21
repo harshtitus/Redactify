@@ -74,8 +74,9 @@ synthetic.
 - Auto-Detect: a review tab that proposes likely sensitive values (structured
   identifiers, value shapes and contextual cues) for you to select and turn
   into rules.
-- Replacement modes: `Fixed` (`[RDT]` by default, configurable), `Labelled`
-  (`[RDT-<LABEL>-<NNNN>]`, prefix configurable) and `Blank` (space fill, PDF default).
+- Replacement modes: `Labelled` (the default, `[RDT-<LABEL>-<NNNN>]`, prefix
+  configurable), `Fixed` (`[RDT]`, configurable) and `Blank` (space fill, which
+  keeps the value's length). A PDF job uses the mode the panel shows.
 - Reversible redaction: sanitised output plus an encrypted `.rcpt`
   recovery container (AES-256-GCM, Argon2id), with password-protected
   restoration and integrity verification. Available in every replacement mode,

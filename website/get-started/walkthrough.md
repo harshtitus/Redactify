@@ -64,8 +64,9 @@ or tick *Match whole words only*.
 
 ## Step 4: Choose what replaces each value
 
-Under **Replacement mode**, choose a fixed tag (`[RDT]`), a labelled tag
-(`[RDT-NAME-0001]`, best for AI tools), or blank spaces that keep the layout.
+Under **Replacement mode**, keep the labelled tag (`[RDT-NAME-0001]`, the
+default and best for AI tools), or choose a fixed tag
+(`[RDT]`) or blank spaces that keep the layout.
 Then click **Redacted** above the preview to see the document exactly as it
 will be saved.
 
