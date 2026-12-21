@@ -13,7 +13,7 @@ content or paths.
 | Group | Commands |
 |---|---|
 | Document | `open_document`, `analyse_document`, `close_document`, `get_document_preview`, `read_original_docx`, `build_redacted_preview`, `render_redacted_page` |
-| Rules and presets | `validate_rule`, `add_rule`, `set_rules`, `list_rules`, `load_presets`, `*_custom_preset`, `inspect_preset_file`, `trust_preset_file`, `untrust_preset_hash`, `suggest_label`, `scan_candidates` |
+| Rules and presets | `validate_rule`, `add_rule`, `set_rules`, `list_rules`, `load_presets`, `open_presets_folder`, `*_custom_preset`, `inspect_preset_file`, `trust_preset_file`, `untrust_preset_hash`, `suggest_label`, `scan_candidates` |
 | Reference lists | `import_reference_list`, `clear_reference_list`, `list_reference_lists`, `get_match_evidence` |
 | Redaction jobs | `scan_document`, `apply_redactions`, `cancel_job`, `get_job_status`, `list_jobs`, `save_redacted_document`, `verify_redaction` |
 | Drawn boxes | `set_manual_regions`, `clear_manual_regions`, `render_page_preview` |

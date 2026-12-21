@@ -30,7 +30,8 @@ Boxes work only in an irreversible job.
 ## Scanned pages
 
 Text on scanned pages is read by OCR on your PC and painted out of the page
-image. See [images and scanned pages](file-types.md#images-and-scanned-pages).
+image. Only single words are matched there: draw a box over a number written
+with spaces. See [images and scanned pages](file-types.md#images-and-scanned-pages).
 
 ## Metadata
 

@@ -41,6 +41,11 @@ export function loadPresets(): Promise<PresetCollection> {
   return call<PresetCollection>("load_presets");
 }
 
+/** Show the folder of the user's words files in the system's file manager. */
+export function openPresetsFolder(): Promise<void> {
+  return call<void>("open_presets_folder");
+}
+
 /** Persist a user-defined preset. Built-in presets are refused by the backend. */
 export function saveCustomPreset(name: string, rules: RedactionRule[]): Promise<void> {
   return call<void>("save_custom_preset", { name, rules });

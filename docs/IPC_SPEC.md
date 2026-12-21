@@ -22,6 +22,7 @@ Every command is invoked through the Tauri IPC system and is subject to the capa
 | `set_rules` | Replace the entire active rule set |
 | `list_rules` | List the currently registered rules |
 | `load_presets` | Return the built-in presets as a JSON structure |
+| `open_presets_folder` | Show the folder of the user's words files in the system's file manager (D-172) |
 | `save_custom_preset` | Store a custom preset (name → rule list) |
 | `list_custom_presets` | List the names of all custom presets |
 | `delete_custom_preset` | Delete a custom preset (PRD FR-015) |
@@ -48,7 +49,7 @@ Every command is invoked through the Tauri IPC system and is subject to the capa
 | `clear_manual_regions` | Empty the drawn regions for a document (D-143) |
 | `render_page_preview` | Render one page as a PNG for drawing regions (D-143) |
 
-The application registers exactly these 48 commands (`src-tauri/src/lib.rs`, `generate_handler!`; TRD 1.4 §8), counted from the code on 2026-12-20.
+The application registers exactly these 49 commands (`src-tauri/src/lib.rs`, `generate_handler!`; TRD 1.4 §8), counted from the code on 2026-12-22.
 
 ## Command Details
 
@@ -72,7 +73,7 @@ The application registers exactly these 48 commands (`src-tauri/src/lib.rs`, `ge
   - `UNSUPPORTED_FILE_TYPE`
   - `INVALID_DOCUMENT`
   - `CORRUPTED_DOCUMENT`
-  - `PATH_NOT_PERMITTED` (if the path is outside the authorised root)
+  - `PATH_NOT_PERMITTED` (if the path is outside the authorised root; the shipped app never sets one, so this and every "within the authorised root" below is not in effect yet, see STATUS "Known faults" 9)
   - `IO_ERROR` (underlying filesystem error)
 - **Permissions**: Requires that the path be within the root authorised via the file picker (or previously set root). The command itself does not add new permissions; it relies on the existing authorised root stored in the session.
 - **Sensitive data crosses IPC?** No. The response contains only metadata and warnings; no original document text is included.
@@ -212,6 +213,14 @@ The application registers exactly these 48 commands (`src-tauri/src/lib.rs`, `ge
 - **Sensitive data crosses IPC?** No. The presets contain only non‑sensitive patterns and labels.
 - **Cancellation**: N/A.
 - **Progress events**: None.
+
+### open_presets_folder
+
+- **Purpose**: Show the folder of the user's words files in the system's file manager (TRD §59.8, D-172). The folder is created if it is missing.
+- **Request**: none. The frontend cannot name a folder.
+- **Response**: none.
+- **Errors**: `IO_ERROR` when the folder cannot be created or the file manager cannot be started.
+- **Sensitive data crosses IPC?** No.
 
 ### save_custom_preset
 

@@ -31,10 +31,10 @@ operations (spec §3.2). All sensitive processing occurs in Rust.
 
 | Control | Implementation | Verified by |
 |---|---|---|
-| Least-privilege capability | `capabilities/default.json` grants `core:default`, window set-title/close, webview devtools toggle and the dialog plugin only. No shell, http, process or filesystem permission is granted. | Python source_review capability review; `tauri build` schema validation |
-| Exposed command surface | Only the 48 commands listed in `src-tauri/src/lib.rs::run()` (`generate_handler!`; TRD 1.4 §8). | `lib.rs` review |
+| Least-privilege capability | `capabilities/default.json` grants `core:default`, window set-title/close and the dialog plugin only. No shell, http, process or filesystem permission is granted. | Python source_review capability review; `tauri build` schema validation |
+| Exposed command surface | Only the 49 commands listed in `src-tauri/src/lib.rs::run()` (`generate_handler!`; TRD 1.4 §8). | `lib.rs` review |
 | Frontend input re-validated in Rust | Every command re-validates paths and payloads; `validate_path` runs again on each call. | `commands::tests::rejects_traversal`, `rejects_nul_byte`, `rejects_path_outside_root` |
-| No arbitrary shell execution | Nothing in the crate links a shell/process API; React cannot invoke one. | Source review |
+| No arbitrary shell execution | The backend starts one program: the system's file manager, by its full path, with the presets folder as its only argument (`open_presets_folder`, D-172). React sends no path or argument, and no shell is used. | `commands::rules::presets_folder` test; the line carries a `source-review: justified` marker the owner approved (2026-12-22) |
 | Restrictive CSP | `tauri.conf.json` sets `default-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'`. Prototype pollution is mitigated by `freezePrototype: true`. No `dangerousDisableAssetCspModification`. | Source review; config review |
 | Offline operation | Nothing links an HTTP client. CSP `connect-src` permits only `self`, `ipc:` and `http://ipc.localhost`. | `scripts/verify-offline.ps1`; network-activity review |
 
@@ -42,7 +42,7 @@ operations (spec §3.2). All sensitive processing occurs in Rust.
 
 | Control | Implementation | Verified by |
 |---|---|---|
-| Path validation | `commands::validate_path` / `validate_output_path` reject `..` traversal components, NUL bytes and paths outside the user-authorised root (the directory the user selected through the file picker). | `commands::tests` |
+| Path validation | `commands::validate_path` / `validate_output_path` reject `..` traversal components and NUL bytes. They also reject paths outside `session.allowed_root` when one is set, but only tests set it: **the shipped app does not confine paths to a folder** (STATUS "Known faults", 9). | `commands::tests` |
 | No unintended overwrite | Output paths are validated separately; writing over the open input document is refused. | `engine::pipeline::tests::writing_over_the_input_is_refused` |
 | Temporary files | Created through `tempfile`; the storage layer removes them on drop. | `storage::tests::temp_file_is_removed_on_drop` |
 | File signature validation | Detection uses leading-byte signatures, not extensions alone (PRD 5.2). | `formats::text::tests::rejects_binary_content`; registry tests |
@@ -157,7 +157,7 @@ the commands in `README.md`.
 
 | ID | Threat | Impact | Mitigation | Verification |
 |---|---|---|---|---|
-| T-01 | Path traversal: a crafted path or document path component escapes the authorised directory | Arbitrary file read/write | `validate_path` / `validate_output_path` reject `..`, NUL bytes and outside-root paths on every command | `commands::tests::rejects_traversal`, `rejects_nul_byte`, `rejects_path_outside_root` |
+| T-01 | Path traversal: a crafted path or document path component escapes the authorised directory | Arbitrary file read/write | `validate_path` / `validate_output_path` reject `..` and NUL bytes on every command; outside-root paths only when a root is set, which the shipped app never does | `commands::tests::rejects_traversal`, `rejects_nul_byte`, `rejects_path_outside_root` |
 | T-02 | Malformed document exploits the format parser | Memory unsafety, arbitrary code execution | Rust (memory-safe) parsers; a parser failure is reported as `CorruptedDocument`, never a text fallback | `tests/fixtures/malicious/` regression corpus; registry tests |
 | T-03 | Decompression bomb (deeply nested or oversized ZIP/DOCX/XLSX/PPTX) | Resource exhaustion, denial of service | Bounded resource usage and configured size limits (`ResourceLimitExceeded`); ZIP structure validated before parsing | Malformed-file tests; `tests/fixtures/malicious/` |
 | T-04 | Invalid JSON imported as rules, presets or settings | Unsafe configuration, disabled security controls | Every imported JSON is validated against a versioned schema; incompatible schemas are rejected safely; `validate_settings` refuses a value that would weaken a security control | `commands::rules::tests`, `commands::settings::tests`, `formats::json_format::tests::invalid_json_is_rejected` |
@@ -187,7 +187,7 @@ the commands in `README.md`.
 
 The complete attack surface is:
 
-- 48 Tauri commands (`src-tauri/src/lib.rs`);
+- 49 Tauri commands (`src-tauri/src/lib.rs`);
 - the document parsers for TXT, CSV, JSON, Markdown, HTML, PDF, DOCX, XLSX,
   PPTX, TIFF, JPEG, PNG;
 - the `.rcpt` recovery container parser;

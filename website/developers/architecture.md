@@ -24,6 +24,8 @@ Design priorities, in order: **fidelity, maintainability, security, speed**.
   never converted.
 - **Verification is independent:** it reopens the written file and runs the
   rules again.
+- **OCR:** the PP-OCRv6 tiny model finds text in an image and the `ocrs` model
+  reads it. Both are bundled and run in `rten`, in the app's own process.
 - **Two engines:** only the Rust crate and React frontend ship. The Python
   package in `redactify/` shares no code with it and serves as an independent
   check in the tests.

@@ -35,7 +35,7 @@ NSIS and WebView2; the app itself never uses the network.
 | Commands the frontend calls | `src-tauri/src/commands/`, registered in `lib.rs` |
 | A redaction job | `commands::redaction::apply_redactions` -> `RedactionRequest::resolved_replacement_mode` -> `engine::pipeline::run_pipeline` |
 | Matching, overlaps, tags | `src-tauri/src/engine/` (`matcher`, `overlap`, `replacement`, `labelling`) |
-| One file format | `src-tauri/src/formats/` (one adapter per format; OCR in `ocr.rs`) |
+| One file format | `src-tauri/src/formats/` (one adapter per format; OCR in `ocr_detect.rs` and `ocr.rs`) |
 | Recovery files and encryption | `src-tauri/src/recovery/`, `src-tauri/src/crypto/` |
 | Restoring AI-edited documents | `src-tauri/src/placeholder/`, `reconciliation/`, `restoration/` |
 | Checking the output | `src-tauri/src/verification/` |

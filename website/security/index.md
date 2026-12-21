@@ -23,7 +23,7 @@ There is no server, account, licence key or cloud service.
   installation works offline. See [install](../get-started/install.md).
 - Installers are **not code-signed**. Check them against the SHA-256 values in
   the release notes, or sign them internally before you distribute them.
-- No runtime configuration or environment variables. Per-user settings live in
+- No configuration is needed to run it. Per-user settings live in
   `%APPDATA%\Redactify` ([settings and files](../reference/settings.md)).
 
 ## Data handling
@@ -42,6 +42,9 @@ Details: [privacy](privacy.md), [security model](security-model.md),
 
 - Every job reopens its output and checks it against the rules. It cannot find
   sensitive data no rule describes, so people still need to review documents.
+- The current version has [known faults](../reference/limitations.md#known-faults-in-the-current-version),
+  some of which leave a matched value readable in pictures. Read them before you
+  deploy it.
 - Redactify applies selected controls informed by the Australian Information
   Security Manual (ISM). It is **not certified** to the ISM or any other
   scheme.

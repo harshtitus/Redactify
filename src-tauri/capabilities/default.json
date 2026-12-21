@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Least-privilege capability for the Redactify main window. Only the core runtime and the dialog/file-picker plugins are granted; no shell, process, HTTP or unbounded filesystem access is permitted, and no devtools access is granted (the frontend never toggles devtools, and a release build ships none). Every path the application touches is passed to the Rust core as an argument and validated there against the user-selected document, so the frontend never needs a filesystem permission of its own.",
+  "description": "Least-privilege capability for the Redactify main window. Only the core runtime and the dialog/file-picker plugins are granted; no shell, process, HTTP or unbounded filesystem access is permitted, and no devtools access is granted (the frontend never toggles devtools, and a release build ships none). Every path the application touches is passed to the Rust core as an argument and checked there for traversal and NUL bytes (it is not confined to a folder yet), so the frontend never needs a filesystem permission of its own.",
   "local": true,
   "windows": ["main"],
   "permissions": [

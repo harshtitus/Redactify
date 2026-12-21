@@ -16,6 +16,8 @@ import {
   trustPresetFile,
   type PresetFileInfo,
 } from "../../services/presetTrustService";
+import { openPresetsFolder } from "../../services/ruleService";
+import { useApplicationStore } from "../../stores/applicationStore";
 import { useRuleStore } from "../../stores/ruleStore";
 import type { Preset } from "../../types/rules";
 
@@ -39,6 +41,8 @@ export function PresetSelector({
   const exportPreset = useRuleStore((state) => state.exportPreset);
   const presetsFolder = useRuleStore((state) => state.presetsFolder);
   const loadPresets = useRuleStore((state) => state.loadPresets);
+  const setError = useApplicationStore((state) => state.setError);
+  const clearError = useApplicationStore((state) => state.clearError);
 
   /** The custom preset currently being renamed, if any. */
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -149,6 +153,16 @@ export function PresetSelector({
           Add your own words to a built-in preset: put <code>pii.txt</code>,{" "}
           <code>financial.txt</code>, <code>credential.txt</code>, <code>legal.txt</code> or{" "}
           <code>project.txt</code> in <code>{presetsFolder}</code>, one word or phrase per line.{" "}
+          <button
+            type="button"
+            aria-label="Open the folder of your words"
+            onClick={() => {
+              clearError();
+              void openPresetsFolder().catch(setError);
+            }}
+          >
+            Open folder
+          </button>{" "}
           <button type="button" aria-label="Reload your words" onClick={() => void loadPresets()}>
             Reload
           </button>

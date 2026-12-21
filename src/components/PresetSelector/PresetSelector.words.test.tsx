@@ -7,11 +7,17 @@
  * Synthetic data: synthetic folder and counts only
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PresetSelector } from "./PresetSelector";
 import { useRuleStore } from "../../stores/ruleStore";
+import { useApplicationStore } from "../../stores/applicationStore";
+import { openPresetsFolder } from "../../services/ruleService";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
+vi.mock("../../services/ruleService", async (original) => ({
+  ...(await original<object>()),
+  openPresetsFolder: vi.fn(),
+}));
 
 const preset = (
   id: string,
@@ -56,6 +62,20 @@ describe("own words in the preset list (D-144)", () => {
     render(<PresetSelector />);
     fireEvent.click(screen.getByRole("button", { name: /reload your words/i }));
     expect(loadPresets).toHaveBeenCalledTimes(1);
+  });
+
+  test("Open folder asks the backend, and a failure is shown (D-172)", async () => {
+    vi.mocked(openPresetsFolder).mockResolvedValueOnce(undefined);
+    render(<PresetSelector />);
+    const button = screen.getByRole("button", { name: /open the folder/i });
+    fireEvent.click(button);
+    expect(openPresetsFolder).toHaveBeenCalledWith();
+    vi.mocked(openPresetsFolder).mockRejectedValueOnce({ code: "IO_ERROR", message: "No." });
+    fireEvent.click(button);
+    await waitFor(() => expect(useApplicationStore.getState().error).not.toBeNull());
+    vi.mocked(openPresetsFolder).mockResolvedValueOnce(undefined);
+    fireEvent.click(button);
+    expect(useApplicationStore.getState().error).toBeNull();
   });
 
   test("shows no folder note when the backend gave no folder", () => {

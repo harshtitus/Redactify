@@ -15,7 +15,8 @@ This page summarises status. The TRD is normative; where they differ, the TRD wi
 - Exact restoration of every format. Rehydration of a returned document for DOCX, TXT, Markdown, CSV, JSON, HTML, PPTX, XLSX and PDF text (D-116, D-128, D-138): reconciliation, decisions, a separate output and re-verification (TRD §44 to §46). Original images and document-property parts are restored for DOCX, PPTX and XLSX (TRD §43.4).
 - Built-in presets: PII (9 rules), Financial (8), Credential (11), Legal (6) and Project (2), 36 rules in all. Custom preset save, list, delete, rename, import and export (TRD §57, §59, §60).
 - Candidate detection for review (`scan_candidates`), and residual-risk warnings W1 to W3 (TRD §3.3.1, §59.7).
-- 48 Tauri commands (TRD §8), including reference lists and match evidence (D-115), the job registry (D-123), preset trust pins (D-129) and manual regions (D-143).
+- 49 Tauri commands (TRD §8), including reference lists and match evidence (D-115), the job registry (D-123), preset trust pins (D-129) and manual regions (D-143).
+- An **Open folder** button in the Presets tab shows the folder of the user's own words files (D-172).
 - PDF text is read through its fonts, including hex strings and composite (CID) fonts, which is how browsers and many word processors write a PDF (D-168), and text inside form XObjects (D-170). Before 2026-12-21 that text was not matched, and a job could finish with nothing redacted.
 - Pushing a version tag builds the installers, hashes them and drafts the GitHub release (D-167). Not yet run on GitHub.
 - The Python engine is a reference and test engine and is **not shipped** (D-3, TRD §73).
@@ -48,6 +49,28 @@ Words read exactly, previous detector against PP-OCRv6 tiny, on rendered pages. 
 
 Finding the text takes about 0.28 s a page, up from 0.19 s. Pages tilted by about 5 degrees are read poorly by both (DEF-7).
 
+## Known faults (audit of 2026-12-22, not fixed)
+
+Each was reproduced through the command path or read in the code. Those marked TRD are where the code does not meet the TRD.
+
+| # | Fault | Where | TRD |
+|---|---|---|---|
+| 1 | In a picture with more than one match, every box after the first lands on the wrong word, or the job stops with `INVALID_DOCUMENT` | `formats/image.rs` `replace_segment`; `formats/docx.rs` `redact_image_word` | §36 |
+| 2 | OCR text is matched one word at a time, so a value with spaces is missed and the report can still pass | `formats/image.rs`, `docx.rs`, `pdf.rs` `segments` | §16, §34 |
+| 3 | Saved custom presets are not shown after a restart; saving or deleting one then overwrites the file | `commands/rules.rs` | §57 |
+| 4 | A saved literal rule comes back without its match type and case setting, so it runs as a case-sensitive pattern | `commands/rules.rs` `load_presets_impl` | §57 |
+| 5 | A restore whose output is the redacted file destroys that file | `commands/recovery.rs` | §52 |
+| 6 | XLSX: a tag in a number cell gives a workbook that openpyxl cannot read; text split by formatting inside a cell is not matched | `formats/xlsx.rs` | §31 |
+| 7 | JSON: a match in a top-level or nested list, or under a key with a dot, is refused or written to the wrong key; numbers are not searched or reported | `formats/json_format.rs` | §27 |
+| 8 | CSV: rows of different lengths make the save fail | `formats/csv_format.rs` | §26 |
+| 9 | The authorised root is never set outside tests, so paths are not confined to it | `commands/document.rs` | §8, §61 |
+| 10 | Time grows with the square of the number of matches in CSV and XLSX (8000 CSV matches: 71 s in a debug build) | `engine/pipeline.rs`, `formats/xlsx.rs` | |
+| 11 | Deleting a saved preset leaves its rules active: they are looked up after the preset is gone | `src/stores/ruleStore.ts` `deletePreset` | §57 |
+| 12 | When the OCR engine fails on one picture, the result is the same as "no text found" and is not reported | `formats/ocr.rs` | §34 |
+| 13 | A damaged `custom-presets.json` is read as empty and replaced by the next save | `storage/mod.rs` | §57 |
+| 14 | A failed save can delete a file that was already at the destination | `engine/pipeline.rs` `StagedOutput` | |
+| 15 | An exactly restored DOCX keeps the `redactify-job` marker in its custom properties; its text is identical to the original, and rehydration does strip the marker | `commands/recovery.rs` | §44 |
+
 ## Known gaps in the built-in presets (measured 2026-12-21)
 
 All five presets were run on `test.pdf`, `test.docx` and a file of 70 made-up values, and 69 were removed whole (D-169). What stays:
@@ -60,7 +83,7 @@ All five presets were run on `test.pdf`, `test.docx` and a file of 70 made-up va
 
 ## Known gap in PDF verification (measured 2026-12-21)
 
-Verification also runs the rules over embedded font data. Broad number rules, such as the postcode, match numbers there, so a job with the PII preset on a PDF with embedded fonts reports `passed: false` with a count of matches that are not text (3275 on `test.pdf`). Versions before D-168 do the same.
+Verification also runs the rules over embedded font data. Broad number rules, such as the postcode, match numbers there, so a job with the PII preset on a PDF with embedded fonts reports `passed: false` with a count of matches that are not text (3275 on `test.pdf`). Versions before D-168 do the same. XLSX and DOCX files give the same false failure, from numbers in their internal parts (435 on `test.docx`).
 
 ## Verification run on 2026-12-22
 
@@ -71,11 +94,12 @@ The steps of `.\tools\verify_all.ps1`, run in parts: the quick gate, then the Ru
 | Python syntax, cargo check, tsc, Vitest, Clippy, Rustfmt, ESLint, Prettier | pass |
 | OCR engine, quality gates, coverage audit | pass |
 | Frontend build, offline check | pass |
-| cargo test (all targets) | pass, 938 tests |
+| cargo test (all targets) | pass, 939 tests |
 | pytest | pass, 574 tests; 3 expected failures for rotated pages (DEF-7) |
 | PDF output check on `test.pdf` | pass |
 | UI end-to-end | pass, 21 tests |
-| Protected files | changed: `docs/REDACTIFY_TRD_1_4.md` only, for D-171 |
+| Release build driven through its own window on `test.pdf` and `test.docx`, all 49 commands | pass; outputs read back with pypdf, PyMuPDF and lxml: no matched word left, restored text identical |
+| Protected files | changed: `docs/REDACTIFY_TRD_1_4.md` only, for D-171, D-172 and known fault 9 |
 
 ## Commands
 

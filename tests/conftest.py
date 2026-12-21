@@ -1261,13 +1261,16 @@ LINE_COMMENT_PREFIXES = {
 # A finding on a line whose comment reads ``source-review: justified <reason>``
 # is reported with that reason instead of as an unexplained occurrence. The
 # reason must be a real sentence (at least 10 characters), and the marker is
-# honoured only for files that are not shipped in the application: CI
-# workflows legitimately run shell steps, the redactor itself must not.
+# honoured only for files that are not shipped in the application (CI
+# workflows legitimately run shell steps, the redactor itself must not), and
+# for the one shipped file the owner approved on 2026-12-22 (D-172): rules.rs
+# starts the file manager on the presets folder, with no shell and no path
+# from the frontend.
 # A marker anywhere else is itself reported by
 # test_patterns_justification_markers_are_scoped_and_explained.
 JUSTIFICATION_MARKER = re.compile(r"source-review:\s*justified\b\s*(?P<reason>.*)$")
 JUSTIFICATION_MIN_REASON = 10
-JUSTIFIABLE_PATH_PREFIXES = (".github/workflows/",)
+JUSTIFIABLE_PATH_PREFIXES = (".github/workflows/", "src-tauri/src/commands/rules.rs")
 
 
 def _relative_posix(path: Path) -> str:

@@ -608,8 +608,9 @@ def test_patterns_shell_invocation_absent_or_justified(
 
     A redaction tool has no legitimate reason to spawn a shell. Any occurrence
     is reported for review with its location, unless it carries a
-    ``source-review: justified <reason>`` comment in a non-shipped file
-    (see JUSTIFIABLE_PATH_PREFIXES in conftest).
+    ``source-review: justified <reason>`` comment in a file listed in
+    JUSTIFIABLE_PATH_PREFIXES in conftest (non-shipped files, and one
+    owner-approved shipped file, D-172).
     """
     findings = [
         finding
@@ -640,7 +641,8 @@ def test_patterns_justification_markers_are_scoped_and_explained(
     exemption.
 
     Every ``source-review: justified`` marker in reviewed source must sit in a
-    non-shipped file (JUSTIFIABLE_PATH_PREFIXES) and give a reason of at least
+    file listed in JUSTIFIABLE_PATH_PREFIXES (non-shipped files, and one
+    owner-approved shipped file, D-172) and give a reason of at least
     JUSTIFICATION_MIN_REASON characters. A marker in shipped source, or one
     with no real reason, fails here with its location.
     """

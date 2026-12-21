@@ -179,7 +179,7 @@ and error mapping into `ErrorPayload`.
 Every service function:
 
 - takes plain, owned or borrowed values — **no Tauri types** — and a `&Session`
-  that holds the authorised root, the active rule set, the in-flight jobs and
+  that holds the authorised root (never set by the shipped app, STATUS "Known faults" 9), the active rule set, the in-flight jobs and
   the recovery mappings;
 - validates its input and enforces the permission model itself
   (`validate_path` / `validate_output_path` against the session's authorised
@@ -194,7 +194,7 @@ service function correspond one to one.
 | `open_document`*, `close_document`*, `analyse_document`*, `get_document_preview`* | same | 8, 12, 61 |
 | `scan_candidates` | same | 3.3.1, 17 |
 | `add_rule`*, `validate_rule`*, `set_rules`*, `list_rules`*, `suggest_label` | same | 13, 13.1 |
-| `load_presets`*, `save_custom_preset`*, `list_custom_presets`*, `delete_custom_preset`, `rename_custom_preset`, `import_custom_preset`, `export_custom_preset` | same | 57, 59, 60 |
+| `load_presets`*, `open_presets_folder`, `save_custom_preset`*, `list_custom_presets`*, `delete_custom_preset`, `rename_custom_preset`, `import_custom_preset`, `export_custom_preset` | same | 57, 59, 60 |
 | `scan_document`*, `apply_redactions`*, `cancel_job`*, `save_redacted_document`* | same | 20, 22, 61.3 |
 | `create_recovery_file`*, `restore_document`*, `check_restore_match`, `upgrade_recovery_file`, `recovery_v4_writer_enabled` | same | 43, 44, 48.5 |
 | `reconcile_document`, `ai_assisted_restore`, `rehydrate_document` (alias) | same | 45, 46 |
@@ -206,7 +206,7 @@ service function correspond one to one.
 | `read_original_docx`*, `build_redacted_preview`*, `render_redacted_page`* | same | D-150 (IPC_SPEC) |
 | `set_manual_regions`*, `clear_manual_regions`*, `render_page_preview`* | same | D-143 (IPC_SPEC) |
 
-These 48 commands are the whole IPC surface (TRD 1.4 §8, `lib.rs` `generate_handler!`). The 1.3 conceptual
+These 49 commands are the whole IPC surface (TRD 1.4 §8, `lib.rs` `generate_handler!`). The 1.3 conceptual
 commands (`generate_placeholders`, `import_ai_modified_document`,
 `restore_ai_modified_document` and the rest) were never registered; TRD 1.4 §10
 maps them to the shipped commands.

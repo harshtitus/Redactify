@@ -24,6 +24,8 @@ extension before choosing an adapter.
 | GIF | `.gif` | `image::ImageAdapter` | `GIF87a` / `GIF89a` | Same |
 | Scanned PDF (OCR) | `.pdf` | `pdf::PdfAdapter` + OCR feature | `%PDF-` | Bundled `ocrs` engine, Cargo feature `ocr`, **on by default**; matched words are painted out of the page images (TRD 1.4 §29) |
 
+Known faults in some formats are listed in [STATUS.md](STATUS.md), "Known faults".
+
 ## Manual region redaction (D-143)
 
 Draw-a-box redaction is available for PDF and the standalone image formats only, in Irreversible Sanitisation only. A region on any other format, or in a reversible job, is refused before anything is written. Regions are fractions of the page (origin top left) and are held in memory for the open document. In a PDF, text whose glyph box meets a region and raster pixels inside it are removed and an opaque rectangle is drawn over the region. A vector drawing under a region is covered but its path data stays in the file; the verification report names each such page. A drawn region finds nothing the user did not draw. Status: specified by D-143; the TRD amendment is a draft (`docs/Reports/12122026_TRD_MANUAL_REGIONS_AMENDMENT.md`).

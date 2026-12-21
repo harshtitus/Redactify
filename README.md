@@ -460,7 +460,8 @@ directory (`Redactify/` under the platform config dir): `settings.json` and
 `%APPDATA%\Redactify\`). Recovery files are never automatically stored inside the
 configuration directory.
 
-**Your own words for the built-in presets.** The *Presets* tab shows a folder,
+**Your own words for the built-in presets.** The *Presets* tab shows a folder
+and an *Open folder* button for it,
 `%APPDATA%\Redactify\presets\` on Windows (created for you). It holds a starter
 file for each preset, `pii.txt`, `financial.txt`, `credential.txt`, `legal.txt`
 and `project.txt`, listing what that preset already finds. The built-in rules

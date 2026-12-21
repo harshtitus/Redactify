@@ -1024,13 +1024,13 @@ update_application_settings
 ```
 
 **Registered commands (normative).** The application registers exactly the
-following 48 commands (`src-tauri/src/lib.rs`, `generate_handler!`). No other
+following 49 commands (`src-tauri/src/lib.rs`, `generate_handler!`). No other
 command is reachable from the frontend. `docs/IPC_SPEC.md` gives the request and
 response shapes.
 
 | Module (`commands::`) | Command | Purpose | Section |
 |---|---|---|---|
-| `document` | `open_document` | Validate and open the user-selected document; sets the authorised root | 61 |
+| `document` | `open_document` | Validate and open the user-selected document. It shall set the authorised root; it does not yet (STATUS "Known faults", 9) | 61 |
 | `document` | `close_document` | Close the document and clear session state | 7 |
 | `document` | `analyse_document` | Report format, size and inspectable content | 11, 37.4 |
 | `document` | `get_document_preview` | Segment text for the preview. For the open source document every match of the active rules and every scanned candidate value is masked with `•` (D-87); undetected text is plain. Other paths (redacted outputs) are shown as written | 12 |
@@ -1044,6 +1044,7 @@ response shapes.
 | `rules` | `set_rules` | Replace the active rule set after validating every rule | 13 |
 | `rules` | `list_rules` | Return the active rule set | 13 |
 | `rules` | `load_presets` | Return the built-in presets with the user's own words merged in, the words folder, and each preset's word count and skip reason | 59, 59.8, 60 |
+| `rules` | `open_presets_folder` | Show the words folder in the system's file manager (D-172). Takes no path | 59.8 |
 | `rules` | `save_custom_preset` | Save the active rules as a named custom preset | 57 |
 | `rules` | `list_custom_presets` | List saved custom presets | 57 |
 | `rules` | `delete_custom_preset` | Delete a custom preset (D-32) | 57 |
@@ -4022,6 +4023,9 @@ change or remove a built-in rule.
   code, and can only add redaction.
 - The frontend shows the folder, each preset's word count or skip reason, and a
   control that reloads the words; reloading updates the words of an enabled preset.
+- A control opens the folder in the system's file manager (D-172). The backend
+  starts that one program by its full path with the folder as its only argument;
+  the frontend sends no path.
 
 # 60. Financial Presets
 
@@ -4086,7 +4090,7 @@ Format Parser Validation
 ```
 Extension mismatches shall generate warnings or rejection depending on severity.
 
-Current behaviour (D-97): a signature/extension mismatch is warned on open and in the job report (`formats::extension_mismatch_warning`). Every path from the frontend is validated in Rust before it is opened: traversal components, NUL bytes and paths outside the authorised root are refused with `PATH_NOT_PERMITTED` (`commands/mod.rs`, D-02), and an input larger than 512 MiB is refused with `RESOURCE_LIMIT_EXCEEDED`.
+Current behaviour (D-97): a signature/extension mismatch is warned on open and in the job report (`formats::extension_mismatch_warning`). Every path from the frontend is validated in Rust before it is opened: traversal components, NUL bytes and paths outside the authorised root are refused with `PATH_NOT_PERMITTED` (`commands/mod.rs`, D-02; the shipped app never sets the root, so that last check is not in effect: STATUS "Known faults", 9), and an input larger than 512 MiB is refused with `RESOURCE_LIMIT_EXCEEDED`.
 
 ## 61.1. Replacement interface
 

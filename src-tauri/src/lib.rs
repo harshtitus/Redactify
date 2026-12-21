@@ -23,8 +23,9 @@
 //! * Cryptographic primitives come from `aes-gcm` and `argon2`, never
 //!   hand-rolled (PRD SEC-012).
 //! * Matched values never reach a log, an error message or the frontend.
-//! * Every path arriving over IPC is validated against the user-selected
-//!   document before it is opened (PRD SEC-029).
+//! * Every path arriving over IPC is checked for `..` and NUL bytes before it is
+//!   opened (PRD SEC-029). It is not confined to a folder yet: nothing here sets
+//!   `Session::allowed_root`.
 
 #[cfg(test)]
 mod ai_assisted_e2e;
@@ -101,6 +102,7 @@ pub fn run() {
             commands::rules::set_rules,
             commands::rules::list_rules,
             commands::rules::load_presets,
+            commands::rules::open_presets_folder,
             commands::rules::save_custom_preset,
             commands::rules::list_custom_presets,
             commands::rules::delete_custom_preset,

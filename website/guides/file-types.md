@@ -7,15 +7,16 @@ description: "The file types Redactify redacts offline, what it searches in each
 
 Each file keeps its own structure: a spreadsheet stays a spreadsheet, JSON
 stays valid JSON. The type is recognised from the file's content, not just its
-extension. PDFs have [their own page](redact-pdf.md).
+extension. PDFs have [their own page](redact-pdf.md). Some files
+have [known faults](../reference/limitations.md#known-faults-in-the-current-version).
 
 | File | What is searched |
 |---|---|
 | Word (`.docx`) | Document text; text in pictures via OCR |
-| Excel (`.xlsx`) | Cell text in every sheet |
-| PowerPoint (`.pptx`) | Slide text |
+| Excel (`.xlsx`) | Cell text and numbers in every sheet, hidden ones too, and comments |
+| PowerPoint (`.pptx`) | Slide text, speaker notes and comments |
 | CSV, TSV | Every cell; the first row is data, not a header |
-| JSON | String values; property names only if you turn that on |
+| JSON | String values, not numbers; property names only if you turn that on |
 | Text, Markdown, HTML | The document text |
 | PNG, JPEG, TIFF, BMP, GIF | Text read by OCR |
 
@@ -27,8 +28,10 @@ blanked. Revision number, timestamps and page and word counts are kept.
 
 ## Images and scanned pages
 
-OCR runs on your PC, is on by default and reads Latin-script text. Matched text
-is painted out. Images can only be redacted **irreversibly**. For anything OCR
+OCR runs on your PC, is on by default and reads Latin-script text, including
+small print on a full page. Matched text is painted out, one word at a time: a
+value written with spaces, such as `0400 000 000`, is not found, so draw a box
+over it. Images can only be redacted **irreversibly**. For anything OCR
 can't read, such as a signature, use **Draw Boxes**. OCR can misread poor
 scans, so check the preview. If you turn OCR off in **Settings**, the app warns
 that text in images was not inspected.

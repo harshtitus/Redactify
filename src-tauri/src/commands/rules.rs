@@ -1239,6 +1239,39 @@ pub fn inspect_preset_file(
     inspect_preset_file_impl(&path).map_err(Into::into)
 }
 
+/// Tauri command: show the folder of the user's words files in the system's file
+/// manager (TRD 59.8). It takes no path, so the frontend can open no other
+/// folder.
+#[tauri::command(async)]
+pub fn open_presets_folder() -> std::result::Result<(), crate::error::ErrorPayload> {
+    open_presets_folder_impl().map_err(Into::into)
+}
+
+/// Create the words folder if it is missing and start the file manager on it.
+fn open_presets_folder_impl() -> Result<()> {
+    let folder = crate::preset_words::folder().ok_or(RedactifyError::IoError)?;
+    std::fs::create_dir_all(&folder)?;
+    file_manager(&dunce::canonicalize(&folder)?).spawn()?;
+    Ok(())
+}
+
+/// The system's file manager with `folder` as its only argument.
+fn file_manager(folder: &std::path::Path) -> std::process::Command {
+    // By full path, so a program of the same name elsewhere is never run.
+    #[cfg(windows)]
+    let program = std::path::PathBuf::from(
+        std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
+    )
+    .join("explorer.exe");
+    #[cfg(target_os = "macos")]
+    let program = "/usr/bin/open";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let program = "/usr/bin/xdg-open";
+    let mut command = std::process::Command::new(program); // source-review: justified D-172, the file manager by full path with the presets folder as its only argument
+    command.arg(folder);
+    command
+}
+
 /// Tauri command: pin a preset file's SHA-256 as trusted (TRD 59.6).
 #[tauri::command]
 pub fn trust_preset_file(
@@ -1513,5 +1546,19 @@ mod dev8_import_limits {
             rule_json(1)
         );
         assert_eq!(import(&body).unwrap_err().code(), "INVALID_DOCUMENT");
+    }
+}
+
+#[cfg(test)]
+mod presets_folder {
+    /// D-172: the program is named by its full path and gets the folder alone.
+    #[test]
+    fn the_file_manager_gets_the_folder_and_nothing_else() {
+        let folder = std::path::Path::new("some folder & more");
+        let command = super::file_manager(folder);
+        assert!(std::path::Path::new(command.get_program()).is_absolute());
+        assert_eq!(command.get_args().collect::<Vec<_>>(), [folder]);
+        #[cfg(windows)]
+        assert!(std::path::Path::new(command.get_program()).is_file());
     }
 }
