@@ -39,19 +39,145 @@ fn build(pattern: &str) -> Result<Regex> {
         .map_err(match_error)
 }
 
+/// Starting positions one match call tries in [`find_in_windows`]. Small enough
+/// that a harmless rule keeps well inside [`BACKTRACK_LIMIT`].
+const SEARCH_WINDOW: usize = 65_536;
+
+/// Where `group` of every match of `pattern` lies in `haystack`; group 0 is the
+/// whole match.
+///
+/// fancy-regex reports a match error per match: it is a pattern fault, never a
+/// text fault, so failing the job is the safe outcome.
+fn find_all(
+    pattern: &Regex,
+    group: usize,
+    haystack: &str,
+    cancel: &CancelToken,
+) -> Result<Vec<(usize, usize)>> {
+    let mut found = Vec::new();
+    let mut take = |hit: Option<fancy_regex::Match<'_>>| {
+        found.extend(hit.map(|hit| (hit.start(), hit.end())));
+    };
+    let mut failure = None;
+    // `find_iter` is the cheaper of the two, but it does not expose groups.
+    if group == 0 {
+        for hit in pattern.find_iter(haystack) {
+            cancel.check()?;
+            match hit {
+                Ok(hit) => take(Some(hit)),
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
+            }
+        }
+    } else {
+        for captures in pattern.captures_iter(haystack) {
+            cancel.check()?;
+            match captures {
+                Ok(captures) => take(captures.get(group)),
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
+            }
+        }
+    }
+    let Some(error) = failure else {
+        return Ok(found);
+    };
+    if haystack.len() > SEARCH_WINDOW && is_step_limit(&error) {
+        if let Some(found) =
+            find_in_windows(pattern.as_str(), group, haystack, SEARCH_WINDOW, cancel)?
+        {
+            return Ok(found);
+        }
+    }
+    Err(match_error(error))
+}
+
+/// What [`find_all`] finds for `pattern`, searched `window` starting positions
+/// at a time.
+///
+/// The backtracking engine spends a step on every starting position it tries,
+/// so on a text longer than [`BACKTRACK_LIMIT`] even a harmless look-around rule
+/// ran out of steps. Here each match call tries a bounded block of positions and
+/// keeps the same limit. Only the starting position is bounded: the call still
+/// sees the whole text on both sides, so look-arounds and long matches are
+/// unaffected. Empty matches are left out; there is nothing in them to redact.
+///
+/// `None` when the pattern cannot be wrapped without changing its meaning: it
+/// uses `\G`, or ends in a comment that would swallow the wrapper.
+fn find_in_windows(
+    pattern: &str,
+    group: usize,
+    haystack: &str,
+    window: usize,
+    cancel: &CancelToken,
+) -> Result<Option<Vec<(usize, usize)>>> {
+    if pattern.contains(r"\G") {
+        return Ok(None);
+    }
+    // `\K` puts the start of the match after the skipped positions. The empty
+    // last group takes part only when no position of the block matches.
+    let Ok(regex) = build(&format!(
+        r"\G(?:(?s:.{{0,{}}}?)\K(?:{pattern})|())",
+        window - 1
+    )) else {
+        return Ok(None);
+    };
+    let nothing_found = regex.captures_len() - 1;
+    let after = |from: usize, count: usize| {
+        haystack[from..]
+            .char_indices()
+            .nth(count)
+            .map(|(offset, _)| from + offset)
+    };
+    let mut found = Vec::new();
+    let mut next = Some(0);
+    while let Some(position) = next {
+        cancel.check()?;
+        let captures = regex
+            .captures_from_pos(haystack, position)
+            .map_err(match_error)?;
+        next = match captures {
+            Some(captures) if captures.get(nothing_found).is_none() => {
+                let Some(hit) = captures.get(0) else { break };
+                if hit.start() == hit.end() {
+                    after(hit.end(), 1)
+                } else {
+                    found.extend(
+                        captures
+                            .get(group)
+                            .map(|value| (value.start(), value.end())),
+                    );
+                    Some(hit.end())
+                }
+            }
+            _ => after(position, window),
+        };
+    }
+    Ok(Some(found))
+}
+
 /// Map an error raised while matching. A backtracking limit is reported in
 /// words the user can act on; the pattern is never echoed.
 fn match_error(error: fancy_regex::Error) -> RedactifyError {
-    match error {
-        fancy_regex::Error::RuntimeError(fancy_regex::RuntimeError::BacktrackLimitExceeded) => {
-            RedactifyError::RegexError(
-                "a regex rule needed too much backtracking on this document and was stopped. \
-                 Simplify nested repetition such as (a+)+ or remove look-arounds."
-                    .to_string(),
-            )
-        }
-        other => RedactifyError::RegexError(other.to_string()),
+    if is_step_limit(&error) {
+        return RedactifyError::RegexError(
+            "a regex rule needed too much backtracking on this document and was stopped. \
+             Simplify nested repetition such as (a+)+ or remove look-arounds."
+                .to_string(),
+        );
     }
+    RedactifyError::RegexError(error.to_string())
+}
+
+fn is_step_limit(error: &fancy_regex::Error) -> bool {
+    matches!(
+        error,
+        fancy_regex::Error::RuntimeError(fancy_regex::RuntimeError::BacktrackLimitExceeded)
+    )
 }
 
 /// A raw match, before overlap resolution.
@@ -398,52 +524,16 @@ pub fn find_matches_compiled(
         };
 
         // A rule may nominate a capture group, so only the value is redacted
-        // and a label such as "password=" survives. ``find_iter`` does not
-        // expose groups, so ``captures_iter`` is used when a group is wanted.
+        // and a label such as "password=" survives.
         let value_group = crate::presets::value_group_for(&rule.id);
-
-        if let Some(group) = value_group {
-            for captured in pattern.captures_iter(haystack) {
-                cancel.check()?;
-                // fancy-regex yields Result<Captures>: an error is a pattern
-                // fault, mapped like a compile fault (it cannot be a text
-                // fault, so failing the job is the safe outcome).
-                let captures = captured.map_err(match_error)?;
-                let Some(found) = captures.get(group) else {
-                    continue;
-                };
-                if found.end() == found.start() {
-                    continue;
-                }
-                let (start, end) = normalized.original_range(found.start(), found.end());
-                if start >= end {
-                    continue;
-                }
-                spans.push(MatchSpan {
-                    start,
-                    end,
-                    rule_id: rule.id.clone(),
-                    text: text[start..end].to_string(),
-                    priority: rule.priority,
-                    match_type: rule.match_type,
-                    confidence: rule.confidence.unwrap_or(1.0),
-                    location: DocumentLocation::TextOffset { start, end },
-                });
-            }
-            continue;
-        }
 
         // A literal or phrase rule that is not whole-word covers the whole
         // word it falls inside, so `proposal` redacts all of `proposals`
         // instead of leaving a trailing `s` beside the tag.
-        let extend =
-            !rule.whole_word && matches!(rule.match_type, MatchType::Literal | MatchType::Phrase);
-        let mut found = Vec::new();
-        for occurrence in pattern.find_iter(haystack) {
-            cancel.check()?;
-            let occurrence = occurrence.map_err(match_error)?;
-            found.push((occurrence.start(), occurrence.end()));
-        }
+        let extend = value_group.is_none()
+            && !rule.whole_word
+            && matches!(rule.match_type, MatchType::Literal | MatchType::Phrase);
+        let found = find_all(pattern, value_group.unwrap_or(0), haystack, cancel)?;
         push_found(&mut spans, text, &normalized, rule, extend, &found, cancel)?;
     }
 
@@ -814,6 +904,100 @@ mod dev5_bounded_execution {
             elapsed < std::time::Duration::from_secs(10),
             "took {elapsed:?}"
         );
+    }
+
+    #[test]
+    fn a_look_around_preset_rule_searches_a_text_longer_than_the_step_limit() {
+        // One step is spent per starting position, so a harmless look-around
+        // rule used up the limit on any text of a million characters.
+        let mut text = "ordinary words 12 ".repeat(BACKTRACK_LIMIT / 18 + 5_000);
+        assert!(text.len() > BACKTRACK_LIMIT);
+        let first = text.len();
+        text.push_str("123-45-6789 and 9123-45-6789 and ");
+        text.push_str(&"ordinary words 12 ".repeat(10_000));
+        let last = text.len();
+        text.push_str("987-65-4321");
+        let rules = crate::presets::rules_for("pii").expect("preset");
+        let ssn: Vec<_> = rules
+            .into_iter()
+            .filter(|rule| rule.id.ends_with("pii-ssn"))
+            .collect();
+        assert_eq!(ssn.len(), 1);
+        let spans = find_matches(&text, &ssn, &CancelToken::new()).expect("the text is searched");
+        let found: Vec<_> = spans.iter().map(|span| (span.start, span.end)).collect();
+        assert_eq!(found, [(first, first + 11), (last, last + 11)]);
+    }
+
+    #[test]
+    fn every_built_in_rule_searches_a_text_longer_than_the_step_limit() {
+        let mut text = "ordinary words 12 ".repeat(BACKTRACK_LIMIT / 18 + 5_000);
+        text.push_str("password = TEST_pw1 and api_key: TEST_key1 and token: TEST_tok1 end");
+        let mut rules = Vec::new();
+        for id in ["pii", "financial", "credential", "legal", "project"] {
+            rules.extend(crate::presets::rules_for(id).expect("preset"));
+        }
+        let spans = find_matches(&text, &rules, &CancelToken::new()).expect("the text is searched");
+        let values: Vec<_> = spans
+            .iter()
+            .filter(|span| crate::presets::value_group_for(&span.rule_id).is_some())
+            .map(|span| span.text.as_str())
+            .collect();
+        // Only the value after the label is redacted, as in a short text.
+        assert_eq!(values, ["TEST_pw1", "TEST_key1", "TEST_tok1"]);
+    }
+
+    #[test]
+    fn a_catastrophic_pattern_is_still_stopped_in_a_long_text() {
+        let text = format!("{}{}!", "b ".repeat(SEARCH_WINDOW), "a".repeat(40));
+        let started = std::time::Instant::now();
+        let error = find_matches(&text, &[regex_rule(r"(a|a)+\1c")], &CancelToken::new())
+            .expect_err("the limit stops it");
+        assert_eq!(error.code(), "REGEX_ERROR");
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    #[test]
+    fn a_windowed_search_finds_what_one_search_finds() {
+        // Every window size puts the block edges somewhere else, including
+        // inside a match, a look-behind and a multi-byte character.
+        let text = "é12 a-1\nfoo=bar; foo=\u{1F600}x, aa bb ab 123-45-6789 1123-45-6789 aXbX end";
+        for pattern in [
+            r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)",
+            r"(?<=foo=)\S+",
+            r"([a-z])\1",
+            r"a(?=X)|b(?= )|\d+(?!\d)",
+            r"(?m)^\w+(?==)",
+            r"(?=a)",
+            r"\w*(?=X)",
+            r"foo\K=(?=b)",
+            r"(?i)(?<=\s)E\w+$",
+            r"(?!x)[\s\S]{5,9}(?=.)",
+        ] {
+            let whole: Vec<_> = build(pattern)
+                .expect("compiles")
+                .find_iter(text)
+                .map(|found| found.expect("within the limit"))
+                .map(|found| (found.start(), found.end()))
+                .filter(|(start, end)| start != end)
+                .collect();
+            for window in [1, 2, 3, 7, 1_000] {
+                let windowed = find_in_windows(pattern, 0, text, window, &CancelToken::new())
+                    .expect("searches")
+                    .expect("can be windowed");
+                assert_eq!(windowed, whole, "{pattern} with a window of {window}");
+            }
+        }
+        // The value group of a match keeps its number inside the wrapper.
+        for window in [1, 3, 1_000] {
+            let value = find_in_windows(r"foo=(\w+)(?=;)", 1, text, window, &CancelToken::new())
+                .expect("searches")
+                .expect("can be windowed");
+            let values: Vec<_> = value
+                .iter()
+                .map(|&(start, end)| &text[start..end])
+                .collect();
+            assert_eq!(values, ["bar"]);
+        }
     }
 
     #[test]

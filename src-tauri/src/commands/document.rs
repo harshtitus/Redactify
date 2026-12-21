@@ -271,8 +271,10 @@ pub fn get_document_preview_impl(path: Option<&str>, session: &Session) -> Resul
     let mut adapter = select_adapter(&resolved)?;
     adapter.open()?;
 
+    let rules;
     let masking = if is_source {
-        Some(PreviewMask::from_session(session)?)
+        rules = crate::commands::reference::active_rules(session)?;
+        Some(PreviewMask::new(&rules, session)?)
     } else {
         None
     };
@@ -333,14 +335,14 @@ fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
 
 /// What the source preview hides: matches of the active rules and every
 /// value a candidate scan holds (DEV-28, TRD 54.6).
-struct PreviewMask {
-    rules: Vec<crate::models::RedactionRule>,
+struct PreviewMask<'a> {
+    /// Compiled once for the whole preview, not once per segment.
+    rules: crate::engine::matcher::CompiledRules<'a>,
     candidates: Option<regex::Regex>,
 }
 
-impl PreviewMask {
-    fn from_session(session: &Session) -> Result<Self> {
-        let rules = crate::commands::reference::active_rules(session)?;
+impl<'a> PreviewMask<'a> {
+    fn new(rules: &'a [crate::models::RedactionRule], session: &Session) -> Result<Self> {
         let values: Vec<String> = session
             .candidate_values
             .lock()
@@ -349,7 +351,7 @@ impl PreviewMask {
             .cloned()
             .collect();
         Ok(Self {
-            rules,
+            rules: crate::engine::matcher::CompiledRules::new(rules),
             candidates: crate::commands::candidates::terms_regex(values.iter()),
         })
     }
@@ -357,11 +359,9 @@ impl PreviewMask {
     /// The text with every detected span replaced by U+2022, one per character.
     fn apply(&self, text: &str) -> Result<String> {
         let mut spans: Vec<(usize, usize)> = Vec::new();
-        if !self.rules.is_empty() {
-            let cancel = crate::engine::pipeline::CancelToken::new();
-            for found in crate::engine::matcher::find_matches(text, &self.rules, &cancel)? {
-                spans.push((found.start, found.end));
-            }
+        let cancel = crate::engine::pipeline::CancelToken::new();
+        for found in crate::engine::matcher::find_matches_compiled(text, &self.rules, &cancel)? {
+            spans.push((found.start, found.end));
         }
         if let Some(candidates) = &self.candidates {
             spans.extend(

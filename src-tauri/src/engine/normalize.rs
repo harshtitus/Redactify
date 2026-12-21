@@ -57,26 +57,16 @@ impl Normalized {
         }
         // `start` and `end` are byte offsets in `text`, so the search runs on
         // the offsets of `text`, not on the original ones.
-        let nfc_end = |index: usize| {
-            if index + 1 < chars {
-                self.nfc_starts[index + 1]
-            } else {
-                self.text.len()
-            }
-        };
-        // Index of the first char of `text` that ends after `start`.
-        let mut first = 0usize;
-        while first < chars && nfc_end(first) <= start {
-            first += 1;
-        }
-        if first >= chars {
+        // They are sorted, so both searches are binary: this runs once per match,
+        // and walking from the start made a long text quadratic.
+        if start >= self.text.len() {
             return (self.starts[chars - 1], self.ends[chars - 1]);
         }
+        // Index of the first char of `text` that ends after `start`: a char ends
+        // where the next one starts.
+        let first = self.nfc_starts[1..].partition_point(|&offset| offset <= start);
         // Index one past the last char of `text` that starts before `end`.
-        let mut last = first;
-        while last < chars && self.nfc_starts[last] < end {
-            last += 1;
-        }
+        let last = first + self.nfc_starts[first..].partition_point(|&offset| offset < end);
         if last <= first {
             return (self.starts[first], self.ends[first]);
         }
@@ -535,6 +525,30 @@ mod tests {
                 mismatches.len(),
                 mismatches.join("\n")
             );
+        }
+    }
+
+    #[test]
+    fn every_range_maps_to_the_characters_it_touches() {
+        // Composed, combining, multi-byte and ASCII characters together.
+        let normalized = normalize("ae\u{301}\u{1F600}b\u{e9}e\u{301}c");
+        let chars: Vec<(usize, usize)> = normalized
+            .text
+            .char_indices()
+            .map(|(at, c)| (at, at + c.len_utf8()))
+            .collect();
+        for start in 0..=normalized.text.len() + 1 {
+            for end in start..=normalized.text.len() + 1 {
+                let first = chars.iter().position(|&(_, stop)| stop > start);
+                let last = chars.iter().rposition(|&(begin, _)| begin < end);
+                let first = first.unwrap_or(chars.len() - 1);
+                let last = last.unwrap_or(first).max(first);
+                assert_eq!(
+                    normalized.original_range(start, end),
+                    (normalized.starts[first], normalized.ends[last]),
+                    "{start}..{end}"
+                );
+            }
         }
     }
 }
