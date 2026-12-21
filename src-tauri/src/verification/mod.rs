@@ -152,10 +152,12 @@ fn segment_tag_ranges(
 }
 
 /// True when a match lies entirely inside a range a written tag occupies.
+///
+/// `ranges` are ascending and do not overlap, so only the last one that opens
+/// at or before the match can hold it.
 fn span_is_inside_ranges(ranges: &[(usize, usize)], start: usize, end: usize) -> bool {
-    ranges
-        .iter()
-        .any(|(open, close)| start >= *open && end <= *close)
+    let after = ranges.partition_point(|(open, _)| *open <= start);
+    after > 0 && end <= ranges[after - 1].1
 }
 
 /// Count the matches in one text input that are not inside a written tag.

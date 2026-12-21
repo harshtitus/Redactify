@@ -183,7 +183,14 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
         cancel.advance();
         let resolved_spans = crate::engine::overlap::resolve_overlaps(spans);
         let masked = mask_spans(&segment.content, &resolved_spans);
+        // Where the current span lies in `masked`, carried along the spans (they
+        // are in order): counting from the start for each one is quadratic.
+        let (mut masked_at, mut content_at) = (0, 0);
         for (index, span) in resolved_spans.iter().enumerate() {
+            let masked_start = masked_at + (span.start - content_at);
+            let masked_end = masked_start
+                + '\u{2022}'.len_utf8() * segment.content[span.start..span.end].chars().count();
+            (masked_at, content_at) = (masked_end, span.end);
             let match_id = format!("{}-{index}", segment.segment_id);
             let rule = rules.iter().find(|rule| rule.id == span.rule_id);
             // TRD 17.1 (DEF-4): a preset rule with a validator takes
@@ -219,12 +226,7 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
                     },
                     validator: validator.map(|v| crate::presets::validator_name(v).to_string()),
                     validator_passed: passed,
-                    context_excerpt: excerpt_around(
-                        &segment.content,
-                        &masked,
-                        span.start,
-                        span.end,
-                    ),
+                    context_excerpt: excerpt_around(&masked, masked_start, masked_end),
                     ocr_confidence: None,
                 },
             );
@@ -293,17 +295,19 @@ fn mask_spans(content: &str, spans: &[crate::engine::matcher::MatchSpan]) -> Str
     out
 }
 
-/// At most 40 characters of masked context each side of a span.
-fn excerpt_around(content: &str, masked: &str, start: usize, end: usize) -> String {
+/// At most 40 characters of masked context each side of `masked[start..end]`.
+fn excerpt_around(masked: &str, start: usize, end: usize) -> String {
     const SIDE: usize = 40;
-    let from = content[..start].chars().count().saturating_sub(SIDE);
-    let len = content[start..end].chars().count();
-    let to = content[..start].chars().count() + len + SIDE;
-    masked
-        .chars()
-        .skip(from)
-        .take(to - from)
-        .collect::<String>()
+    let from = masked[..start]
+        .char_indices()
+        .rev()
+        .nth(SIDE - 1)
+        .map_or(0, |(at, _)| at);
+    let to = masked[end..]
+        .char_indices()
+        .nth(SIDE)
+        .map_or(masked.len(), |(at, _)| end + at);
+    masked[from..to]
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -2155,6 +2159,29 @@ mod def4_evidence {
             result.matches[0].category,
             Some(crate::models::RuleCategory::Financial)
         );
+    }
+
+    #[test]
+    fn every_excerpt_shows_its_own_forty_characters_each_side() {
+        // Multi-byte text, and matches at the very start and end.
+        let content = "SECRET é\u{1F600} one SECRET two é three SECRET four five six seven \
+                       eight nine ten eleven twelve é thirteen SECRET";
+        let (session, result, _d) = scan(content, vec![literal("SECRET")]);
+        let masked: Vec<char> = content
+            .replace("SECRET", &"\u{2022}".repeat(6))
+            .chars()
+            .collect();
+        let starts: Vec<usize> = (0..masked.len())
+            .filter(|&at| masked[at] == '\u{2022}' && (at == 0 || masked[at - 1] != '\u{2022}'))
+            .collect();
+        assert_eq!((result.matches.len(), starts.len()), (4, 4));
+        for (found, at) in result.matches.iter().zip(starts) {
+            let to = (at + 6 + 40).min(masked.len());
+            let around: String = masked[at.saturating_sub(40)..to].iter().collect();
+            let expected = around.split_whitespace().collect::<Vec<_>>().join(" ");
+            let evidence = get_match_evidence_impl(&found.match_id, &session).unwrap();
+            assert_eq!(evidence.context_excerpt, expected);
+        }
     }
 
     #[test]

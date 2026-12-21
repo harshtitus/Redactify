@@ -29,11 +29,18 @@ pub fn resolve_overlaps(mut spans: Vec<MatchSpan>) -> Vec<MatchSpan> {
     });
 
     let mut selected: Vec<MatchSpan> = Vec::new();
+    // Start to end of every selected span. They never overlap each other, so
+    // only the last one starting before the candidate ends can reach into it;
+    // comparing with all of them made a text with many matches quadratic.
+    let mut taken: std::collections::BTreeMap<usize, usize> = std::collections::BTreeMap::new();
     for candidate in spans {
-        let overlaps = selected
-            .iter()
-            .any(|taken| candidate.start < taken.end && taken.start < candidate.end);
+        let overlaps = taken
+            .range(..candidate.end)
+            .next_back()
+            .is_some_and(|(_, end)| candidate.start < *end);
         if !overlaps {
+            let end = taken.entry(candidate.start).or_insert(candidate.end);
+            *end = candidate.end.max(*end);
             selected.push(candidate);
         }
     }
@@ -76,6 +83,48 @@ mod tests {
     fn adjacent_matches_both_survive() {
         let resolved = resolve_overlaps(vec![span("a", 0, 6, 0), span("b", 6, 12, 0)]);
         assert_eq!(resolved.len(), 2);
+    }
+
+    #[test]
+    fn the_selection_is_the_one_a_comparison_with_every_span_gives() {
+        // Dense spans from a fixed linear congruential sequence.
+        let mut seed = 7usize;
+        let mut next = |limit: usize| {
+            seed = (seed * 1_103_515_245 + 12_345) % (1 << 31);
+            (seed >> 8) % limit
+        };
+        for _ in 0..200 {
+            let spans: Vec<MatchSpan> = (0..40)
+                .map(|index| {
+                    let start = next(120);
+                    let end = start + 1 + next(12);
+                    span(&format!("r{index:02}"), start, end, next(3) as u32)
+                })
+                .collect();
+            let mut ordered = spans.clone();
+            ordered.sort_by(|a, b| {
+                (b.priority, b.end - b.start, a.start, &a.rule_id).cmp(&(
+                    a.priority,
+                    a.end - a.start,
+                    b.start,
+                    &b.rule_id,
+                ))
+            });
+            let mut expected: Vec<MatchSpan> = Vec::new();
+            for candidate in ordered {
+                if expected
+                    .iter()
+                    .all(|taken| candidate.start >= taken.end || taken.start >= candidate.end)
+                {
+                    expected.push(candidate);
+                }
+            }
+            expected.sort_by_key(|span| span.start);
+            let ids = |spans: &[MatchSpan]| -> Vec<String> {
+                spans.iter().map(|span| span.rule_id.clone()).collect()
+            };
+            assert_eq!(ids(&resolve_overlaps(spans)), ids(&expected));
+        }
     }
 
     #[test]
