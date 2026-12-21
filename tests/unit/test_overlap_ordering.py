@@ -3,30 +3,10 @@
 Level: unit.  Engine: the real implementation through the ``redaction_engine``
 adapter (function-scoped).
 
-DRAFT consolidation of the overlap and ordering tests, which exist in THREE
-copies today:
-
-    unit/overlap/*   (4 files)      unit/ordering/*  (4 files)
-    unit/test_replacement_overlapping.py + _fixed.py   (8 of its 12 tests)
-
-What changed (spec section references are to
-REDACTIFY_TEST_SUITE_GENERATION_SPEC_1_2.md):
-
-* The old tests asserted ``"SECRET" not in output`` or
-  ``len(output) <= len(input) + 10``. A partial redaction or an engine that
-  blanks the whole document passes both. TRD 18 fixes the winner of every
-  overlap (explicit priority, then longer match, then more specific type, then
-  earlier start, then rule id), so each case here asserts the exact output
-  AND the exact (rule id, start, end) of every span (6, 11).
-* ``test_overlapping_match_no_corruption`` and
-  ``test_redaction_ordering_character_offsets_valid`` accepted either rule as
-  the winner ("whichever wins"). TRD 18 names the winner; so do the cases.
-* One parametrised table, no ``for`` loops or ``if`` in test bodies (6).
-* The determinism test ran the engine five times on ONE engine object. It now
-  compares two independent engines, which is the metamorphic relation the
-  spec asks for (15.2).
-* Cases already covered by ``test_rules.py`` (text outside a match is
-  untouched, adjacent literal matches) are not repeated.
+TRD 18 fixes the winner of every overlap (explicit priority, then longer match,
+then more specific type, then earlier start, then rule id), so each case asserts
+the exact output and the exact (rule id, start, end) of every span. Cases covered
+by ``test_rules.py`` are not repeated.
 """
 
 import pytest

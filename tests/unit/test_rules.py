@@ -3,32 +3,9 @@
 Level: unit.  Engine: the real implementation through the ``redaction_engine``
 adapter (function-scoped, so no rule state leaks between tests).
 
-DRAFT consolidation of the rule-matching tests, which exist in FOUR copies today:
-
-    unit/custom_keyword/test_red_001 .. test_red_011    (11 files, 17 tests)
-    unit/regex/test_red_regex_001 .. test_red_regex_003  (16 files, 16 tests)
-    unit/test_custom_keyword_redaction.py                (16 tests, third copy of the RED set)
-    unit/test_regex_redaction.py + _fixed.py             (19 + 15 tests, fourth copy of the regex set;
-                                                          3 of the 19 were unique and are ported below)
-
-What changed relative to those files, and why (spec section references are to
-REDACTIFY_TEST_SUITE_GENERATION_SPEC_1_2.md):
-
-* One parametrised test per partition set, with readable ``ids=`` (6, 11, 18.1)
-  instead of one file per case and ``for`` loops inside test bodies (6).
-* Expected values are full, hand-derived output strings. The originals mostly
-  asserted ``"x" not in output``, which passes if the engine deletes the
-  whole document.
-* ``test_red_004_case_insensitive.py`` contained a copy of the RED-006 phrase
-  test, so case-insensitive literal matching had no test. It has one here.
-* The five ReDoS tests asserted ``result.success or result.error is not None``
-  (always true) and never measured time. They are replaced by a bounded run in
-  a killable worker process.
-* No access to private engine state (``engine._rules.clear()``).
-* Markers carry ONE ``requirement`` marker whose argument is a list.
-  ``pytest_collection_modifyitems`` in conftest reads ``get_closest_marker``
-  and takes ``args[0]``, so stacked ``requirement`` markers silently lose all
-  but one ID.
+Markers carry ONE ``requirement`` marker whose argument is a list:
+``pytest_collection_modifyitems`` in conftest reads only the closest marker, so
+stacked ``requirement`` markers silently lose all but one ID.
 
 Requirement IDs: the legacy IDs (RED-0xx, RED-REGEX-0xx) are kept because
 ``tests/requirements.json`` still uses them; the TRD 1.4 section is listed

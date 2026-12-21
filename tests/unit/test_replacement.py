@@ -3,26 +3,6 @@
 Level: unit.  Engine: the real implementation through the ``redaction_engine``
 adapter (function-scoped).
 
-DRAFT consolidation of the replacement tests, which exist in THREE copies:
-
-    unit/replacement/*   (4 files)
-    unit/test_replacement_overlapping.py + _fixed.py   (4 of its 12 tests)
-
-What changed (spec section references are to
-REDACTIFY_TEST_SUITE_GENERATION_SPEC_1_2.md):
-
-* One parametrised table per behaviour, exact output strings, no loops (6, 11).
-* ``test_replacement_type_based`` asserted ``"[REGEX]" in output  # Both are
-  regex type in our mock``. There is no mock; the oracle is now the whole
-  output string, and the literal-rule case that was missing is added.
-* The "replacement does not trigger other rules" test asserted only that the
-  replacement text was present. It now asserts the exact output and count, and
-  adds the case where the replacement itself contains another rule's pattern.
-* Modes the old files never tested are added from TRD 73: ``category``, a
-  per-rule replacement, newline preservation in ``char`` mode.
-* The "independent oracle" helper re-read the text file the test had already
-  read; it is dropped.
-
 Python-engine modes are those of TRD 73 (``char`` default, ``fixed``, ``type``,
 ``category``). Labelled numbering and ``blank`` are Rust-side and are tested
 there.
@@ -208,3 +188,158 @@ def test_replacement_text_is_not_scanned_by_any_rule(
     assert result.success, result.error
     assert output == expected
     assert result.replacement_count == 1
+
+
+# ---------------------------------------------------------------------------
+# Two rules in one job (TRD 35.2.1, 38.1.1.1): every matched value is removed.
+# Labelled numbering and document order are Rust-only (TRD 73) and tested there.
+# Technique: requirements based testing
+# ---------------------------------------------------------------------------
+
+
+def test_case_sensitive_rule_redacts_match(redaction_engine, temp_dir):
+    """
+    Test that a case-sensitive rule redacts its exact match while a
+    case-insensitive rule handles other case variants.
+    """
+    # Arrange
+    input_content = "Proposal PROPOSAL proposal"
+    input_file = temp_dir / "test_input.txt"
+    input_file.write_text(input_content, encoding="utf-8", newline="")
+
+    output_file = temp_dir / "test_output.txt"
+
+    # Rule 1: Case-sensitive rule matching "Proposal" (exact case)
+    rule1 = {
+        "id": "case-sens-rule",
+        "pattern": "Proposal",
+        "case_sensitive": True,
+        "is_regex": False,
+        "label": "case_sensitive",
+    }
+    # Rule 2: Case-insensitive rule matching "proposal" (any case)
+    rule2 = {
+        "id": "case-insens-rule",
+        "pattern": "proposal",
+        "case_sensitive": False,
+        "is_regex": False,
+        "label": "case_insensitive",
+    }
+
+    redaction_engine.add_rule(rule1)
+    redaction_engine.add_rule(rule2)
+
+    # Act
+    result = redaction_engine.redact(input_file, output_file)
+
+    # Assert
+    assert result.success, f"Redaction failed: {result.error}"
+    output_content = output_file.read_text(encoding="utf-8", errors="replace")
+
+    # Case-sensitive match "Proposal" should be redacted
+    assert "Proposal" not in output_content, \
+        "Case-sensitive match 'Proposal' should be redacted"
+
+    # Case-insensitive rule should handle "PROPOSAL" and "proposal" variants
+    output_lower = output_content.lower()
+    # At minimum, no unredacted "proposal" should remain (case-insensitive match)
+    assert "proposal" not in output_lower or output_lower.count("proposal") == 0, \
+        "Case-insensitive rules should redact all case variants of 'proposal'"
+
+
+def test_two_rules_with_different_labels_redact_independently(redaction_engine, temp_dir):
+    """
+    Test that two rules with different labels both fire and redact
+    independently. Numbering assignment is verified at the Rust layer.
+    """
+    # Arrange
+    input_content = "SSN: 123-45-6789 and project: 123-45-6789"
+    input_file = temp_dir / "test_input.txt"
+    input_file.write_text(input_content, encoding="utf-8", newline="")
+
+    output_file = temp_dir / "test_output.txt"
+
+    # Rule 1: SSN label
+    rule1 = {
+        "id": "ssn-label1",
+        "pattern": r"\d{3}-\d{2}-\d{4}",
+        "case_sensitive": True,
+        "is_regex": True,
+        "label": "ssn",
+    }
+    # Rule 2: Project label (different label, same pattern)
+    rule2 = {
+        "id": "project-label2",
+        "pattern": r"\d{3}-\d{2}-\d{4}",
+        "case_sensitive": True,
+        "is_regex": True,
+        "label": "project",
+    }
+
+    redaction_engine.add_rule(rule1)
+    redaction_engine.add_rule(rule2)
+
+    # Act
+    result = redaction_engine.redact(input_file, output_file)
+
+    # Assert
+    assert result.success, f"Redaction failed: {result.error}"
+    output_content = output_file.read_text(encoding="utf-8", errors="replace")
+
+    # Both SSN values should be redacted (replacement_count = 2)
+    assert result.replacement_count == 2, \
+        f"Expected replacement_count=2, got {result.replacement_count}"
+
+    # Neither original SSN value should remain in output
+    assert "123-45-6789" not in output_content, \
+        "Original SSN value should be redacted"
+
+
+def test_body_ssns_are_redacted(redaction_engine, temp_dir):
+    """
+    Test that SSN values in body text are redacted. Metadata-only numbering
+    is verified at the Rust layer.
+    """
+    # Arrange
+    input_content = "Employee: 987-65-4321 and Manager: 111-22-3344"
+    input_file = temp_dir / "test_input.txt"
+    input_file.write_text(input_content, encoding="utf-8", newline="")
+
+    output_file = temp_dir / "test_output.txt"
+
+    # Rule 1: First SSN in body
+    rule1 = {
+        "id": "ssn-body-1",
+        "pattern": r"\d{3}-\d{2}-\d{4}",
+        "case_sensitive": True,
+        "is_regex": True,
+        "label": "body",
+    }
+    # Rule 2: Second SSN in body
+    rule2 = {
+        "id": "ssn-body-2",
+        "pattern": r"\d{3}-\d{2}-\d{4}",
+        "case_sensitive": True,
+        "is_regex": True,
+        "label": "body",
+    }
+
+    redaction_engine.add_rule(rule1)
+    redaction_engine.add_rule(rule2)
+
+    # Act
+    result = redaction_engine.redact(input_file, output_file)
+
+    # Assert
+    assert result.success, f"Redaction failed: {result.error}"
+    output_content = output_file.read_text(encoding="utf-8", errors="replace")
+
+    # Body values should be redacted (replacement_count = 2 for body SSNs only)
+    assert result.replacement_count == 2, \
+        f"Expected replacement_count=2 (body SSNs), got {result.replacement_count}"
+
+    # Body SSN values should be redacted
+    assert "987-65-4321" not in output_content, \
+        "Body SSN value should be redacted"
+    assert "111-22-3344" not in output_content, \
+        "Body SSN value should be redacted"

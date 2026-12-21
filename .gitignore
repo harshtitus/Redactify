@@ -27,6 +27,7 @@ src-tauri/target/
 src-tauri/gen/schemas/
 # Fetched by tools/fetch_pdfium.py on macOS and Linux.
 src-tauri/pdfium/libpdfium.*
+stitch_ai_document_redactor
 *.exe
 /SHA256SUMS.txt
 
