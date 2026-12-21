@@ -96,27 +96,28 @@ UNVALIDATED_CONFIDENCE = 0.75
 # Each entry: (rule id, display name, pattern, validator-or-None, category)
 _PII_RULES = [
     ("pii-email", "Email address",
-     r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9\-]+(?:\.[a-zA-Z0-9\-]+)+",
+     r"[a-zA-Z0-9._%+\-]+(?:['\u2019][a-zA-Z0-9._%+\-]+)?@[a-zA-Z0-9\-]+(?:\.[a-zA-Z0-9\-]+)+",
      None, RuleCategory.CONTACT),
     ("pii-ssn", "US SSN-shaped identifier",
-     r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)", None, RuleCategory.PII),
+     r"(?<!\d)\d{3}(?:-\d{2}-| \d{2} )\d{4}(?!\d)", None, RuleCategory.PII),
     ("pii-au-mobile", "Australian mobile number",
-     r"\b(?:\+?61[- ]?|0)4\d{2}[- ]?\d{3}[- ]?\d{3}\b", None, RuleCategory.CONTACT),
+     r"(?<![\w+])(?:(?:\+|00)?61[- ]?(?:\(0\)[- ]?)?|0)4\d{2}[- ]?\d{3}[- ]?\d{3}\b", None, RuleCategory.CONTACT),
     ("pii-au-landline", "Australian landline number",
-     r"\b0[23578]\d{1}[- ]?\d{4}[- ]?\d{4}\b", None, RuleCategory.CONTACT),
+     r"(?<![\w+])(?:\(0[23578]\)|0[23578]\d?|(?:\+|00)?61[- ]?(?:\(0\)[- ]?)?[2378])[- ]?\d{4}[- ]?\d{4}\b", None, RuleCategory.CONTACT),
     # A 4-digit number is only a postcode candidate when it is not part of a
     # date. `2024` is a year, and matching it produced a false positive that
     # redacted the year out of "2024-03-01". The lookarounds reject a run that
-    # is followed or preceded by a date separator.
+    # is followed or preceded by a date separator, and 1900 to 2099 where the
+    # words around it mark a year: `in 2019`, `March 2024`, `(Smith, 2007)`.
     ("pii-au-postcode", "Australian postcode",
-     r"(?<![\d\-/])\b(?:0[289]\d{2}|[1-9]\d{3})\b(?![\d\-/])",
+     r"(?<![\d\-/])\b(?=\d{4}\b)(?:(?!19|20)(?:0[289]\d{2}|[1-9]\d{3})|(?<!\b[Ii]n\s)(?<!\b[Ss]ince\s)(?<!\b[Dd]uring\s)(?<!\b[Ff]rom\s)(?<!\b[Uu]ntil\s)(?<!\b[Yy]ear\s)(?<!\bJanuary\s)(?<!\bFebruary\s)(?<!\bMarch\s)(?<!\bApril\s)(?<!\bMay\s)(?<!\bJune\s)(?<!\bJuly\s)(?<!\bAugust\s)(?<!\bSeptember\s)(?<!\bOctober\s)(?<!\bNovember\s)(?<!\bDecember\s)(?<!\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s)(?!(?<=\()\d{4}\))(?!(?<=,\s)\d{4}[);])(?:19|20)\d{2})\b(?![\d\-/])",
      None, RuleCategory.PII),
     ("pii-au-tfn", "Australian Tax File Number",
-     r"\b\d{3}[ ]?\d{3}[ ]?\d{2,3}\b", "tfn", RuleCategory.PII),
+     r"\b\d{3}[- ]?\d{3}[- ]?\d{2,3}\b", "tfn", RuleCategory.PII),
     ("pii-au-abn", "Australian Business Number",
      r"\b\d{2}[ ]?\d{3}[ ]?\d{3}[ ]?\d{3}\b", "abn", RuleCategory.ORGANISATION),
     ("pii-phone-generic", "Telephone number",
-     r"(?:\(\d{3}\)\s?|\b\d{3}[-.\s])\d{3}[-.\s]?\d{4}\b", None, RuleCategory.CONTACT),
+     r"(?<![\w+])\+[1-9](?:[-. ()]{0,3}\d){6,14}(?!\d)|(?:\(\d{3}\)\s?|\b\d{3}[-.\s])\d{3}[-.\s]?\d{4}\b", None, RuleCategory.CONTACT),
     # Owner (2026-11-21): the credit-card rule is restored to the PII
     # preset — a user who enables only PII still expects card numbers to be
     # found. The Financial preset keeps its own card rules.
@@ -133,11 +134,11 @@ _LEGAL_RULES = [
     ("legal-docket", "Docket number",
      r"(?i)\bdocket\s+(?:no\.?\s*)?[A-Z0-9][A-Z0-9:/\-]{1,30}", None, RuleCategory.LEGAL),
     ("legal-court", "Court name",
-     r"\b(?:Supreme|High|District|Federal|County|Circuit|Family|Magistrates'?|Superior) Court(?: of [A-Z][a-z]+)?", None, RuleCategory.LEGAL),
+     r"\b(?:Supreme|High|District|Federal|County|Circuit|Family|Magistrates'?|Superior) Court(?: of (?:the )?[A-Z][a-z]+(?: [A-Z][a-z]+){0,2})?", None, RuleCategory.LEGAL),
     ("legal-citation", "Case citation",
      r"\[\d{4}\]\s+[A-Z]{2,6}\s+\d{1,5}|\b\d{1,4}\s+U\.S\.\s+\d{1,4}\b", None, RuleCategory.LEGAL),
     ("legal-privilege", "Privilege marker",
-     r"(?i)\b(?:attorney[- ]client|legal professional|solicitor[- ]client)\s+privilege\b|(?i)\bprivileged\s+(?:and|&)\s+confidential\b", None, RuleCategory.LEGAL),
+     r"(?i)\b(?:attorney[- ]client|legal professional|solicitor[- ]client)\s+privilege\b|\bprivileged\s+(?:and|&)\s+confidential\b", None, RuleCategory.LEGAL),
     ("legal-work-product", "Work-product marker",
      r"(?i)\b(?:attorney\s+)?work[- ]product\b", None, RuleCategory.LEGAL),
 ]
@@ -146,7 +147,7 @@ _LEGAL_RULES = [
 # to the Rust preset. A project register is imported as a reference list.
 _PROJECT_RULES = [
     ("project-name", "Project name",
-     r"\bProject\s+(?!(?:Manager|Management|Plan|Plans|Planning|Team|Lead|Leader|Owner|Board|Office|Sponsor|Charter|Scope|Status|Schedule|Budget|Update|Updates|Review|Report|Meeting|Phase|Name|Code|Number|Director|Coordinator|Officer|Risk|Risks|Summary|Overview|Brief|Timeline|Milestone|Milestones|Deliverables|Register|Files|Documents)\b)[A-Z][A-Za-z0-9]{2,30}\b", None, RuleCategory.PROJECT),
+     r"\bProject(?:(?:(?<=Project)\s+| )(?!(?:Manager|Management|Plan|Plans|Planning|Team|Lead|Leader|Owner|Board|Office|Sponsor|Charter|Scope|Status|Schedule|Budget|Update|Updates|Review|Report|Meeting|Phase|Name|Code|Number|Director|Coordinator|Officer|Risk|Risks|Summary|Overview|Brief|Timeline|Milestone|Milestones|Deliverables|Register|Files|Documents|Title|Contact|Contacts|Description|Objective|Objectives|Goal|Goals|Aim|Aims|Background|Introduction|Details|Information|Requirements|Proposal|Definition|Cost|Costs|Execution|Delivery|Governance|Stakeholder|Stakeholders|Closure|Initiation|Resources|Constraints|Assumptions|Methodology|Approach|Analysis|Outcomes|Dependencies)\b)[A-Z][A-Za-z0-9]{2,30}\b){1,3}", None, RuleCategory.PROJECT),
     ("project-code", "Project code",
      r"\b(?:PRJ|PROJ)-\d{3,6}\b", None, RuleCategory.PROJECT),
 ]
@@ -157,16 +158,15 @@ _FINANCIAL_RULES = [
     ("fin-amex", "American Express card number",
      r"\b3[47]\d{2}[-\s]?\d{6}[-\s]?\d{5}\b", "luhn", RuleCategory.FINANCIAL),
     ("fin-bsb", "Australian BSB",
-     r"\b\d{3}-\d{3}\b", "bsb", RuleCategory.FINANCIAL),
+     r"\b\d{3}-\d{3}\b|(?:(?<=BSB )|(?<=BSB:)|(?<=BSB: )|(?<=BSB No )|(?<=BSB No. )|(?<=BSB number )|(?<=BSB number: ))\d{3} ?\d{3}\b", "bsb", RuleCategory.FINANCIAL),
     ("fin-iban", "IBAN",
-     r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b", None, RuleCategory.FINANCIAL),
+     r"\b[A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}|(?=(?:[ A-Z]*\d){6})(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,3})?)\b", None, RuleCategory.FINANCIAL),
     ("fin-swift", "SWIFT/BIC code",
-     r"\b[A-Z]{4}AU[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b", None, RuleCategory.FINANCIAL),
+     r"\b[A-Z]{4}(?:AU[A-Z0-9]{2}(?:[A-Z0-9]{3})?|(?:AD|AE|AT|AU|BE|BG|BR|CA|CH|CL|CN|CY|CZ|DE|DK|EE|ES|FI|FR|GB|GR|HK|HR|HU|ID|IE|IL|IN|IT|JP|KR|LT|LU|LV|MT|MX|MY|NL|NO|NZ|PH|PL|PT|RO|SA|SE|SG|SI|SK|TH|TR|TW|US|VN|ZA)(?=[A-Z0-9]*\d)[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b|(?:(?<=SWIFT )|(?<=SWIFT:)|(?<=SWIFT: )|(?<=SWIFT code )|(?<=SWIFT code: )|(?<=BIC )|(?<=BIC:)|(?<=BIC: )|(?<=BIC code )|(?<=BIC code: ))[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b", None, RuleCategory.FINANCIAL),
     ("fin-invoice", "Invoice identifier",
-     r"\b(?:INV|INVOICE)[- ]?\d{3,10}\b", None, RuleCategory.FINANCIAL),
+     r"\b(?:(?:INV|INVOICE)[- ]?|(?i:inv(?:oice)?)\.?\s*(?i:no\.?|number|#)\s*:?\s*(?:[A-Z]{1,5}-?)?)\d{3,10}(?:[-/]\d{1,10})*\b", None, RuleCategory.FINANCIAL),
     ("fin-amount", "Currency amount",
-     r"(?:[$\u00a3\u20ac\u00a5]\s?\d[\d,]*(?:\.\d{1,2})?"
-     r"|\b(?:AUD|USD|GBP|EUR|NZD|JPY)\s?\d[\d,]*(?:\.\d{1,2})?\b)",
+     r"(?:[$\u00a3\u20ac\u00a5]\s?\d[\d,]*(?:\.\d{1,2})?|\b(?:AUD|USD|GBP|EUR|NZD|JPY)\s?\d[\d,]*(?:\.\d{1,2})?)(?:\s?(?:[Tt]housand|[Mm]illion|[Bb]illion|[Tt]rillion|bn|[kKmMbB])\b)?|(?<![\w.,])(?:\d{1,3}(?: \d{3})+|\d(?:[\d,.]*\d)?)(?:\s?(?:[Tt]housand|[Mm]illion|[Bb]illion|[Tt]rillion|bn|[kKmMbB]))?\s?(?:[$\u00a3\u20ac\u00a5]|(?:AUD|USD|GBP|EUR|NZD|JPY)\b)(?!\s?\d)",
      None, RuleCategory.FINANCIAL),
     ("fin-account", "Bank account number",
      r"(?i)\b(?:account|acct)\s*(?:no\.?|number|#)?\s*[:=]?\s*(\d{6,10})\b",
@@ -191,17 +191,20 @@ _CREDENTIAL_RULES = [
     # in source control, and the scanner cannot tell a pattern from a key, so
     # the pattern must not look like one.
     ("cred-private-key", "PEM private key block",
-     "-----BEGIN (?:RSA |EC |OPENSSH |PGP )?" + "PRIVATE" + " KEY-----",
+     r"-----BEGIN (?:RSA |EC |DSA |ENCRYPTED |OPENSSH |PGP )?" + r"PRIVATE" + r" KEY(?: BLOCK)?-----(?:[\s\S]*?-----END (?:RSA |EC |DSA |ENCRYPTED |OPENSSH |PGP )?" + r"PRIVATE" + r" KEY(?: BLOCK)?-----)?",
      None, RuleCategory.CREDENTIAL),
+    # One line of a key on its own: a Word document holds each line of the
+    # block as a paragraph, which no rule can see past.
+    ("cred-private-key-line", "PEM private key line",
+     r"^(?=[^\n]*[a-z])(?=[^\n]*[A-Z])[A-Za-z0-9+/]{64}$", None, RuleCategory.CREDENTIAL),
     ("cred-password-assignment", "Password assignment",
-     r"(?i)\bpassword\s*[:=]\s*([^\s\[\]\u2588]\S*)", None, RuleCategory.CREDENTIAL),
+     r"(?i)\b(?:password|passwd|passcode|pwd)\s*[:=]\s*([^\s\[\]\u2588]\S*)", None, RuleCategory.CREDENTIAL),
     ("cred-api-key-assignment", "API key assignment",
      r"(?i)\bapi[_-]?key\s*[:=]\s*([^\s\[\]\u2588]\S*)", None, RuleCategory.CREDENTIAL),
     ("cred-token-assignment", "Token assignment",
-     r"(?i)\b(?:token|bearer|auth[_-]?token|access[_-]?token)\s*[:=]\s*"
-     r"([^\s\[\]\u2588]\S*)", None, RuleCategory.CREDENTIAL),
+     r"(?i)\b(?:(?:token|bearer|auth[_-]?token|access[_-]?token)\s*[:=]\s*(?:bearer\s+)?|bearer\s+(?=\S{8})(?=\S*\d))([^\s\[\]\u2588]\S*)", None, RuleCategory.CREDENTIAL),
     ("cred-connection-string", "Connection string",
-     r"\b[a-z][a-z0-9+.\-]*://[^\s:@/]+:[^\s@/]+@[^\s/]+",
+     r"\b[a-z][a-z0-9+.\-]*://[^\s:@/]+:[^\s@/]+@[^\s/]+(?:/[^\s<>]*)?",
      None, RuleCategory.CREDENTIAL),
 ]
 

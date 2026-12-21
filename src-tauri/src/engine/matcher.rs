@@ -48,7 +48,7 @@ const SEARCH_WINDOW: usize = 65_536;
 ///
 /// fancy-regex reports a match error per match: it is a pattern fault, never a
 /// text fault, so failing the job is the safe outcome.
-fn find_all(
+pub(crate) fn find_all(
     pattern: &Regex,
     group: usize,
     haystack: &str,

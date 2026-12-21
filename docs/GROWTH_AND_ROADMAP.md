@@ -48,7 +48,7 @@ Recommendation: option 1 now, revisit after the first posts show whether the nam
 | B1 | **The 1.0.0 release assets are not the files `SHA256SUMS.txt` describes.** Cause found: the release was built and uploaded on 2026-12-02 (asset timestamps 15:10 and 15:14 UTC). The local bundles were rebuilt on 2026-12-03 23:36 (+1000), and `SHA256SUMS.txt` was written the next minute from that rebuild; its two hashes equal the local bundles exactly. The rebuild is a different binary (NSIS 317,948,780 bytes vs 317,827,488 on the release), so the two builds are not reproducible byte for byte. Also, `SHA256SUMS.txt` is in `.gitignore` (line 29), so it is not on GitHub, and it is not attached to the release either. A user following the README has no sums file to compare. | Release API timestamps and `digest` fields; `sha256sum` of `src-tauri/target/release/bundle/*`; file mtime; `git check-ignore`; raw.githubusercontent.com returns 404 for the file. Fix options in Part 4. |
 | B2 | Installers are about 300 MB each. | 317,827,488 bytes (setup), 317,288,448 bytes (MSI). The README says they bundle the offline WebView2 installer; I did not measure what else adds to it. Large downloads cost conversions. |
 | B3 | Installers are unsigned (owner decision D-5). | README "SmartScreen warning". The warning is the biggest trust barrier for a security tool. |
-| B4 | The release workflow has never run. | Comment in `.github/workflows/release.yml`. The shipped tag is `1.0.0`, but the workflow triggers on `v*`. |
+| B4 | The release workflow has never run. Rewritten 2026-12-21 to build, hash and draft the release (D-167); still not run. | Comment in `.github/workflows/release.yml`. The shipped tag is `1.0.0`, but the workflow triggers on `v*`. |
 | B5 | `redactify` topic could not be added from this machine. | No `gh` and no token. Add it in the repository's About box. |
 
 ## Part 3 — Feature roadmap for a tool anyone can use
@@ -63,7 +63,7 @@ Grounding: README, `docs/STATUS.md` and the TRD §72.1 deferrals, and the five r
 | **No batch or folder mode** | A user with 200 files must open each one. | `src-tauri/src/commands/` has no batch command; one document open at a time in the UI. |
 | **No command line in the shipped app** | Scripting, CI and server use. The Python CLI is a reference engine and is not shipped (D-3). | STATUS "not shipped". |
 | **Rules must be written by the user** | Most people cannot write regular expressions. Auto-Detect and presets help, but person names, amounts and quotations are deferred (DEF-6). | STATUS "Open work". |
-| **No draw-a-box redaction** (redact a region, signature or photo by hand) | The most common thing people expect from a redaction tool. | Confirmed missing 2026-12-12: no command and no TRD text. Being built as D-143 (PDF and images, irreversible only). |
+| **No draw-a-box redaction** (redact a region, signature or photo by hand) | The most common thing people expect from a redaction tool. | Built 2026-12-12 as D-143 (PDF and images, irreversible only). |
 | **Images inside PPTX and XLSX are not read by OCR** | Text in an embedded picture survives. | TRD §37.4: reported as unsupported content. |
 | **PDF rehydration does not restore painted pixels; images cannot be rehydrated** | Limits the AI round trip to text. | README Known limitations. |
 | **English-only interface and OCR default** | *not verified*: OCR language is a setting (`ocr_language`), interface strings were not checked. | Settings schema. |
@@ -117,7 +117,7 @@ Recommendation: option 3 with tag `v1.0.1`, so the sums come from the build that
 | True text removal | **Yes** | Rasterises pages | Text only | Text only | Not stated |
 | Formats | **PDF, DOCX, XLSX, PPTX, HTML, CSV, JSON, MD, TXT, images** | PDF, PNG, JPG | Text | Text, screenshots | PDF, images, text |
 | Reversible, encrypted | **Yes (AES-256-GCM)** | No | No | No | No |
-| Draw boxes by hand | Not verified | **Yes** | No | No | No |
+| Draw boxes by hand | **Yes** (PDF and images) | **Yes** | No | No | No |
 | Undo and session resume | Not verified | **Yes** | No | No | No |
 | Password-protected PDFs | Not verified | **Yes** | No | No | No |
 | Batch | No | No | Yes | No | **Yes** |

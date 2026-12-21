@@ -24,5 +24,18 @@ Before shipping, bump the version in `tauri.conf.json`, `package.json` and
 `src-tauri/Cargo.toml` together, and sign the installers if a certificate is
 available. Published releases include SHA-256 checksums.
 
+## Publish a release
+
+1. Bump the version in the three files, commit and push.
+2. Push a tag with that version: `git tag v1.0.1`, then `git push origin v1.0.1`.
+3. GitHub runs the checks, builds both installers and creates a draft release
+   with the installers, `SHA256SUMS.txt` and a filled-in downloads table.
+4. Read the draft, add what changed, and publish it.
+
+Don't upload installers built on your own machine to that release: two builds of
+the same code differ, so the checksums wouldn't match. To try the workflow
+without creating a release, open **Actions**, choose **Release**, then **Run
+workflow**.
+
 Full checklist and the release-notes wording for AI-assisted restore:
 [`docs/DEPLOYMENT.md`](https://github.com/harshtitus/Redactify/blob/main/docs/DEPLOYMENT.md).

@@ -19,6 +19,9 @@ description: "What Redactify cannot do: content no rule describes, PDF layout an
 - **PDF value length.** On a line that filled the full text width, the space
   left at the end, or a shrunken tag, can hint at how long the removed value
   was. Painted boxes on scans and Blank mode show it directly.
+- **PDF text that cannot be read.** A few PDFs use fonts that don't say which
+  characters they draw. Redactify can't search that text, and the report names
+  the pages. Text used as a repeating fill pattern isn't searched.
 - **PDF fonts.** If the embedded font cannot draw a tag, a look-alike font that
   is not embedded is used.
 - **PDF metadata.** Matched values in document information and bookmarks are

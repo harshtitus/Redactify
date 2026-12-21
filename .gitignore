@@ -30,6 +30,7 @@ src-tauri/pdfium/libpdfium.*
 stitch_ai_document_redactor
 *.exe
 /SHA256SUMS.txt
+/release_notes.md
 
 # --- Skills ----------------------------------------------------------
 skills

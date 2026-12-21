@@ -1,0 +1,89 @@
+[
+  ["pii", "to j.o'brien@example.com.au now", "to ~ now"],
+  ["pii", "to 'jane@example.com' now", "to '~' now"],
+  ["pii", "SSN 123 45 6789.", "SSN ~."],
+  ["pii", "SSN 123-45-6789.", "SSN ~."],
+  ["pii", "m +61 412 345 678, +61 (0)412 345 678, 0412 345 678", "m ~, ~, ~"],
+  [
+    "pii",
+    "t 02 9374 4000 or (02) 9374 4000 or 0293744000 or +61 2 9374 4000 or +61293744000",
+    "t ~ or ~ or ~ or ~ or ~"
+  ],
+  [
+    "pii",
+    "t +44 20 7946 0958 or +1 (212) 555-0147 or +202-555-0147 or +442079460958",
+    "t ~ or ~ or ~ or ~"
+  ],
+  ["pii", "t (212) 555-0147 or 212-555-0147", "t ~ or ~"],
+  ["pii", "TFN 123-456-782 or 123 456 782", "TFN ~ or ~"],
+  ["pii", "add +5 marks and +10 more, 1+2", "add +5 marks and +10 more, 1+2"],
+  ["pii", "Sydney 2000, NSW 2026 and Melbourne 3000", "Sydney ~, NSW ~ and Melbourne ~"],
+  [
+    "pii",
+    "In 2019 and since 2021, March 2024, the year 2023, (2020), (Smith, 2007) and (Lee, 2008; Wu, 2009)",
+    "In 2019 and since 2021, March 2024, the year 2023, (2020), (Smith, 2007) and (Lee, 2008; Wu, 2009)"
+  ],
+  ["pii", "postcode\n2000", "postcode\n~"],
+  [
+    "financial",
+    "pay 500,000 USD or 500,000 $ or 1.234,50 EUR or 500 000 EUR.",
+    "pay ~ or ~ or ~ or ~."
+  ],
+  ["financial", "pay $2.5 million, $3m, AUD 9,900 and \u20ac500 today", "pay ~, ~, ~ and ~ today"],
+  ["financial", "in 2019 $500 was 3 million people", "in 2019 ~ was 3 million people"],
+  ["financial", "$500 bought", "~ bought"],
+  [
+    "financial",
+    "IBAN GB29 NWBK 6016 1331 9268 19 and DE89 3704 0044 0532 0130 00.",
+    "IBAN ~ and ~."
+  ],
+  ["financial", "IBAN GB29NWBK60161331926819.", "IBAN ~."],
+  ["financial", "AB12 THIS WILL BEST KEEP", "AB12 THIS WILL BEST KEEP"],
+  ["financial", "BSB 062 000, BSB: 062000, BSB: 062-000", "BSB ~, BSB: ~, BSB: ~"],
+  ["financial", "about 500 000 people", "about 500 000 people"],
+  [
+    "financial",
+    "code DEUTDEFF500 or CTBAAU2S or BOFAUS3N; BIC: DEUTDEFF, SWIFT code CHASUSNY",
+    "code ~ or ~ or ~; BIC: ~, SWIFT code ~"
+  ],
+  ["financial", "DOCUMENT PROJECTS STANDARD SECTION4", "DOCUMENT PROJECTS STANDARD SECTION4"],
+  [
+    "financial",
+    "INV-20391, INV-2024-0113, Invoice No. 20391, invoice number: 20392, Invoice #20393",
+    "~, ~, ~, ~, ~"
+  ],
+  ["financial", "the invoice of 2024", "the invoice of 2024"],
+  [
+    "credential",
+    "pwd: FAKEpass77 and passwd=FAKEpass78 and password: FAKEpass79",
+    "pwd: ~ and passwd=~ and password: ~"
+  ],
+  ["credential", "Authorization: Bearer FAKEbearer998877 end", "Authorization: Bearer ~ end"],
+  ["credential", "token: Bearer FAKEbearer998877 end", "token: Bearer ~ end"],
+  [
+    "credential",
+    "the bearer of good news and bearer securities",
+    "the bearer of good news and bearer securities"
+  ],
+  ["credential", "use postgres://admin:FAKEpw@db.example/app?sslpassword=FAKEpw2 now", "use ~ now"],
+  [
+    "credential",
+    "a\n-----BEGIN RSA <PK>-----\nProc-Type: 4,ENCRYPTED\n\nAAAAAAAAAAAAAAAAAAAAb1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1\nFAKEtail0002==\n-----END RSA <PK>-----\nb",
+    "a\n~\nb"
+  ],
+  ["credential", "a\n-----BEGIN RSA <PK>-----\nno end", "a\n~\nno end"],
+  ["credential", "AAAAAAAAAAAAAAAAAAAAb1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1", "~"],
+  [
+    "credential",
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ],
+  ["legal", "Supreme Court of New South Wales heard it", "~ heard it"],
+  ["legal", "Supreme Court of Victoria and Federal Court", "~ and ~"],
+  ["project", "Project Blue Heron starts, Project Alpha Team meets", "~ starts, ~ Team meets"],
+  [
+    "project",
+    "Project Title, Project Contact, Project Objectives and Project Manager",
+    "Project Title, Project Contact, Project Objectives and Project Manager"
+  ]
+]

@@ -44,6 +44,8 @@ use std::sync::OnceLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::engine::matcher;
+use crate::engine::pipeline::CancelToken;
 use crate::presets::{self, Validator};
 
 /// The signal a keyword in the window before a candidate adds (TRD 1.4
@@ -273,7 +275,8 @@ impl Default for CandidateOptions {
 /// copied: a second copy would drift, and the preset is the one the engine
 /// already redacts with.
 struct StructuredDetector {
-    regex: Regex,
+    /// The engine's own kind: preset patterns use look-arounds.
+    regex: fancy_regex::Regex,
     kind: CandidateKind,
     reason: &'static str,
     validator: Option<Validator>,
@@ -389,7 +392,7 @@ fn patterns() -> &'static Patterns {
 /// main initialization flow. These are programming errors in constants, not
 /// panics on untrusted input.
 #[cold]
-fn invalid_builtin_pattern(what: &str, error: regex::Error) -> ! {
+fn invalid_builtin_pattern(what: &str, error: impl std::fmt::Display) -> ! {
     std::panic::panic_any(Box::new(format!(
         "the built-in {what} pattern is invalid: {error}"
     )));
@@ -427,7 +430,8 @@ impl Patterns {
                 missing_preset_rule(preset_id, rule_id);
             };
             structured.push(StructuredDetector {
-                regex: compile(rule.pattern, rule_id),
+                regex: fancy_regex::Regex::new(rule.pattern)
+                    .unwrap_or_else(|error| invalid_builtin_pattern(rule_id, error)),
                 kind: *kind,
                 reason,
                 validator: rule.validator,
@@ -582,8 +586,11 @@ fn structured_hits(patterns: &Patterns, text: &str) -> Vec<Hit> {
     let mut raw: Vec<Hit> = Vec::new();
 
     for detector in &patterns.structured {
-        for found in detector.regex.find_iter(text) {
-            let value = found.as_str();
+        // A built-in pattern only stops short at the step limit, which the
+        // search in blocks keeps it inside; the candidates are suggestions.
+        let found = matcher::find_all(&detector.regex, 0, text, &CancelToken::new());
+        for (start, end) in found.unwrap_or_default() {
+            let value = &text[start..end];
             let (score, reason) = match detector.validator {
                 // A checksum that passes raises confidence rather than gating
                 // detection: a card number with a transposed digit is still
@@ -597,8 +604,8 @@ fn structured_hits(patterns: &Patterns, text: &str) -> Vec<Hit> {
                 None => (presets::UNVALIDATED_CONFIDENCE, detector.reason),
             };
             raw.push(Hit {
-                start: found.start(),
-                end: found.end(),
+                start,
+                end,
                 value: value.to_string(),
                 kind: detector.kind,
                 reason,

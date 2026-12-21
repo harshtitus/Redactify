@@ -138,7 +138,9 @@ release must not describe the workflow as fully supported for that case.
    target is NOT configured in `tauri.conf.json` bundle targets today.
 2. **Version and product metadata.** Bump `version` in `tauri.conf.json`,
    `package.json` and `src-tauri/Cargo.toml` together; Tauri requires them to
-   agree. Fill in the empty `copyright` field in the `bundle` section.
+   agree, and pushing the matching `v<version>` tag makes
+   `.github/workflows/release.yml` build, hash and draft the release (D-167).
+   Fill in the empty `copyright` field in the `bundle` section.
 3. **Updater (optional, explicit decision).** If an auto-updater is ever
    added, it needs a signing key pair (`tauri signer generate`), a public key
    in `tauri.conf.json > plugins > updater`, and an update-manifest host.

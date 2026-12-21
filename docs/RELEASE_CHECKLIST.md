@@ -95,6 +95,9 @@ evidence — release preparation 2026-11-27").
 - [x] Final regression results recorded in `docs/FINAL_IMPLEMENTATION_REPORT.md`
 - [x] `docs/REQUIREMENT_TRACEABILITY.md` up to date
 - [x] SHA256SUMS.txt generated for both installers
+- [ ] From the next version, push a `v<version>` tag: `.github/workflows/release.yml` builds and
+      hashes the installers and drafts the release (D-167; not yet run on GitHub). Do not upload
+      locally built installers to that release
 
 ## Documentation updates
 

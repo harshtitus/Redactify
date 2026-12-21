@@ -16,6 +16,7 @@ pub mod markdown;
 pub mod ocr;
 pub mod pdf;
 mod pdf_filters;
+mod pdf_forms;
 pub mod pdf_rehydrate;
 pub mod pptx;
 pub mod regions;

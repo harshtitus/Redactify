@@ -168,7 +168,7 @@ const PII_RULES: &[PresetRule] = &[
     PresetRule {
         id: "pii-email",
         name: "Email address",
-        pattern: r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9\-]+(?:\.[a-zA-Z0-9\-]+)+",
+        pattern: r"[a-zA-Z0-9._%+\-]+(?:['\u{2019}][a-zA-Z0-9._%+\-]+)?@[a-zA-Z0-9\-]+(?:\.[a-zA-Z0-9\-]+)+",
         validator: None,
         category: RuleCategory::Contact,
         label: "EMAIL",
@@ -176,7 +176,7 @@ const PII_RULES: &[PresetRule] = &[
     PresetRule {
         id: "pii-ssn",
         name: "US SSN-shaped identifier",
-        pattern: r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)",
+        pattern: r"(?<!\d)\d{3}(?:-\d{2}-| \d{2} )\d{4}(?!\d)",
         validator: None,
         category: RuleCategory::Pii,
         label: "SSN",
@@ -184,7 +184,7 @@ const PII_RULES: &[PresetRule] = &[
     PresetRule {
         id: "pii-au-mobile",
         name: "Australian mobile number",
-        pattern: r"\b(?:\+?61[- ]?|0)4\d{2}[- ]?\d{3}[- ]?\d{3}\b",
+        pattern: r"(?<![\w+])(?:(?:\+|00)?61[- ]?(?:\(0\)[- ]?)?|0)4\d{2}[- ]?\d{3}[- ]?\d{3}\b",
         validator: None,
         category: RuleCategory::Contact,
         label: "AU-MOBILE",
@@ -192,7 +192,7 @@ const PII_RULES: &[PresetRule] = &[
     PresetRule {
         id: "pii-au-landline",
         name: "Australian landline number",
-        pattern: r"\b0[23578]\d[- ]?\d{4}[- ]?\d{4}\b",
+        pattern: r"(?<![\w+])(?:\(0[23578]\)|0[23578]\d?|(?:\+|00)?61[- ]?(?:\(0\)[- ]?)?[2378])[- ]?\d{4}[- ]?\d{4}\b",
         validator: None,
         category: RuleCategory::Contact,
         label: "AU-PHONE",
@@ -200,7 +200,7 @@ const PII_RULES: &[PresetRule] = &[
     PresetRule {
         id: "pii-phone-generic",
         name: "Telephone number",
-        pattern: r"(?:\(\d{3}\)\s?|\b\d{3}[-.\s])\d{3}[-.\s]?\d{4}\b",
+        pattern: r"(?<![\w+])\+[1-9](?:[-. ()]{0,3}\d){6,14}(?!\d)|(?:\(\d{3}\)\s?|\b\d{3}[-.\s])\d{3}[-.\s]?\d{4}\b",
         validator: None,
         category: RuleCategory::Contact,
         label: "PHONE-NO",
@@ -208,7 +208,7 @@ const PII_RULES: &[PresetRule] = &[
     PresetRule {
         id: "pii-au-tfn",
         name: "Australian Tax File Number",
-        pattern: r"\b\d{3}[ ]?\d{3}[ ]?\d{2,3}\b",
+        pattern: r"\b\d{3}[- ]?\d{3}[- ]?\d{2,3}\b",
         validator: Some(Validator::Tfn),
         category: RuleCategory::Pii,
         label: "AU-TFN",
@@ -227,8 +227,10 @@ const PII_RULES: &[PresetRule] = &[
         // Authoritative Python pattern (TRD section 73): a bare
         // four-digit run that is not adjacent to a date separator, so
         // "2024-03-01" keeps its year while a standalone postcode matches.
+        // 1900 to 2099 is left alone where the words around it mark a year
+        // (`in 2019`, `March 2024`, `(Smith, 2007)`); `Sydney 2000` matches.
         // Requires look-arounds, which the fancy-regex layer provides.
-        pattern: r"(?<![\d\-/])\b(?:0[289]\d{2}|[1-9]\d{3})\b(?![\d\-/])",
+        pattern: r"(?<![\d\-/])\b(?=\d{4}\b)(?:(?!19|20)(?:0[289]\d{2}|[1-9]\d{3})|(?<!\b[Ii]n\s)(?<!\b[Ss]ince\s)(?<!\b[Dd]uring\s)(?<!\b[Ff]rom\s)(?<!\b[Uu]ntil\s)(?<!\b[Yy]ear\s)(?<!\bJanuary\s)(?<!\bFebruary\s)(?<!\bMarch\s)(?<!\bApril\s)(?<!\bMay\s)(?<!\bJune\s)(?<!\bJuly\s)(?<!\bAugust\s)(?<!\bSeptember\s)(?<!\bOctober\s)(?<!\bNovember\s)(?<!\bDecember\s)(?<!\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s)(?!(?<=\()\d{4}\))(?!(?<=,\s)\d{4}[);])(?:19|20)\d{2})\b(?![\d\-/])",
         validator: None,
         // DEV-26 (TRD 73): PII, as in the authoritative Python table.
         category: RuleCategory::Pii,
@@ -267,7 +269,7 @@ const FINANCIAL_RULES: &[PresetRule] = &[
     PresetRule {
         id: "fin-bsb",
         name: "Australian BSB",
-        pattern: r"\b\d{3}-\d{3}\b",
+        pattern: r"\b\d{3}-\d{3}\b|(?:(?<=BSB )|(?<=BSB:)|(?<=BSB: )|(?<=BSB No )|(?<=BSB No. )|(?<=BSB number )|(?<=BSB number: ))\d{3} ?\d{3}\b",
         validator: Some(Validator::Bsb),
         category: RuleCategory::Financial,
         label: "BSB",
@@ -275,7 +277,7 @@ const FINANCIAL_RULES: &[PresetRule] = &[
     PresetRule {
         id: "fin-iban",
         name: "IBAN",
-        pattern: r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b",
+        pattern: r"\b[A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}|(?=(?:[ A-Z]*\d){6})(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,3})?)\b",
         validator: None,
         category: RuleCategory::Financial,
         label: "IBAN",
@@ -283,7 +285,7 @@ const FINANCIAL_RULES: &[PresetRule] = &[
     PresetRule {
         id: "fin-swift",
         name: "SWIFT/BIC code",
-        pattern: r"\b[A-Z]{4}AU[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b",
+        pattern: r"\b[A-Z]{4}(?:AU[A-Z0-9]{2}(?:[A-Z0-9]{3})?|(?:AD|AE|AT|AU|BE|BG|BR|CA|CH|CL|CN|CY|CZ|DE|DK|EE|ES|FI|FR|GB|GR|HK|HR|HU|ID|IE|IL|IN|IT|JP|KR|LT|LU|LV|MT|MX|MY|NL|NO|NZ|PH|PL|PT|RO|SA|SE|SG|SI|SK|TH|TR|TW|US|VN|ZA)(?=[A-Z0-9]*\d)[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b|(?:(?<=SWIFT )|(?<=SWIFT:)|(?<=SWIFT: )|(?<=SWIFT code )|(?<=SWIFT code: )|(?<=BIC )|(?<=BIC:)|(?<=BIC: )|(?<=BIC code )|(?<=BIC code: ))[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?\b",
         validator: None,
         category: RuleCategory::Financial,
         label: "SWIFT",
@@ -291,7 +293,7 @@ const FINANCIAL_RULES: &[PresetRule] = &[
     PresetRule {
         id: "fin-invoice",
         name: "Invoice identifier",
-        pattern: r"\b(?:INV|INVOICE)[- ]?\d{3,10}\b",
+        pattern: r"\b(?:(?:INV|INVOICE)[- ]?|(?i:inv(?:oice)?)\.?\s*(?i:no\.?|number|#)\s*:?\s*(?:[A-Z]{1,5}-?)?)\d{3,10}(?:[-/]\d{1,10})*\b",
         validator: None,
         category: RuleCategory::Financial,
         label: "INVOICE",
@@ -302,7 +304,7 @@ const FINANCIAL_RULES: &[PresetRule] = &[
         // A currency marker is required. A bare number would match every
         // quantity in the document, which is not what "currency amount"
         // means, so the symbol or code must be present (TRD section 60).
-        pattern: r"(?:[$£€¥]\s?\d[\d,]*(?:\.\d{1,2})?|\b(?:AUD|USD|GBP|EUR|NZD|JPY)\s?\d[\d,]*(?:\.\d{1,2})?\b)",
+        pattern: r"(?:[$\u00a3\u20ac\u00a5]\s?\d[\d,]*(?:\.\d{1,2})?|\b(?:AUD|USD|GBP|EUR|NZD|JPY)\s?\d[\d,]*(?:\.\d{1,2})?)(?:\s?(?:[Tt]housand|[Mm]illion|[Bb]illion|[Tt]rillion|bn|[kKmMbB])\b)?|(?<![\w.,])(?:\d{1,3}(?: \d{3})+|\d(?:[\d,.]*\d)?)(?:\s?(?:[Tt]housand|[Mm]illion|[Bb]illion|[Tt]rillion|bn|[kKmMbB]))?\s?(?:[$\u00a3\u20ac\u00a5]|(?:AUD|USD|GBP|EUR|NZD|JPY)\b)(?!\s?\d)",
         validator: None,
         category: RuleCategory::Financial,
         label: "AMOUNT",
@@ -369,10 +371,22 @@ const CREDENTIAL_RULES: &[PresetRule] = &[
         // and that finding is correct: the scanner cannot tell a pattern from
         // a key, so the pattern must not look like one.
         pattern: concat!(
-            r"-----BEGIN (?:RSA |EC |OPENSSH |PGP )?",
-            "PRIVATE",
-            r" KEY-----"
+            r"-----BEGIN (?:RSA |EC |DSA |ENCRYPTED |OPENSSH |PGP )?",
+            r"PRIVATE",
+            r" KEY(?: BLOCK)?-----(?:[\s\S]*?-----END (?:RSA |EC |DSA |ENCRYPTED |OPENSSH |PGP )?",
+            r"PRIVATE",
+            r" KEY(?: BLOCK)?-----)?",
         ),
+        validator: None,
+        category: RuleCategory::Credential,
+        label: "PRIVATE-KEY",
+    },
+    PresetRule {
+        id: "cred-private-key-line",
+        name: "PEM private key line",
+        // One line of a key on its own: a Word document holds each line of the
+        // block as a paragraph, which no rule can see past.
+        pattern: r"^(?=[^\n]*[a-z])(?=[^\n]*[A-Z])[A-Za-z0-9+/]{64}$",
         validator: None,
         category: RuleCategory::Credential,
         label: "PRIVATE-KEY",
@@ -383,7 +397,7 @@ const CREDENTIAL_RULES: &[PresetRule] = &[
         // The value must not begin with a bracket or the block character, so
         // the pattern does not match the tool's own redaction placeholder on a
         // second pass.
-        pattern: r"(?i)\bpassword\s*[:=]\s*([^\s\[\]\u{2588}]\S*)",
+        pattern: r"(?i)\b(?:password|passwd|passcode|pwd)\s*[:=]\s*([^\s\[\]\u{2588}]\S*)",
         validator: None,
         category: RuleCategory::Credential,
         label: "PASSWORD",
@@ -402,7 +416,7 @@ const CREDENTIAL_RULES: &[PresetRule] = &[
         // The value must not begin with a bracket or the block character, so
         // the pattern does not match the tool's own redaction placeholder on a
         // second pass.
-        pattern: r"(?i)\b(?:token|bearer|auth[_-]?token|access[_-]?token)\s*[:=]\s*([^\s\[\]\u{2588}]\S*)",
+        pattern: r"(?i)\b(?:(?:token|bearer|auth[_-]?token|access[_-]?token)\s*[:=]\s*(?:bearer\s+)?|bearer\s+(?=\S{8})(?=\S*\d))([^\s\[\]\u{2588}]\S*)",
         validator: None,
         category: RuleCategory::Credential,
         label: "TOKEN",
@@ -413,7 +427,7 @@ const CREDENTIAL_RULES: &[PresetRule] = &[
         // A scheme, credentials and a host. The whole string is sensitive
         // because the password is inside it, and the pattern is anchored on
         // `://` so ordinary prose containing a colon is not matched.
-        pattern: r"\b[a-z][a-z0-9+.\-]*://[^\s:@/]+:[^\s@/]+@[^\s/]+",
+        pattern: r"\b[a-z][a-z0-9+.\-]*://[^\s:@/]+:[^\s@/]+@[^\s/]+(?:/[^\s<>]*)?",
         validator: None,
         category: RuleCategory::Credential,
         label: "CONNECTION-STRING",
@@ -443,7 +457,7 @@ const LEGAL_RULES: &[PresetRule] = &[
     PresetRule {
         id: "legal-court",
         name: "Court name",
-        pattern: r"\b(?:Supreme|High|District|Federal|County|Circuit|Family|Magistrates'?|Superior) Court(?: of [A-Z][a-z]+)?",
+        pattern: r"\b(?:Supreme|High|District|Federal|County|Circuit|Family|Magistrates'?|Superior) Court(?: of (?:the )?[A-Z][a-z]+(?: [A-Z][a-z]+){0,2})?",
         validator: None,
         category: RuleCategory::Legal,
         label: "COURT",
@@ -459,7 +473,7 @@ const LEGAL_RULES: &[PresetRule] = &[
     PresetRule {
         id: "legal-privilege",
         name: "Privilege marker",
-        pattern: r"(?i)\b(?:attorney[- ]client|legal professional|solicitor[- ]client)\s+privilege\b|(?i)\bprivileged\s+(?:and|&)\s+confidential\b",
+        pattern: r"(?i)\b(?:attorney[- ]client|legal professional|solicitor[- ]client)\s+privilege\b|\bprivileged\s+(?:and|&)\s+confidential\b",
         validator: None,
         category: RuleCategory::Legal,
         label: "PRIVILEGE",
@@ -483,7 +497,7 @@ const PROJECT_RULES: &[PresetRule] = &[
     PresetRule {
         id: "project-name",
         name: "Project name",
-        pattern: r"\bProject\s+(?!(?:Manager|Management|Plan|Plans|Planning|Team|Lead|Leader|Owner|Board|Office|Sponsor|Charter|Scope|Status|Schedule|Budget|Update|Updates|Review|Report|Meeting|Phase|Name|Code|Number|Director|Coordinator|Officer|Risk|Risks|Summary|Overview|Brief|Timeline|Milestone|Milestones|Deliverables|Register|Files|Documents)\b)[A-Z][A-Za-z0-9]{2,30}\b",
+        pattern: r"\bProject(?:(?:(?<=Project)\s+| )(?!(?:Manager|Management|Plan|Plans|Planning|Team|Lead|Leader|Owner|Board|Office|Sponsor|Charter|Scope|Status|Schedule|Budget|Update|Updates|Review|Report|Meeting|Phase|Name|Code|Number|Director|Coordinator|Officer|Risk|Risks|Summary|Overview|Brief|Timeline|Milestone|Milestones|Deliverables|Register|Files|Documents|Title|Contact|Contacts|Description|Objective|Objectives|Goal|Goals|Aim|Aims|Background|Introduction|Details|Information|Requirements|Proposal|Definition|Cost|Costs|Execution|Delivery|Governance|Stakeholder|Stakeholders|Closure|Initiation|Resources|Constraints|Assumptions|Methodology|Approach|Analysis|Outcomes|Dependencies)\b)[A-Z][A-Za-z0-9]{2,30}\b){1,3}",
         validator: None,
         category: RuleCategory::Project,
         label: "PROJECT",
@@ -537,13 +551,43 @@ pub fn is_protected(id: &str) -> bool {
     PRESETS.iter().any(|preset| preset.id == id)
 }
 
+/// Patterns built-in rules had in earlier releases and that mention their own
+/// label. A custom preset saved then still holds them, and must still load.
+const FORMER_PATTERNS: &[(&str, &str)] = &[
+    (
+        "preset:legal:legal-privilege",
+        r"(?i)\b(?:attorney[- ]client|legal professional|solicitor[- ]client)\s+privilege\b|(?i)\bprivileged\s+(?:and|&)\s+confidential\b",
+    ),
+    (
+        "preset:financial:fin-invoice",
+        r"\b(?:INV|INVOICE)[- ]?\d{3,10}\b",
+    ),
+    (
+        "preset:credential:cred-password-assignment",
+        r"(?i)\bpassword\s*[:=]\s*([^\s\[\]\u{2588}]\S*)",
+    ),
+    (
+        "preset:credential:cred-token-assignment",
+        r"(?i)\b(?:token|bearer|auth[_-]?token|access[_-]?token)\s*[:=]\s*([^\s\[\]\u{2588}]\S*)",
+    ),
+    (
+        "preset:legal:legal-court",
+        r"\b(?:Supreme|High|District|Federal|County|Circuit|Family|Magistrates'?|Superior) Court(?: of [A-Z][a-z]+)?",
+    ),
+    (
+        "preset:project:project-name",
+        r"\bProject\s+(?!(?:Manager|Management|Plan|Plans|Planning|Team|Lead|Leader|Owner|Board|Office|Sponsor|Charter|Scope|Status|Schedule|Budget|Update|Updates|Review|Report|Meeting|Phase|Name|Code|Number|Director|Coordinator|Officer|Risk|Risks|Summary|Overview|Brief|Timeline|Milestone|Milestones|Deliverables|Register|Files|Documents)\b)[A-Z][A-Za-z0-9]{2,30}\b",
+    ),
+];
+
 /// Whether a rule is one of the built-in rules, unchanged: same id, pattern and
 /// label. Matching all three means a caller cannot borrow a built-in id to get a
 /// different pattern or label past rule validation.
 pub fn is_built_in_rule(rule: &RedactionRule) -> bool {
     PRESETS.iter().any(|preset| {
         preset.rules.iter().any(|built_in| {
-            rule.pattern == built_in.pattern
+            (rule.pattern == built_in.pattern
+                || FORMER_PATTERNS.contains(&(rule.id.as_str(), rule.pattern.as_str())))
                 && rule.label.as_deref() == Some(built_in.label)
                 && rule.id == format!("preset:{}:{}", preset.id, built_in.id)
         })
@@ -858,9 +902,11 @@ mod tests {
             .find(|rule| rule.id.contains("amount"))
             .expect("an amount rule");
 
-        let pattern = regex::Regex::new(&amount.pattern).expect("compiles");
-        assert!(pattern.is_match("Total: $1,234.56"));
-        assert!(pattern.is_match("AUD 500"));
+        let pattern = crate::engine::matcher::compile_rule(amount)
+            .expect("compiles")
+            .expect("a regex rule");
+        assert!(pattern.is_match("Total: $1,234.56").expect("match"));
+        assert!(pattern.is_match("AUD 500").expect("match"));
     }
 
     #[test]
@@ -871,8 +917,10 @@ mod tests {
             .find(|rule| rule.id.contains("account"))
             .expect("an account rule");
 
-        let pattern = regex::Regex::new(&account.pattern).expect("compiles");
-        assert!(pattern.is_match("Account 12345678"));
+        let pattern = crate::engine::matcher::compile_rule(account)
+            .expect("compiles")
+            .expect("a regex rule");
+        assert!(pattern.is_match("Account 12345678").expect("match"));
     }
 
     #[test]
@@ -883,8 +931,10 @@ mod tests {
             .find(|rule| rule.id.contains("token-assignment"))
             .expect("a token assignment rule");
 
-        let pattern = regex::Regex::new(&token.pattern).expect("compiles");
-        assert!(pattern.is_match("token = abc123def456"));
+        let pattern = crate::engine::matcher::compile_rule(token)
+            .expect("compiles")
+            .expect("a regex rule");
+        assert!(pattern.is_match("token = abc123def456").expect("match"));
     }
 
     #[test]
@@ -895,8 +945,12 @@ mod tests {
             .find(|rule| rule.id.contains("connection-string"))
             .expect("a connection string rule");
 
-        let pattern = regex::Regex::new(&connection.pattern).expect("compiles");
-        assert!(pattern.is_match("postgres://user:pw@host:5432/db"));
+        let pattern = crate::engine::matcher::compile_rule(connection)
+            .expect("compiles")
+            .expect("a regex rule");
+        assert!(pattern
+            .is_match("postgres://user:pw@host:5432/db")
+            .expect("match"));
     }
 }
 

@@ -98,6 +98,8 @@ while ($i -lt $args.Count) {
 }
 
 $ErrorActionPreference = 'Stop'
+$script:startedAt = Get-Date
+$script:taskStartedAt = $script:startedAt
 
 # ---------------------------------------------------------------------------
 # Show help and exit if requested.
@@ -217,8 +219,23 @@ if ($Help -or $UnknownArguments.Count -gt 0) {
     exit 0
 }
 
+# A duration as "4.2s", or "3m 07s" from a minute up.
+function Format-Elapsed {
+    param([TimeSpan]$Time)
+    if ($Time.TotalMinutes -lt 1) { return '{0:F1}s' -f $Time.TotalSeconds }
+    return '{0}m {1:00}s' -f [math]::Floor($Time.TotalMinutes), $Time.Seconds
+}
+
+# Report how long the task that just ended took. The next one starts now.
+function Write-Took {
+    param([string]$Task)
+    $now = Get-Date
+    Write-Output "time:     $Task took $(Format-Elapsed ($now - $script:taskStartedAt))"
+    $script:taskStartedAt = $now
+}
+
 # ---------------------------------------------------------------------------
-# Stop the script, reporting a status.
+# Stop the script, reporting a status and the total time.
 #
 # `$global:LASTEXITCODE` is set first because a dot-sourced script's own `exit`
 # does not reach the caller's `$LASTEXITCODE`: the caller would see 0 after a
@@ -226,6 +243,8 @@ if ($Help -or $UnknownArguments.Count -gt 0) {
 # ---------------------------------------------------------------------------
 function Stop-With {
     param([int]$Code)
+    Write-Output ''
+    Write-Output "Total time: $(Format-Elapsed ((Get-Date) - $script:startedAt))"
     $global:LASTEXITCODE = $Code
     exit $Code
 }
@@ -339,6 +358,7 @@ if (-not (Test-Path $BinaryPath)) {
         Write-Output "Running: .\tools\build_app.ps1 $($buildArgs -join ' ')"
                 & powershell -NoProfile -ExecutionPolicy Bypass -File $buildScript @buildArgs
         $buildExitCode = $LASTEXITCODE
+        Write-Took 'auto-build'
 
         if ($buildExitCode -ne 0) {
             Write-Failure "Auto-build failed (exit $buildExitCode)." @(
@@ -412,6 +432,8 @@ if ($null -ne $backendNewest -and $backendNewest.LastWriteTimeUtc -gt $binary.La
     Write-Output ''
 }
 
+Write-Took 'checking the binary'
+
 # An existing instance holds the window and the log files. Reporting it is
 # usually what is wanted; -Stop closes it.
 $existing = @(Get-Process -Name $processName -ErrorAction SilentlyContinue)
@@ -422,6 +444,7 @@ if ($existing.Count -gt 0) {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
         }
         Start-Sleep -Milliseconds 500
+        Write-Took 'stopping the running instance'
     }
     else {
         Write-Failure "$($existing.Count) instance(s) of $processName are already running." @(
@@ -528,6 +551,7 @@ Write-Output "built:    $($binary.LastWriteTime)"
     if (-not $showConsole) { Write-Output "mode:     no-console (detached, end-user)" }
     if ($showConsole) { Write-Output "mode:     console (visible)" }
 if ($DebugMode) { Write-Output "mode:     debug (--debug flag passed)" }
+Write-Took 'starting the app'
 
 # ---------------------------------------------------------------------------
 # Wait for the window
@@ -554,6 +578,8 @@ while ((Get-Date) -lt $deadline) {
         break
     }
 }
+
+Write-Took 'waiting for the window'
 
 # ---------------------------------------------------------------------------
 # Report
@@ -638,6 +664,7 @@ if (-not $SkipRenderCheck) {
             Write-Output 'render:   NOT CHECKED (the capture wrote no file)'
         }
     }
+    Write-Took 'checking the render'
 }
 
 Write-Output ''

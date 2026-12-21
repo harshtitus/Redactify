@@ -13,7 +13,7 @@ extension before choosing an adapter.
 | JSON | `.json` | `json_format::JsonAdapter` | None required | Invalid JSON is rejected; property names are searched only when `json_keys` is enabled |
 | Markdown | `.md`, `.markdown` | `markdown::MarkdownAdapter` | None required | Code, URLs and front matter are opt-in via `FormatOptions` |
 | HTML | `.html`, `.htm` | `html::HtmlAdapter` | None required | Parsed with `html5ever` (a real parser, never regex); script/comment sanitisation is opt-in |
-| PDF | `.pdf` | `pdf::PdfAdapter` | `%PDF-` | Text, scanned and mixed PDFs are distinguished; matched bytes are rewritten in place. Drawn regions (D-143): text and image pixels under a box are removed, then a black rectangle is drawn; vector drawings are covered, not removed |
+| PDF | `.pdf` | `pdf::PdfAdapter` | `%PDF-` | Text, scanned and mixed PDFs are distinguished; matched bytes are rewritten in place. Text is read through each font's own codes, literal or hex, simple or composite (D-168; see "PDF text" below). Drawn regions (D-143): text and image pixels under a box are removed, then a black rectangle is drawn; vector drawings are covered, not removed |
 | DOCX | `.docx` | `docx::DocxAdapter` | `PK\x03\x04` + `word/document.xml` | OOXML ZIP is validated by `[Content_Types].xml` before parsing |
 | XLSX | `.xlsx` | `xlsx::XlsxAdapter` | `PK\x03\x04` + `xl/workbook.xml` | Same OOXML validation |
 | PPTX | `.pptx` | `pptx::PptxAdapter` | `PK\x03\x04` + `ppt/presentation.xml` | Same OOXML validation |
@@ -28,6 +28,23 @@ extension before choosing an adapter.
 
 Draw-a-box redaction is available for PDF and the standalone image formats only, in Irreversible Sanitisation only. A region on any other format, or in a reversible job, is refused before anything is written. Regions are fractions of the page (origin top left) and are held in memory for the open document. In a PDF, text whose glyph box meets a region and raster pixels inside it are removed and an opaque rectangle is drawn over the region. A vector drawing under a region is covered but its path data stays in the file; the verification report names each such page. A drawn region finds nothing the user did not draw. Status: specified by D-143; the TRD amendment is a draft (`docs/Reports/12122026_TRD_MANUAL_REGIONS_AMENDMENT.md`).
 
+## PDF text (D-168)
+
+A PDF string holds font codes, not characters. The adapter turns them into text through the font's
+`/ToUnicode` map or its `/Encoding`, so text printed by browsers and word processors as hex
+(`<002F…>`) is searched, replaced, restored and re-checked like any other. Ligatures are read as their letters,
+and non-breaking spaces and hyphens as the plain ones.
+
+Not read, and what the user sees:
+
+| Case | Result |
+|---|---|
+| A composite font with no `/ToUnicode` map | The report names the pages; no rule was applied to those characters |
+| A composite font whose codes are not two bytes wide | Codes are read as pairs, so its text is unreadable or wrong |
+| A form XObject (a drawing the page places with `Do`) that cannot be read or draws itself | The report names the pages. Other forms are searched like page text (D-170) |
+| Text in a tiling pattern | Not searched |
+| `/ActualText` alternatives in marked content | Not searched or changed |
+
 ## Extension/content cross-check rules
 
 The registry enforces these rules (all tested):
@@ -36,7 +53,7 @@ The registry enforces these rules (all tested):
    `.tif`, `.docx`, `.xlsx`, `.xlsm` or `.pptx` extension whose content does not carry the
    corresponding signature is rejected with `INVALID_DOCUMENT`. Extensions are never trusted alone.
    A file that carries a *different* recognised signature (for example PDF bytes named `.docx`)
-   is opened by its signature without a warning; TRD 1.4 §61 requires a warning (deviation DEV-7).
+   is opened by its signature, with a warning (TRD 1.4 §61, D-97).
 2. **A ZIP that is not OOXML is refused.** If `[Content_Types].xml` is missing, the archive is a
    lookalike and is rejected with `UNSUPPORTED_FILE_TYPE` — never parsed as text.
 3. **Unknown extension + recognised signature = accepted.** A genuine PDF named `.dat` opens.
@@ -97,4 +114,4 @@ Image decode → pre-processing (rotation/scale/contrast/noise) → OCR
 
 Exact restoration is supported for the text, Office and PDF formats. Standalone images cannot be restored, so a reversible job on one is refused (D-141); a reversible job that paints a scanned PDF page keeps the whole original in the encrypted recovery file and exact restore writes it back (D-142). Rehydration of a document returned from an external system is supported for **DOCX, TXT, Markdown, CSV (and TSV), JSON, HTML, PPTX, XLSX and PDF** only (D-E, widened by D-116, D-128 and D-138); every other format is refused with `REHYDRATION_FORMAT_NOT_SUPPORTED`. A reversible DOCX, PPTX or XLSX job also restores original images and document-property parts (`original_parts`, TRD 1.4 §43.4); rehydration does not restore the painted pixels of PDF scans (DEF-15).
 
-**As built (D-143):** the removal uses PDFium character boxes (estimated boxes as fallback), so text touching a box edge may also go. Removed characters become width-matched spaces. Hex-string and CID text is caught only by the output check, which then fails the job. A NOTICE is added for every PDF page with a box. Drawing is mouse-only.
+**As built (D-143):** the removal uses PDFium character boxes (estimated boxes as fallback), so text touching a box edge may also go. Removed characters become width-matched spaces. Hex-string and composite-font text is removed the same way (D-168). A NOTICE is added for every PDF page with a box. Drawing is mouse-only.

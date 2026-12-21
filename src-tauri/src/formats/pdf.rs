@@ -30,9 +30,11 @@
 //!   image pixels, so a value that lives only in the scan is destroyed
 //!   rather than merely reported.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::Path;
+use std::sync::Arc;
 
 use image::{DynamicImage, ImageBuffer, Rgb};
 use lopdf::{Document, Object, ObjectId};
@@ -69,11 +71,17 @@ struct FontMetrics {
     ascent: f32,
     /// The font's descent, as a positive fraction of the em.
     descent: f32,
+    /// The widths of the characters whose code is not their own Unicode value,
+    /// which `widths` cannot be indexed by.
+    by_char: BTreeMap<char, f32>,
 }
 
 impl FontMetrics {
     /// The width of one character, in 1/1000 em.
     fn char_width(&self, ch: char) -> f32 {
+        if let Some(width) = self.by_char.get(&ch) {
+            return *width;
+        }
         let code = ch as u32;
         if code < self.first_char {
             return self.missing_width;
@@ -119,6 +127,216 @@ impl FontMetrics {
         bytes.len() > 7 && bytes[6] == b'+' && bytes[..6].iter().all(u8::is_ascii_uppercase)
     }
 }
+
+/// How one font's string codes read as text (ISO 32000-1, 9.10).
+///
+/// shortcut: a composite font is read as two-byte codes, which every
+/// `Identity` font uses; add the `/Encoding` CMap's code lengths if a file with
+/// another predefined CMap has to be read.
+#[derive(Debug, Default)]
+struct FontCodes {
+    /// Whether each code is two bytes (a Type0 font) rather than one.
+    composite: bool,
+    text: BTreeMap<u32, String>,
+    /// The code that draws a piece of text, for writing it back.
+    code: BTreeMap<String, u32>,
+}
+
+impl FontCodes {
+    fn new(document: &Document, font: &lopdf::Dictionary) -> Self {
+        let mut codes = Self {
+            composite: font.get(b"Subtype").ok().and_then(name_str) == Some("Type0"),
+            ..Self::default()
+        };
+        let limit = crate::formats::MAX_MEMBER_BYTES;
+        if let (false, Ok(encoding)) = (codes.composite, font.get(b"Encoding")) {
+            // `lopdf` reads only the encoding of a font given nothing else.
+            let mut one = lopdf::Dictionary::new();
+            one.set("Type", "Font");
+            one.set("Encoding", encoding.clone());
+            if let Ok(encoding) = one.get_font_encoding_with_limit(document, limit as usize) {
+                for byte in 0..=u8::MAX {
+                    // A base encoding differs from ASCII only in its quote
+                    // marks; a rule is written with the ASCII ones.
+                    let renamed = match &encoding {
+                        lopdf::Encoding::Differences(d) => d.map.contains_key(&byte),
+                        _ => false,
+                    };
+                    if renamed || !byte.is_ascii() {
+                        let text = encoding.bytes_to_string(&[byte]).unwrap_or_default();
+                        codes.insert(byte.into(), &text);
+                    }
+                }
+            }
+        }
+        let map = match font.get(b"ToUnicode") {
+            Ok(Object::Reference(id)) => document.get_object(*id).ok(),
+            other => other.ok(),
+        };
+        if let Some(Object::Stream(stream)) = map {
+            if let Ok(decoded) = crate::formats::pdf_filters::decode(stream, limit) {
+                let highest = if codes.composite { 0xFFFF } else { 0xFF };
+                for (code, text) in read_unicode_map(&decoded.bytes, highest) {
+                    codes.insert(code, &text);
+                }
+            }
+        }
+        for (code, text) in &codes.text {
+            codes.code.entry(text.clone()).or_insert(*code);
+        }
+        codes
+    }
+
+    /// Record what `code` draws, spelled the way a rule spells it: a ligature
+    /// as its letters, and each hyphen and space look-alike as the plain one.
+    fn insert(&mut self, code: u32, text: &str) {
+        let mut plain = String::new();
+        for ch in text.chars() {
+            match ch {
+                '\u{AD}' | '\u{2010}' | '\u{2011}' => plain.push('-'),
+                '\u{A0}' => plain.push(' '),
+                '\u{FB00}' => plain.push_str("ff"),
+                '\u{FB01}' => plain.push_str("fi"),
+                '\u{FB02}' => plain.push_str("fl"),
+                '\u{FB03}' => plain.push_str("ffi"),
+                '\u{FB04}' => plain.push_str("ffl"),
+                '\0' | '\u{FFFD}' => {}
+                _ => plain.push(ch),
+            }
+        }
+        if !plain.is_empty() {
+            self.text.insert(code, plain);
+        }
+    }
+
+    /// Whether `ch` is drawn by the code equal to its own character value.
+    fn is_own_code(&self, ch: char) -> bool {
+        let code = ch as u32;
+        !self.composite && code < 0x100 && !self.text.contains_key(&code)
+    }
+
+    /// Whether the font draws `text` from its own character values, so a tag
+    /// can be written into the page in this font as it is.
+    fn draws(&self, text: &str) -> bool {
+        !self.composite
+            && text.chars().all(|ch| {
+                self.text
+                    .get(&(ch as u32))
+                    .is_none_or(|drawn| drawn.chars().eq([ch]))
+            })
+    }
+
+    /// The codes that draw `text`, or `None` when the font lacks part of it.
+    fn encode(&self, text: &str) -> Option<Vec<u8>> {
+        let mut bytes = Vec::new();
+        let mut rest = text;
+        while let Some(first) = rest.chars().next() {
+            let (end, code) = if self.is_own_code(first) {
+                (first.len_utf8(), first as u32)
+            } else {
+                // The longest entry: a subset may hold only the ligature.
+                rest.char_indices()
+                    .map(|(at, ch)| at + ch.len_utf8())
+                    .take(3)
+                    .filter_map(|end| self.code.get(&rest[..end]).map(|code| (end, *code)))
+                    .last()?
+            };
+            if self.composite {
+                bytes.push((code >> 8) as u8);
+            }
+            bytes.push(code as u8);
+            rest = &rest[end..];
+        }
+        Some(bytes)
+    }
+}
+
+/// The entries of a `/ToUnicode` map for codes up to `highest` (ISO 32000-1,
+/// 9.10.3).
+///
+/// Read here and not by `lopdf`, whose parser refuses the whole map over a line
+/// break it does not expect, and an unread map is text no rule can see.
+fn read_unicode_map(data: &[u8], highest: u32) -> Vec<(u32, String)> {
+    let text_of = |units: &[u16]| String::from_utf16_lossy(units);
+    let value = |bytes: &[u8]| bytes.iter().fold(0u32, |all, b| (all << 8) | u32::from(*b));
+    let mut entries = Vec::new();
+    // The strings of the entry being read, how many codes begin one (one in
+    // `bfchar`, two in `bfrange`, none outside both), and how many targets of
+    // an array were taken.
+    let mut pending: Vec<Vec<u8>> = Vec::new();
+    let (mut leading, mut in_array, mut taken) = (0usize, false, 0u32);
+    let mut index = 0usize;
+    while index < data.len() {
+        let rest = &data[index..];
+        match rest[0] {
+            b'%' => {
+                index += rest
+                    .iter()
+                    .take_while(|b| !matches!(b, b'\r' | b'\n'))
+                    .count()
+            }
+            b'<' if rest.get(1) != Some(&b'<') => {
+                let Some(end) = string_end(data, index) else {
+                    break;
+                };
+                let bytes = decode_pdf_string(&data[index..end]).0;
+                index = end;
+                if pending.len() < leading {
+                    pending.push(bytes);
+                    continue;
+                }
+                if leading == 0 {
+                    continue;
+                }
+                let mut units: Vec<u16> = bytes.chunks(2).map(|pair| value(pair) as u16).collect();
+                let first = value(&pending[0]);
+                let last = value(&pending[leading - 1]).min(highest);
+                if in_array {
+                    if first.saturating_add(taken) <= last {
+                        entries.push((first + taken, text_of(&units)));
+                    }
+                    taken += 1;
+                    continue;
+                }
+                for code in first..=last {
+                    entries.push((code, text_of(&units)));
+                    if let Some(unit) = units.last_mut() {
+                        *unit = unit.wrapping_add(1);
+                    }
+                }
+                pending.clear();
+            }
+            b'[' => {
+                (in_array, taken) = (true, 0);
+                index += 1;
+            }
+            b']' => {
+                in_array = false;
+                pending.clear();
+                index += 1;
+            }
+            byte if byte.is_ascii_alphabetic() => {
+                let word = rest
+                    .iter()
+                    .take_while(|b| b.is_ascii_alphanumeric())
+                    .count();
+                match &rest[..word] {
+                    b"beginbfchar" => leading = 1,
+                    b"beginbfrange" => leading = 2,
+                    b"endbfchar" | b"endbfrange" => leading = 0,
+                    _ => {}
+                }
+                pending.clear();
+                index += word;
+            }
+            _ => index += 1,
+        }
+    }
+    entries
+}
+
+/// Each font of a page by its resource name.
+type PageFonts = BTreeMap<String, Arc<FontCodes>>;
 
 /// The text-showing operator a run came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -270,6 +488,13 @@ struct TextRun {
     /// character index is not always a byte offset. This is what maps a match
     /// back to the exact bytes to rewrite.
     char_bytes: Vec<usize>,
+    /// Where each character's bytes end, relative to `operand_start`: past an
+    /// escape or a whole glyph code. Characters of one ligature share a code.
+    char_ends: Vec<usize>,
+    /// How the operand's font reads, when the page names it.
+    codes: Option<Arc<FontCodes>>,
+    /// Whether the operand is written `<...>` rather than `(...)`.
+    hex: bool,
     /// Identifies the text-showing operator this operand belongs to.
     ///
     /// Operands under one `TJ` are fragments of a single line, split only for
@@ -338,6 +563,36 @@ struct TextRun {
     ctm: [f32; 6],
 }
 
+impl TextRun {
+    /// The operand bytes that show `count` blanks in the run's own font. A
+    /// font with no space shows nothing in hex, where white space is ignored.
+    fn blanks(&self, count: usize) -> Vec<u8> {
+        let space = match &self.codes {
+            Some(codes) => codes.encode(" "),
+            None => Some(vec![b' ']),
+        };
+        let mut out = Vec::new();
+        for _ in 0..count {
+            match (&space, self.hex) {
+                (Some(code), true) => code
+                    .iter()
+                    .for_each(|b| out.extend_from_slice(format!("{b:02X}").as_bytes())),
+                (Some(code), false) => out.extend_from_slice(&escape_pdf_bytes(code)),
+                (None, true) => out.extend_from_slice(b"    "),
+                (None, false) => out.extend_from_slice(&[0, 0]),
+            }
+        }
+        out
+    }
+
+    /// One blank for each glyph drawn by the bytes `from..to` of the body.
+    fn blanked(&self, from: usize, to: usize) -> Vec<u8> {
+        let mut glyphs: Vec<usize> = self.char_bytes.clone();
+        glyphs.dedup();
+        self.blanks(glyphs.iter().filter(|at| (from..to).contains(*at)).count())
+    }
+}
+
 /// An operator that sets where the next line of text starts.
 #[derive(Debug, Clone, Copy)]
 struct LinePosition {
@@ -354,6 +609,8 @@ struct LinePosition {
     x_span: (usize, usize),
     /// The text object (`BT` ... `ET`) the operator belongs to.
     block: usize,
+    /// The CTM in effect: the same `values` under another one are elsewhere.
+    ctm: [f32; 6],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -395,6 +652,8 @@ struct TagWrite {
     /// start, from the operand's own `Tm`.
     line_y: f32,
     line_x: f32,
+    /// The CTM the value was drawn under.
+    ctm: [f32; 6],
     /// The font size the value was drawn at. A superscript on the same line
     /// is drawn smaller and raised, so the line's size is what the line test
     /// in the reflow scales its tolerance from.
@@ -408,6 +667,10 @@ struct TagWrite {
     /// closes the gap the shorter tag leaves. The text that follows the tag
     /// moves by this so no glyph sits on top of another.
     delta: f32,
+    /// The pieces of the value drawn by later operators, as `(operator offset,
+    /// move in points)`: text after such a piece closes the room it left, while
+    /// the piece's own operator starts right after the tag.
+    pieces: Vec<(usize, f32)>,
     /// Whether the tag was scaled to the value's width, so the line's
     /// typography was adjusted to accommodate the replacement.
     refitted: bool,
@@ -425,6 +688,8 @@ struct LineShift {
     /// start, from the tag run's own matrix.
     line_y: f32,
     line_x: f32,
+    /// The CTM the line was drawn under.
+    ctm: [f32; 6],
     /// The font size the value was drawn at, which the line test scales its
     /// tolerance from.
     line_font_size: Option<f32>,
@@ -573,6 +838,10 @@ const METADATA_SEGMENT: &str = "metadata";
 pub struct PdfAdapter {
     document: Document,
     needs_ocr: Vec<u32>,
+    /// Pages holding characters whose font gives no way to read them as text.
+    unread_text: Vec<u32>,
+    /// Pages that draw text through a form that could not be read.
+    unread_forms: Vec<u32>,
     /// The per-page OCR assessment, computed at `open()` (TRD section 34).
     ocr_assessments: BTreeMap<u32, OcrAssessment>,
     /// Decompressed content stream of each page, by page number.
@@ -581,6 +850,8 @@ pub struct PdfAdapter {
     /// two disagreed, a value found in the segment could not be located in the
     /// stream.
     page_streams: BTreeMap<u32, Vec<u8>>,
+    /// How each page's fonts read as text, by page number.
+    page_fonts: BTreeMap<u32, PageFonts>,
     /// Glyph widths of each simple font the page's resources name, by page
     /// number. Computed on first use: the widths are what sizes the width a
     /// tag adds beyond the value it replaced, which the reflow needs.
@@ -630,8 +901,11 @@ impl PdfAdapter {
         Ok(Self {
             document,
             needs_ocr: Vec::new(),
+            unread_text: Vec::new(),
+            unread_forms: Vec::new(),
             ocr_assessments: BTreeMap::new(),
             page_streams: BTreeMap::new(),
+            page_fonts: BTreeMap::new(),
             font_metrics: BTreeMap::new(),
             metadata: Vec::new(),
             outlines: Vec::new(),
@@ -948,17 +1222,6 @@ impl PdfAdapter {
         Ok(())
     }
 
-    /// Write rewritten content back as the page's first content stream.
-    fn write_first_stream(&mut self, page_id: ObjectId, rewritten: Vec<u8>) {
-        let stream_ids = self.document.get_page_contents(page_id);
-        if let Some(first) = stream_ids.first().copied() {
-            if let Ok(Object::Stream(stream)) = self.document.get_object_mut(first) {
-                stream.set_content(rewritten);
-                stream.dict.remove(b"Filter");
-            }
-        }
-    }
-
     /// Follow one indirect reference to the object it names.
     fn resolve<'a>(&'a self, object: &'a Object) -> Option<&'a Object> {
         match object {
@@ -1018,14 +1281,102 @@ impl PdfAdapter {
         None
     }
 
-    /// Glyph widths of each simple font the page's resources name, by name.
+    /// The fonts the page's resources (inherited included) name. The nearest
+    /// definition of a name wins.
+    fn font_dictionaries(&self, page_id: ObjectId) -> BTreeMap<String, &lopdf::Dictionary> {
+        let mut found = BTreeMap::new();
+        let mut current = page_id;
+        // Bounded: a malformed page tree can name itself as its own parent.
+        for _ in 0..64 {
+            let Ok(node) = self.document.get_dictionary(current) else {
+                break;
+            };
+            let fonts = node
+                .get(b"Resources")
+                .ok()
+                .and_then(|o| self.resolve(o))
+                .and_then(|o| o.as_dict().ok())
+                .and_then(|resources| resources.get(b"Font").ok())
+                .and_then(|o| self.resolve(o))
+                .and_then(|o| o.as_dict().ok());
+            for (name, object) in fonts.into_iter().flat_map(|fonts| fonts.iter()) {
+                let Ok(name) = std::str::from_utf8(name) else {
+                    continue;
+                };
+                if let Some(Object::Dictionary(font)) = self.resolve(object) {
+                    found.entry(name.to_string()).or_insert(font);
+                }
+            }
+            match node.get(b"Parent").and_then(Object::as_reference) {
+                Ok(parent) => current = parent,
+                Err(_) => break,
+            }
+        }
+        found
+    }
+
+    /// The runs of one page, each read through its own font.
+    fn text_runs(&self, page_number: u32, stream: &[u8]) -> Vec<TextRun> {
+        let none = PageFonts::new();
+        let fonts = self.page_fonts.get(&page_number).unwrap_or(&none);
+        scan_content(stream, &BTreeMap::new(), fonts).0
+    }
+
+    /// The widths of a composite font's characters and the width of any other
+    /// (ISO 32000-1, 9.7.4.3: `/W` and `/DW` of the descendant font).
+    fn composite_widths(
+        &self,
+        font: &lopdf::Dictionary,
+        codes: &FontCodes,
+    ) -> (BTreeMap<char, f32>, f32) {
+        let number = |object: &Object| object.as_float().ok();
+        let array = |object: &Object| {
+            self.resolve(object)
+                .and_then(|o| o.as_array().ok())
+                .cloned()
+        };
+        let descendant = font
+            .get(b"DescendantFonts")
+            .ok()
+            .and_then(array)
+            .and_then(|fonts| self.resolve(fonts.first()?)?.as_dict().ok().cloned())
+            .unwrap_or_default();
+        let default = descendant
+            .get(b"DW")
+            .ok()
+            .and_then(number)
+            .unwrap_or(1000.0);
+        let mut by_code: BTreeMap<u32, f32> = BTreeMap::new();
+        let entries = descendant
+            .get(b"W")
+            .ok()
+            .and_then(array)
+            .unwrap_or_default();
+        let mut index = 0usize;
+        while let Some(first) = entries.get(index).and_then(number) {
+            let first = first as u32;
+            if let Some(widths) = entries.get(index + 1).and_then(array) {
+                for (code, width) in (first..).zip(widths.iter()) {
+                    by_code.insert(code, number(width).unwrap_or(default));
+                }
+                index += 2;
+            } else {
+                let last = entries.get(index + 1).and_then(number).unwrap_or(0.0) as u32;
+                let width = entries.get(index + 2).and_then(number).unwrap_or(default);
+                for code in first..=last.min(0xFFFF) {
+                    by_code.insert(code, width);
+                }
+                index += 3;
+            }
+        }
+        let width_of = |code: u32| by_code.get(&code).copied().unwrap_or(default);
+        (char_widths(codes, width_of), default)
+    }
+
+    /// Glyph widths of each font the page's resources name, by name.
     ///
     /// The widths are what sizes the width a tag adds beyond the value it
     /// replaced, which the reflow uses to move the text that follows the tag.
-    /// Only simple fonts are read: a Type0 (CID) font's widths come from a `/W`
-    /// array keyed by glyph id, which has no usable mapping to the operand's
-    /// character codes here, so those fonts get no entry and any tag they
-    /// carried is written without a reflow.
     fn font_metrics_of(&mut self, page_number: u32) -> BTreeMap<String, FontMetrics> {
         if let Some(cached) = self.font_metrics.get(&page_number) {
             return cached.clone();
@@ -1034,82 +1385,78 @@ impl PdfAdapter {
         let mut metrics: BTreeMap<String, FontMetrics> = BTreeMap::new();
 
         let pages = Self::page_ids(&self.document);
-        if let Some(page_id) = pages.get(page_number as usize - 1).copied() {
-            if let Ok(Object::Dictionary(page)) = self.document.get_object(page_id) {
-                let resources = page.get(b"Resources").ok().and_then(|o| self.resolve(o));
-                if let Some(Object::Dictionary(resources)) = resources {
-                    let fonts = resources.get(b"Font").ok().and_then(|o| self.resolve(o));
-                    if let Some(Object::Dictionary(fonts)) = fonts {
-                        for (name, object) in fonts.iter() {
-                            let font_name = match std::str::from_utf8(name) {
-                                Ok(name) => name.to_string(),
-                                Err(_) => continue,
-                            };
-                            let font = match self.resolve(object) {
-                                Some(Object::Dictionary(font)) => font,
-                                _ => continue,
-                            };
-                            // A simple font indexes `/Widths` from `/FirstChar`.
-                            // The array sits inline or behind a reference;
-                            // a fallback font written here carries it inline.
-                            let widths_object = match font.get(b"Widths") {
-                                Ok(Object::Array(widths)) => widths.clone(),
-                                Ok(id @ Object::Reference(_)) => match self.resolve(id) {
-                                    Some(Object::Array(widths)) => widths.clone(),
-                                    _ => continue,
-                                },
-                                _ => Vec::new(),
-                            };
-                            let mut widths: Vec<f32> = widths_object
-                                .iter()
-                                .filter_map(|o| match *o {
-                                    Object::Integer(v) => Some(v as f32),
-                                    Object::Real(v) => Some(v),
-                                    _ => None,
-                                })
-                                .collect();
-                            let mut first_char =
-                                font.get(b"FirstChar").and_then(Object::as_i64).unwrap_or(0) as u32;
-                            if widths.is_empty() {
-                                // The standard fonts may leave `/Widths` out
-                                // (ISO 32000-1, 9.6.2.2): every reader knows
-                                // them. A composite font has no simple widths.
-                                let Some(standard) = standard_widths(font) else {
-                                    continue;
-                                };
-                                widths = standard;
-                                first_char = 32;
-                            }
-                            let missing_width =
-                                font.get(b"MissingWidth")
-                                    .and_then(Object::as_i64)
-                                    .unwrap_or(500) as f32;
-                            let base_font = font
-                                .get(b"BaseFont")
-                                .ok()
-                                .and_then(name_str)
-                                .unwrap_or("")
-                                .to_string();
-                            // The vertical box the reader will draw this font
-                            // in: the descriptor's own figures when present,
-                            // otherwise the font's bounding box, otherwise a
-                            // conservative serif default.
-                            let (ascent, descent) = font_vertical_metrics(&self.document, font);
-                            metrics.insert(
-                                font_name,
-                                FontMetrics {
-                                    first_char,
-                                    widths,
-                                    missing_width,
-                                    base_font,
-                                    ascent,
-                                    descent,
-                                },
-                            );
-                        }
-                    }
+        let fonts = pages
+            .get(page_number as usize - 1)
+            .map(|page_id| self.font_dictionaries(*page_id))
+            .unwrap_or_default();
+        for (font_name, font) in fonts {
+            let codes = self
+                .page_fonts
+                .get(&page_number)
+                .and_then(|fonts| fonts.get(&font_name));
+            // A simple font indexes `/Widths` from `/FirstChar`. The array sits
+            // inline or behind a reference; a fallback font written here
+            // carries it inline.
+            let mut widths: Vec<f32> = font
+                .get(b"Widths")
+                .ok()
+                .and_then(|o| self.resolve(o))
+                .and_then(|o| o.as_array().ok())
+                .into_iter()
+                .flatten()
+                .filter_map(|o| o.as_float().ok())
+                .collect();
+            let mut first_char =
+                font.get(b"FirstChar").and_then(Object::as_i64).unwrap_or(0) as u32;
+            let mut missing_width = font
+                .get(b"MissingWidth")
+                .and_then(Object::as_i64)
+                .unwrap_or(500) as f32;
+            let by_char = if let Some(codes) = codes.filter(|codes| codes.composite) {
+                let (by_char, default) = self.composite_widths(font, codes);
+                missing_width = default;
+                by_char
+            } else {
+                if widths.is_empty() {
+                    // The standard fonts may leave `/Widths` out (ISO 32000-1,
+                    // 9.6.2.2): every reader knows them.
+                    let Some(standard) = standard_widths(font) else {
+                        continue;
+                    };
+                    widths = standard;
+                    first_char = 32;
                 }
-            }
+                let width_of = |code: u32| {
+                    code.checked_sub(first_char)
+                        .and_then(|index| widths.get(index as usize).copied())
+                        .unwrap_or(missing_width)
+                };
+                codes
+                    .map(|codes| char_widths(codes, width_of))
+                    .unwrap_or_default()
+            };
+            let base_font = font
+                .get(b"BaseFont")
+                .ok()
+                .and_then(name_str)
+                .unwrap_or("")
+                .to_string();
+            // The vertical box the reader will draw this font in: the
+            // descriptor's own figures when present, otherwise the font's
+            // bounding box, otherwise a conservative serif default.
+            let (ascent, descent) = font_vertical_metrics(&self.document, font);
+            metrics.insert(
+                font_name,
+                FontMetrics {
+                    first_char,
+                    widths,
+                    missing_width,
+                    base_font,
+                    ascent,
+                    descent,
+                    by_char,
+                },
+            );
         }
 
         self.font_metrics.insert(page_number, metrics.clone());
@@ -1189,7 +1536,7 @@ impl PdfAdapter {
             let Some(content) = self.page_streams.get(&page_number) else {
                 continue;
             };
-            let (_, images) = collect_content(content, &image_names);
+            let (_, images) = collect_content(content, &image_names, &PageFonts::new());
             let mut all_read = true;
             for image in &images {
                 let Some((object_id, _)) = self.page_image_object(page_id, &image.name) else {
@@ -1838,21 +2185,16 @@ pub(crate) fn system_fallback_for(base_font: &str) -> Option<FallbackResolution>
 
 /// Whether the page's own font can draw `tag`, and the operand can be split.
 ///
-/// `None` keeps the run's font: it can draw the tag, its glyphs are unknown
-/// (no `/Widths`, e.g. a CID font), or the operand cannot be split safely.
+/// `None` keeps the run's font: it can draw the tag, or its glyphs are unknown.
 fn fallback_for(
-    stream: &[u8],
     run: &TextRun,
     tag: &str,
     metrics: Option<&BTreeMap<String, FontMetrics>>,
 ) -> Option<FallbackResolution> {
     let font_metrics = metrics?.get(run.font.as_deref()?)?;
     let size = run.font_size?;
-    if font_metrics.covers(tag) || run.show == ShowOperator::NextLine {
-        return None;
-    }
-    // Only a literal string operand can be closed with `)`.
-    if run.operand_start == 0 || stream.get(run.operand_start - 1) != Some(&b'(') {
+    let draws = run.codes.as_ref().is_none_or(|codes| codes.draws(tag));
+    if draws && (font_metrics.covers(tag) || run.show == ShowOperator::NextLine) {
         return None;
     }
 
@@ -1868,6 +2210,26 @@ fn fallback_for(
     let font = FallbackFont::closest_to(&font_metrics.base_font);
     font.text_width(tag)?;
     Some(FallbackResolution::Standard14(font))
+}
+
+/// The width of each character whose code is not its own Unicode value. A code
+/// that draws several characters (a ligature) shares its width between them.
+fn char_widths(codes: &FontCodes, width_of: impl Fn(u32) -> f32) -> BTreeMap<char, f32> {
+    let mut widths = BTreeMap::new();
+    for single in [true, false] {
+        for (code, text) in &codes.text {
+            let count = text.chars().count();
+            if (count == 1) != single {
+                continue;
+            }
+            for ch in text.chars() {
+                if !codes.is_own_code(ch) {
+                    widths.entry(ch).or_insert(width_of(*code) / count as f32);
+                }
+            }
+        }
+    }
+    widths
 }
 
 /// The widths of codes 32..=126 for a simple font with no `/Widths`, which a
@@ -1995,51 +2357,35 @@ fn font_vertical_metrics(document: &Document, font: &lopdf::Dictionary) -> (f32,
     (0.90, 0.25)
 }
 
-/// Every `(start, end)` of a PDF string literal in `data`.
-///
-/// A dictionary's `<<` is skipped, because it is not a string.
-fn find_strings(data: &[u8]) -> Vec<(usize, usize)> {
-    let mut spans = Vec::new();
-    let mut index = 0usize;
-
-    while index < data.len() {
-        match data[index] {
-            b'(' => {
-                let mut depth = 1i32;
-                let mut cursor = index + 1;
-                while cursor < data.len() && depth > 0 {
-                    match data[cursor] {
-                        b'\\' => {
-                            cursor += 2;
-                            continue;
-                        }
-                        b'(' => depth += 1,
-                        b')' => depth -= 1,
-                        _ => {}
-                    }
-                    cursor += 1;
-                }
-                spans.push((index, cursor));
-                index = cursor;
-            }
-            b'<' if data.get(index + 1) != Some(&b'<') => {
-                match data[index..].iter().position(|byte| *byte == b'>') {
-                    Some(offset) => {
-                        let end = index + offset + 1;
-                        spans.push((index, end));
-                        index = end;
-                    }
-                    None => break,
-                }
-            }
-            _ => index += 1,
-        }
+/// Where the string that opens at `start` ends, its closing delimiter included.
+/// `None` when it never closes, so a stray delimiter hides nothing after it.
+pub(super) fn string_end(data: &[u8], start: usize) -> Option<usize> {
+    if data[start] == b'<' {
+        return data[start..]
+            .iter()
+            .position(|byte| *byte == b'>')
+            .map(|offset| start + offset + 1);
     }
-
-    spans
+    let mut depth = 0i32;
+    let mut cursor = start;
+    while cursor < data.len() {
+        match data[cursor] {
+            b'\\' => cursor += 1,
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(cursor + 1);
+                }
+            }
+            _ => {}
+        }
+        cursor += 1;
+    }
+    None
 }
 
-/// Decode a PDF literal string into its content bytes.
+/// Decode a PDF string into its content bytes.
 ///
 /// Returns `(bytes, char_byte_offsets)` where `char_byte_offsets[i]` is the
 /// byte offset, within the operand body, of character `i`. The two agree only
@@ -2048,11 +2394,19 @@ fn find_strings(data: &[u8]) -> Vec<(usize, usize)> {
 /// The offsets are what maps a match back to the bytes to rewrite.
 fn decode_pdf_string(raw: &[u8]) -> (Vec<u8>, Vec<usize>) {
     if raw.first() == Some(&b'<') {
-        // A hex string holds glyph indices, not text, so it is returned as-is
-        // and never matched.
-        let bytes = raw[1..raw.len().saturating_sub(1)].to_vec();
-        let offsets = (0..bytes.len()).collect();
-        return (bytes, offsets);
+        let digits: Vec<(usize, u8)> = raw[1..raw.len().saturating_sub(1)]
+            .iter()
+            .enumerate()
+            .filter_map(|(at, byte)| Some((at, (*byte as char).to_digit(16)? as u8)))
+            .collect();
+        // A missing last digit is a zero (ISO 32000-1, 7.3.4.3).
+        return digits
+            .chunks(2)
+            .map(|pair| {
+                let low = pair.get(1).map_or(0, |low| low.1);
+                ((pair[0].1 << 4) | low, pair[0].0)
+            })
+            .unzip();
     }
 
     let body = &raw[1..raw.len().saturating_sub(1)];
@@ -2105,29 +2459,44 @@ fn decode_pdf_string(raw: &[u8]) -> (Vec<u8>, Vec<usize>) {
     (out, offsets)
 }
 
+/// The text of the string operand `raw`, with where each character's bytes
+/// start and end in the operand's body.
+///
+/// A code with no known character reads as U+FFFD, so it can neither match a
+/// rule nor pass for text that was checked. With no font known, a literal is
+/// read as Latin-1.
+fn decode_operand(raw: &[u8], codes: Option<&FontCodes>) -> (String, Vec<usize>, Vec<usize>) {
+    let (bytes, offsets) = decode_pdf_string(raw);
+    let body = raw.len().saturating_sub(2);
+    let composite = codes.is_some_and(|codes| codes.composite);
+    let step = if composite { 2 } else { 1 };
+    let (mut text, mut starts, mut ends) = (String::new(), Vec::new(), Vec::new());
+    for (index, code) in bytes.chunks(step).enumerate() {
+        let from = offsets[index * step];
+        let to = offsets.get((index + 1) * step).copied().unwrap_or(body);
+        let value = code
+            .iter()
+            .fold(0u32, |all, byte| (all << 8) | u32::from(*byte));
+        let known = codes
+            .and_then(|codes| codes.text.get(&value))
+            .filter(|_| code.len() == step);
+        let one = match known {
+            Some(known) => known.clone(),
+            None if composite || (codes.is_none() && raw[0] == b'<') => '\u{FFFD}'.to_string(),
+            None => (value as u8 as char).to_string(),
+        };
+        for ch in one.chars() {
+            text.push(ch);
+            starts.push(from);
+            ends.push(to);
+        }
+    }
+    (text, starts, ends)
+}
+
 /// True for a byte that can appear in a PDF name or operator token.
 fn is_name_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'*' || byte == b'\''
-}
-
-/// True when `data` contains a text-showing or text-positioning operator.
-fn contains_operator(data: &[u8]) -> bool {
-    for operator in [
-        b"Tj".as_slice(),
-        b"TJ".as_slice(),
-        b"'".as_slice(),
-        b"\"".as_slice(),
-        b"BT".as_slice(),
-        b"ET".as_slice(),
-    ] {
-        if data
-            .windows(operator.len())
-            .any(|window| window == operator)
-        {
-            return true;
-        }
-    }
-    false
 }
 
 /// Parse the number at the start of `data`, returning it and the bytes used.
@@ -2232,7 +2601,7 @@ fn preceding_name(prefix: &[u8]) -> Option<String> {
     }
 
     let mut start = end;
-    while start > 0 && (is_name_byte(prefix[start - 1]) || prefix[start - 1] == b'/') {
+    while start > 0 && (is_font_name_byte(prefix[start - 1]) || prefix[start - 1] == b'/') {
         start -= 1;
     }
 
@@ -2265,29 +2634,52 @@ fn escape_pdf_string(text: &str) -> String {
     out
 }
 
+/// The body of a hex string holding `bytes`.
+fn hex_digits(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02X}")).collect()
+}
+
+/// The body of a literal string holding `bytes`, which are a font's codes and
+/// not text.
+fn escape_pdf_bytes(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    for &byte in bytes {
+        match byte {
+            b'(' | b')' | b'\\' => out.extend_from_slice(&[b'\\', byte]),
+            // A bare carriage return is read back as a line feed.
+            b'\r' => out.extend_from_slice(b"\\r"),
+            _ => out.push(byte),
+        }
+    }
+    out
+}
+
 /// Every string operand that contributes visible page text, plus every image
 /// XObject the stream places.
 ///
 /// `image_xobjects` names which `Do` operands place an image (`true`) as
 /// opposed to a form (`false`): only images count toward the OCR assessment.
+/// `fonts` is what the operands' codes are read through.
 /// The wrapper [`collect_text_runs`] passes an empty map, which records no
 /// images ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â the paths that only need text keep their old cost.
 fn collect_content(
     stream: &[u8],
     image_xobjects: &BTreeMap<String, bool>,
+    fonts: &PageFonts,
 ) -> (Vec<TextRun>, Vec<PlacedImage>) {
-    let (runs, images, _) = scan_content(stream, image_xobjects);
+    let (runs, images, _) = scan_content(stream, image_xobjects, fonts);
     (runs, images)
 }
 
 /// Every operator that positions a line of text, in stream order.
 fn line_positions(stream: &[u8]) -> Vec<LinePosition> {
-    scan_content(stream, &BTreeMap::new()).2
+    scan_content(stream, &BTreeMap::new(), &PageFonts::new()).2
 }
 
 fn scan_content(
     stream: &[u8],
     image_xobjects: &BTreeMap<String, bool>,
+    fonts: &PageFonts,
 ) -> (Vec<TextRun>, Vec<PlacedImage>, Vec<LinePosition>) {
     let mut positions: Vec<LinePosition> = Vec::new();
     let mut runs = Vec::new();
@@ -2309,7 +2701,7 @@ fn scan_content(
     // image placement and invisible-text detection respectively.
     let identity: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
     let mut ctm = identity;
-    let mut ctm_stack: Vec<[f32; 6]> = Vec::new();
+    let mut ctm_stack: Vec<([f32; 6], Option<String>, Option<f32>)> = Vec::new();
     let mut render_mode: u8 = 0;
 
     // The clip the content draws inside and its `q`/`Q` stack.
@@ -2321,7 +2713,67 @@ fn scan_content(
     let mut pending_clip: Option<[f32; 4]> = None;
     let mut clip_w_pending = false;
 
+    // The string operands since the last operator that showed text, the first
+    // of them inside the open array, and how many `<<` are open: a string in a
+    // dictionary (`/Lang`, `/ActualText`) is not drawn.
+    let mut strings: Vec<(usize, usize)> = Vec::new();
+    let mut array_from = 0usize;
+    let mut dictionaries = 0usize;
+    let mut last_string_end = 0usize;
+    let mut inline_image = false;
+
     while index < stream.len() {
+        // A string is skipped whole: its bytes can spell an operator.
+        match stream[index] {
+            b'<' if stream.get(index + 1) == Some(&b'<') => {
+                dictionaries += 1;
+                index += 2;
+                continue;
+            }
+            b'>' if stream.get(index + 1) == Some(&b'>') => {
+                dictionaries = dictionaries.saturating_sub(1);
+                index += 2;
+                continue;
+            }
+            b'(' | b'<' => {
+                let Some(end) = string_end(stream, index) else {
+                    index += 1;
+                    continue;
+                };
+                if dictionaries == 0 {
+                    strings.push((index, end));
+                }
+                last_string_end = end;
+                index = end;
+                continue;
+            }
+            b'[' => array_from = strings.len(),
+            // The pixels of an inline image (`BI ... ID <bytes> EI`) are not
+            // operators or strings.
+            b'B' if stream[index..].starts_with(b"BI")
+                && (index == 0 || stream[index - 1].is_ascii_whitespace())
+                && stream.get(index + 2).is_some_and(u8::is_ascii_whitespace) =>
+            {
+                inline_image = true;
+            }
+            b'I' if inline_image
+                && stream[index..].starts_with(b"ID")
+                && stream[index - 1].is_ascii_whitespace() =>
+            {
+                inline_image = false;
+                let end = stream[index..].windows(4).position(|window| {
+                    window[0].is_ascii_whitespace()
+                        && &window[1..3] == b"EI"
+                        && window[3].is_ascii_whitespace()
+                });
+                if let Some(offset) = end {
+                    index += offset + 3;
+                    continue;
+                }
+            }
+            _ => {}
+        }
+
         let operator_len = match &stream[index..] {
             rest if rest.starts_with(b"Tj") => Some(2),
             rest if rest.starts_with(b"TJ") => Some(2),
@@ -2360,7 +2812,8 @@ fn scan_content(
         }
 
         let operator = &stream[index..after];
-        let prefix_start = index.saturating_sub(8192);
+        // The operands sit after the last string, never before it.
+        let prefix_start = index.saturating_sub(8192).max(last_string_end);
         let prefix = &stream[prefix_start..index];
 
         // Only the text-showing operators carry page text. The positioning
@@ -2393,6 +2846,7 @@ fn scan_content(
                         font_size,
                         x_span: (prefix_start + values[4].1, prefix_start + values[4].2),
                         block,
+                        ctm,
                     });
                 }
             }
@@ -2416,6 +2870,7 @@ fn scan_content(
                         font_size,
                         x_span: (prefix_start + values[0].1, prefix_start + values[0].2),
                         block,
+                        ctm,
                     });
                 }
             }
@@ -2430,6 +2885,7 @@ fn scan_content(
                         font_size,
                         x_span: (index, index),
                         block,
+                        ctm,
                     });
                 }
             }
@@ -2456,20 +2912,26 @@ fn scan_content(
                 leading = 0.0;
                 positioned_since_show = false;
                 block += 1;
+                strings.clear();
+                array_from = 0;
             }
             b"q" => {
                 // A bounded stack: a stray byte that happens to read as `q`
                 // (the scanner is heuristic and does not track string bodies)
                 // must not grow it without limit.
                 if ctm_stack.len() < 128 {
-                    ctm_stack.push(ctm);
+                    ctm_stack.push((ctm, font.clone(), font_size));
                 }
                 if clip_stack.len() < 128 {
                     clip_stack.push(clip);
                 }
             }
             b"Q" => {
-                ctm = ctm_stack.pop().unwrap_or(identity);
+                // The font is part of the state `Q` puts back.
+                match ctm_stack.pop() {
+                    Some(saved) => (ctm, font, font_size) = saved,
+                    None => ctm = identity,
+                }
                 clip = clip_stack.pop().flatten();
             }
             b"re" => {
@@ -2517,6 +2979,7 @@ fn scan_content(
                         values[4].0,
                         values[5].0,
                     ];
+                    clip = clip.map(|rect| rect_before([a, b, c, d, e, f], rect));
                     let [ca, cb, cc, cd, ce, cf] = ctm;
                     ctm = [
                         a * ca + b * cc,
@@ -2547,27 +3010,16 @@ fn scan_content(
                 }
             }
             b"Tj" | b"TJ" | b"'" | b"\"" => {
-                let strings = find_strings(prefix);
-                if strings.is_empty() {
-                    index = after;
-                    continue;
-                }
-
-                let chosen: Vec<(usize, usize)> = if operator == b"'" || operator == b"\"" {
-                    // ' takes one string; " takes two (spacing then string).
-                    vec![strings[strings.len() - 1]]
-                } else {
-                    // Take the strings back to the previous operator.
-                    let mut selected = Vec::new();
-                    for (start, end) in strings.iter().rev() {
-                        if contains_operator(&prefix[*end..]) {
-                            break;
-                        }
-                        selected.push((*start, *end));
-                    }
-                    selected.reverse();
-                    selected
+                // An array shows each of its strings; the others show the one
+                // before the operator (`"` takes two numbers before it).
+                let from = match operator {
+                    b"TJ" => array_from.min(strings.len()),
+                    _ => strings.len().saturating_sub(1),
                 };
+                let chosen = strings.split_off(from);
+                strings.clear();
+                array_from = 0;
+                let codes = font.as_ref().and_then(|name| fonts.get(name)).cloned();
 
                 for (position, (start, end)) in chosen.iter().copied().enumerate() {
                     // The number after this operand, before the next one, is a
@@ -2577,8 +3029,8 @@ fn scan_content(
                     let next_start = chosen
                         .get(position + 1)
                         .map(|(start, _)| *start)
-                        .unwrap_or(prefix.len());
-                    let between = &prefix[end.min(prefix.len())..next_start.min(prefix.len())];
+                        .unwrap_or(index);
+                    let between = &stream[end..next_start];
                     let first = between
                         .iter()
                         .position(|byte| !byte.is_ascii_whitespace())
@@ -2586,18 +3038,21 @@ fn scan_content(
                     let kerning_after = parse_number(&between[first..])
                         .map(|(value, _)| -value / 1000.0 * font_size.unwrap_or(0.0))
                         .unwrap_or(0.0);
-                    let (inner, char_bytes) = decode_pdf_string(&prefix[start..end]);
-                    let text: String = inner.iter().map(|byte| *byte as char).collect();
+                    let (text, char_bytes, char_ends) =
+                        decode_operand(&stream[start..end], codes.as_deref());
                     runs.push(TextRun {
                         // +1 skips the opening quote, so operand_start is the
                         // first byte of the operand body, and `char_bytes` ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â
                         // offsets within the body ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â are already relative to it.
-                        operand_start: prefix_start + start + 1,
+                        operand_start: start + 1,
                         // The whole token, delimiters included, so a covered
                         // operand can be removed without leaving `()` behind.
-                        operand_span: (prefix_start + start, prefix_start + end),
+                        operand_span: (start, end),
                         text,
                         char_bytes,
+                        char_ends,
+                        codes: codes.clone(),
+                        hex: stream[start] == b'<',
                         array_id: index,
                         show: match operator {
                             b"Tj" => ShowOperator::Single,
@@ -2633,9 +3088,10 @@ fn scan_content(
     (runs, images, positions)
 }
 
-/// Text runs only: the entry point every text-only path uses.
+/// Text runs only, for a stream whose fonts are not known.
+#[cfg(test)]
 fn collect_text_runs(stream: &[u8]) -> Vec<TextRun> {
-    collect_content(stream, &BTreeMap::new()).0
+    collect_content(stream, &BTreeMap::new(), &PageFonts::new()).0
 }
 
 /// The words on each page of `path`, with the x their first glyph starts at.
@@ -2656,7 +3112,7 @@ pub(crate) fn page_word_positions(path: &Path) -> Result<Vec<Vec<(String, f32)>>
             out.push(Vec::new());
             continue;
         };
-        let runs = collect_text_runs(&raw);
+        let runs = adapter.text_runs(page_number, &raw);
         out.push(words_with_x(&runs, &metrics));
     }
     Ok(out)
@@ -2770,10 +3226,24 @@ fn runs_are_contiguous(previous: &TextRun, current: &TextRun) -> bool {
     }
 
     let same_line = match (previous.matrix, current.matrix) {
-        (Some(a), Some(b)) => (a[5] - b[5]).abs() <= 0.5,
+        (Some(a), Some(b)) if previous.ctm == current.ctm => (a[5] - b[5]).abs() <= 0.5,
+        // Under different CTMs the heights compare on the page.
+        (Some(a), Some(b)) => {
+            let height = |m: [f32; 6], ctm: [f32; 6]| m[4] * ctm[1] + m[5] * ctm[3] + ctm[5];
+            (height(a, previous.ctm) - height(b, current.ctm)).abs() <= 0.5
+        }
         _ => false,
     };
     same_line && current.positioned_before
+}
+
+/// The runs drawn in the same coordinate space as `ctm`. A form is drawn under
+/// a CTM of its own, so its text shares no line with the text around it.
+fn runs_in_space(runs: &[TextRun], ctm: [f32; 6]) -> Cow<'_, [TextRun]> {
+    if runs.iter().all(|run| run.ctm == ctm) {
+        return Cow::Borrowed(runs);
+    }
+    Cow::Owned(runs.iter().filter(|run| run.ctm == ctm).cloned().collect())
 }
 
 /// Join runs into one searchable string.
@@ -2888,7 +3358,7 @@ fn push_unique(values: &mut Vec<String>, value: &str) {
 /// kerning across several operands is still found. The match is then mapped
 /// back to operand offsets so only the covered bytes change, leaving every
 /// operator, font reference and text matrix untouched.
-fn blank_value(stream: &mut [u8], runs: &[TextRun], value: &str) -> usize {
+fn blank_value(stream: &mut Vec<u8>, runs: &[TextRun], value: &str) -> usize {
     if value.is_empty() || runs.is_empty() {
         return 0;
     }
@@ -2901,6 +3371,7 @@ fn blank_value(stream: &mut [u8], runs: &[TextRun], value: &str) -> usize {
     // The character offset of each run's first character in the joined text.
     let run_offsets = run_char_offsets(runs);
 
+    let mut edits: Vec<(usize, usize, Vec<u8>)> = Vec::new();
     let mut blanked = 0usize;
     let mut search_from = 0usize;
 
@@ -2938,24 +3409,28 @@ fn blank_value(stream: &mut [u8], runs: &[TextRun], value: &str) -> usize {
             let Some(&first_byte) = run.char_bytes.get(local_from) else {
                 continue;
             };
-            let Some(&last_byte) = run.char_bytes.get(local_to - 1) else {
+            let Some(&last_byte) = run.char_ends.get(local_to - 1) else {
                 continue;
             };
             let byte_from = run.operand_start + first_byte;
-            let byte_to = run.operand_start + last_byte + 1;
+            let byte_to = run.operand_start + last_byte;
             if byte_to > stream.len() || byte_from >= byte_to {
                 continue;
             }
 
-            // A space is a valid glyph in every font and carries no
-            // information, so the character is genuinely gone.
-            for byte in &mut stream[byte_from..byte_to] {
-                *byte = b' ';
-            }
+            // A space carries no information, so the character is genuinely
+            // gone.
+            edits.push((byte_from, byte_to, run.blanked(first_byte, last_byte)));
         }
 
         blanked += 1;
         search_from = byte_end;
+    }
+
+    // From the back, so the offsets still to come stay valid.
+    edits.sort_by_key(|edit| std::cmp::Reverse(edit.0));
+    for (from, to, blanks) in edits {
+        stream.splice(from..to, blanks);
     }
 
     blanked
@@ -3097,11 +3572,11 @@ fn write_tag_at_in(
         let Some(&first_byte) = run.char_bytes.get(local_from) else {
             continue;
         };
-        let Some(&last_byte) = run.char_bytes.get(local_to - 1) else {
+        let Some(&last_byte) = run.char_ends.get(local_to - 1) else {
             continue;
         };
         let byte_from = run.operand_start + first_byte;
-        let byte_to = run.operand_start + last_byte + 1;
+        let byte_to = run.operand_start + last_byte;
         if byte_to > stream.len() || byte_from >= byte_to {
             continue;
         }
@@ -3111,25 +3586,7 @@ fn write_tag_at_in(
     let (first_index, byte_from, byte_to) = *covered.first()?;
     let last_index = covered.last().map(|entry| entry.0).unwrap_or(first_index);
     let first_run = runs.get(first_index)?;
-
-    // The text of the first covered operand before the value, and of the last
-    // covered operand after it. A value commonly shares its operand with the
-    // text around it -- `(Proposal Format)` holds the value `Proposal` -- so
-    // both parts must be preserved. Removing the last operand wholesale, which
-    // the previous version did, dropped that tail and made words disappear
-    // from a real document.
-    let first_offset = run_offsets[first_index];
-    let before: String = runs[first_index]
-        .text
-        .chars()
-        .take(start_char.saturating_sub(first_offset))
-        .collect();
-    let last_offset = run_offsets[last_index];
-    let after: String = runs[last_index]
-        .text
-        .chars()
-        .skip(end_char.saturating_sub(last_offset))
-        .collect();
+    let peers = runs_in_space(runs, first_run.ctm);
 
     // Where the value began on its line: the label's left edge.
     let value_left = value_left_x(runs, &run_offsets, first_index, start_char, metrics);
@@ -3139,7 +3596,7 @@ fn write_tag_at_in(
         .skip(start_char)
         .take(end_char - start_char)
         .collect();
-    let fallback = fallback_for(stream, first_run, tag, metrics);
+    let fallback = fallback_for(first_run, tag, metrics);
     let tag_width = match &fallback {
         Some(resolution) => resolution.text_width(tag, first_run.font_size?),
         None => text_width_pt(tag, first_run.font.as_deref(), first_run.font_size, metrics),
@@ -3158,15 +3615,31 @@ fn write_tag_at_in(
             // No widths are known, so the tag is written into the value's own
             // operand and its structure is left alone: only the value's bytes
             // change.
-            let tag_bytes = escape_pdf_string(tag).into_bytes();
+            let tag_bytes = match &first_run.codes {
+                // The font cannot draw the tag and no other can be measured.
+                Some(codes) if !codes.draws(tag) => Vec::new(),
+                _ if first_run.hex => hex_digits(tag.as_bytes()).into_bytes(),
+                _ => escape_pdf_string(tag).into_bytes(),
+            };
+            // The value's other pieces go too, from the back so the offsets
+            // still to come stay valid.
+            let mut splices = Vec::new();
+            for &(run_index, from, to) in covered.iter().skip(1).rev() {
+                let rest = rest_of_value(&runs[run_index], from, to);
+                splices.push((from, to, rest.len() as isize - (to - from) as isize));
+                stream.splice(from..to, rest);
+            }
             let splice_delta = tag_bytes.len() as isize - (byte_to - byte_from) as isize;
+            splices.push((byte_from, byte_to, splice_delta));
             stream.splice(byte_from..byte_to, tag_bytes);
             return Some(TagWrite {
                 fallback: None,
                 page_base_font: page_base_font_of(first_run, metrics),
-                edits: vec![(byte_from, byte_to, splice_delta)],
+                edits: splices,
+                pieces: Vec::new(),
                 line_y: 0.0,
                 line_x: 0.0,
+                ctm: first_run.ctm,
                 line_font_size: None,
                 operator_offset: first_run.array_id,
                 delta: 0.0,
@@ -3219,7 +3692,7 @@ fn write_tag_at_in(
     // With no measurable text edge (a font with no /Widths), the fallback is
     // the page-box margin limit, and with no page box there is no limit. The
     // scale is clamped below, so an unbounded room cannot overflow.
-    let justified_limit = match page_justified_right_edge(runs, metrics) {
+    let justified_limit = match page_justified_right_edge(&peers, metrics) {
         Some(justified) => justified - TAG_RIGHT_MARGIN,
         None => match page_box {
             Some([left, _, right, _]) => right - (right - left) * TAG_MARGIN_FRACTION,
@@ -3235,7 +3708,7 @@ fn write_tag_at_in(
     // page. A line whose font is at least TAG_DISPLAY_SIZE_FACTOR times the
     // page's modal body size is treated as display text and falls back to the
     // page-box margin limit.
-    let is_display_size = display_size_line(runs, first_run.font_size);
+    let is_display_size = display_size_line(&peers, first_run.font_size);
     let mut right_limit = if is_display_size {
         match page_box {
             Some([left, _, right, _]) => right - (right - left) * TAG_MARGIN_FRACTION,
@@ -3259,7 +3732,7 @@ fn write_tag_at_in(
     // repeating this arithmetic.
     let room_for = |limit: f32| -> f32 {
         match baseline {
-            Some(line_y) => line_right_extent(runs, line_y, metrics)
+            Some(line_y) => line_right_extent(&peers, line_y, metrics)
                 .map(|right| (limit - right - TAG_RIGHT_MARGIN).max(0.0) / line_share.max(1) as f32)
                 .unwrap_or(0.0),
             None => 0.0,
@@ -3440,83 +3913,95 @@ fn write_tag_at_in(
         tag_ops
     };
 
-    // One edit per covered region, applied right to left so an earlier byte
-    // range stays valid while a later one is spliced.
-    let mut edits: Vec<(usize, usize, String)> = Vec::new();
-
-    // The first operand closes the array, draws the tag, then reopens an array
-    // for whatever follows. `before` is kept as its own operand, so an operand
-    // the value only partly filled keeps its leading text and no empty `()` is
-    // introduced.
-    let head = if first_run.show == ShowOperator::Array {
-        let mut head = String::new();
-        if !before.is_empty() {
-            head.push('(');
-            head.push_str(&escape_pdf_string(&before));
-            head.push(')');
-        }
-        head.push_str("] TJ ");
-        head.push_str(&tag_draw);
-        head.push_str(" [");
-        // The tail of the last covered operand becomes the first operand of
-        // the reopened array.
-        if !after.is_empty() {
-            head.push('(');
-            head.push_str(&escape_pdf_string(&after));
-            head.push(')');
-        }
-        head
+    // Each edit replaces the value's own bytes and nothing else: it closes the
+    // operand, draws the tag, and opens the operand again. The text around the
+    // value is never rewritten, so its codes keep their font's encoding, and a
+    // second value in the same operand, whose tag may already be written, is
+    // left as it is. An operand the value fills from its first byte or to its
+    // last is dropped on that side, so no empty `()` remains.
+    let last_run = &runs[last_index];
+    let last_to = covered.last().map_or(byte_to, |entry| entry.2);
+    let open = |run: &TextRun| if run.hex { "<" } else { "(" };
+    let close = |run: &TextRun| if run.hex { ">" } else { ")" };
+    let starts_operand = byte_from == first_run.operand_start;
+    let ends_at = |run: &TextRun, to: usize| to + 1 == run.operand_span.1;
+    let edit_from = if starts_operand {
+        first_run.operand_span.0
     } else {
-        // A standalone `Tj` has no array to close. A space keeps each operand
-        // non-empty, so no `()` fragment is introduced.
-        let leading = if before.is_empty() {
-            " ".to_string()
-        } else {
-            before.clone()
-        };
-        let trailing = if after.is_empty() {
-            " ".to_string()
-        } else {
-            after.clone()
-        };
-        format!(
-            "({}) Tj {} ({})",
-            escape_pdf_string(&leading),
-            tag_draw,
-            escape_pdf_string(&trailing)
-        )
+        byte_from
     };
-
-    // For an ARRAY the edit covers the ENTIRE covered region -- from the first
-    // covered operand's opening quote to the last covered operand's closing
-    // quote, INCLUDING the kerning numbers between the covered operands.
-    //
-    // Removing the operands alone left those numbers in the array, where
-    // adjacent numbers merged into different values: `... (a)-3(ls)5( o)` with
-    // every operand from (P) through (ls) covered left `-12 6 -4 -3 -4 3 -3 5`,
-    // which concatenated to `-126-4-3-43-35` -- parsed as five different
-    // numbers instead of the original eight. The pen advance after the tag was
-    // then wrong by tens of points, which is what produced the uneven gap
-    // after every tag in a real running header.
-    //
-    // The reopened `[` is always closed by the original array's own `]`, which
-    // lies after the last covered operand, so the result stays well formed.
+    let mut edits: Vec<(usize, usize, Vec<u8>)> = Vec::new();
+    let mut pieces: Vec<(usize, f32)> = Vec::new();
     if first_run.show == ShowOperator::Array {
-        let last_span = runs[last_index].operand_span;
-        edits.push((first_run.operand_span.0, last_span.1, head));
+        // The edit covers everything from the value's first operand to its
+        // last, INCLUDING the kerning numbers between them. Removing the
+        // operands alone left those numbers in the array, where adjacent ones
+        // merged into different values and the text after the tag was drawn
+        // tens of points out of place.
+        //
+        // The reopened `[` is always closed by the original array's own `]`.
+        let mut head = String::new();
+        if !starts_operand {
+            head.push_str(close(first_run));
+        }
+        head.push_str(&format!("] TJ {tag_draw} ["));
+        let edit_to = if ends_at(last_run, last_to) {
+            last_run.operand_span.1
+        } else {
+            head.push_str(open(last_run));
+            last_to
+        };
+        edits.push((edit_from, edit_to, head.into_bytes()));
     } else {
-        edits.push((first_run.operand_span.0, first_run.operand_span.1, head));
-
-        // Standalone operands (Tj / ') are separate operators: a fully covered
-        // middle one has its body blanked, and the last covered one keeps its
-        // tail. Numbers between them are separate operands and cannot merge.
-        for (position, &(_, body_from, body_to)) in covered.iter().enumerate().skip(1) {
-            let is_last = position == covered.len() - 1;
-            if is_last && !after.is_empty() {
-                edits.push((body_from, body_to, escape_pdf_string(&after)));
-            } else {
-                edits.push((body_from, body_to, " ".repeat(body_to - body_from)));
-            }
+        // A standalone operator has no array to close. A blank keeps each
+        // literal operand non-empty; an empty hex string is as good.
+        let empty = |run: &TextRun| {
+            let blank = if run.hex { Vec::new() } else { run.blanks(1) };
+            [open(run).as_bytes(), &blank, close(run).as_bytes()].concat()
+        };
+        let mut head = if starts_operand {
+            empty(first_run)
+        } else {
+            close(first_run).as_bytes().to_vec()
+        };
+        head.extend_from_slice(format!(" Tj {tag_draw} ").as_bytes());
+        let edit_to = if ends_at(first_run, byte_to) {
+            head.extend_from_slice(&empty(first_run));
+            first_run.operand_span.1
+        } else {
+            head.extend_from_slice(open(first_run).as_bytes());
+            byte_to
+        };
+        edits.push((edit_from, edit_to, head));
+        // The rest of a value that runs on into later operators is removed
+        // where it stands, and the text after it there takes its place.
+        for &(run_index, from, to) in covered.iter().skip(1) {
+            let run = &runs[run_index];
+            edits.push((from, to, rest_of_value(run, from, to)));
+        }
+        // Each piece took up the distance to the next one, not the width of
+        // its characters: Chrome places kerned pairs such as `11` itself.
+        let line_scale = first_run.matrix.map_or(0.0, |matrix| matrix[0]);
+        let line_of = |run: &TextRun| run.matrix.map(|matrix| matrix[5]);
+        let left = |k: usize| match k {
+            0 => value_left,
+            _ => run_left_x(runs, covered[k].0, metrics),
+        };
+        for (k, &(run_index, _, _)) in covered.iter().enumerate() {
+            let run = &runs[run_index];
+            let next = covered.get(k + 1).and_then(|&(next_index, _, _)| {
+                let same_line = line_of(&runs[next_index]) == line_of(run);
+                let step = left(k + 1)? - left(k)?;
+                (same_line && step >= 0.0).then_some(step)
+            });
+            let from = start_char.max(run_offsets[run_index]);
+            let to = end_char.min(run_offsets[run_index] + run.text.chars().count());
+            let piece: String = joined.chars().skip(from).take(to - from).collect();
+            let width = next.unwrap_or_else(|| {
+                text_width_pt(&piece, run.font.as_deref(), run.font_size, metrics).unwrap_or(0.0)
+                    * line_scale
+            });
+            pieces.push((run.array_id, width));
         }
     }
 
@@ -3527,7 +4012,7 @@ fn write_tag_at_in(
             continue;
         }
         splices.push((from, to, replacement.len() as isize - (to - from) as isize));
-        stream.splice(from..to, replacement.into_bytes());
+        stream.splice(from..to, replacement);
     }
 
     Some(TagWrite {
@@ -3539,6 +4024,7 @@ fn write_tag_at_in(
         // unknown matrix leaves the following text where it was.
         line_y: first_run.matrix.map(|m| m[5]).unwrap_or(0.0),
         line_x: first_run.matrix.map(|m| m[4]).unwrap_or(0.0),
+        ctm: first_run.ctm,
         line_font_size: first_run.font_size,
         operator_offset: first_run.array_id,
         // The width the tag adds on the line. The text that follows it in the
@@ -3546,11 +4032,30 @@ fn write_tag_at_in(
         // line are moved to match, so no glyph sits on top of another. Bounded
         // by the room measured above, so the move stays inside the page.
         // Widths are in text space; the matrix scales them to the line's.
-        delta: first_run
-            .matrix
-            .map_or(0.0, |matrix| (tag_width * scale - value_width) * matrix[0]),
+        delta: first_run.matrix.map_or(0.0, |matrix| {
+            let replaced = pieces
+                .first()
+                .map_or(value_width * matrix[0], |(_, width)| *width);
+            tag_width * scale * matrix[0] - replaced
+        }),
+        pieces: pieces
+            .iter()
+            .skip(1)
+            .map(|&(offset, width)| (offset, -width))
+            .collect(),
         refitted,
     })
+}
+
+/// What is left of the piece of a value at `from..to` of the stream, in an
+/// operand after the one its tag was written into: nothing, or one blank where
+/// a literal operand would otherwise be empty.
+fn rest_of_value(run: &TextRun, from: usize, to: usize) -> Vec<u8> {
+    if !run.hex && from == run.operand_start && to + 1 == run.operand_span.1 {
+        run.blanks(1)
+    } else {
+        Vec::new()
+    }
 }
 
 /// The character offset of each run's first character in the joined text.
@@ -3740,15 +4245,15 @@ fn page_justified_right_edge(
     right
 }
 
-/// The baseline an occurrence starts on, so tags that share a line can be
-/// grouped and a tag's height can be bounded. `None` when the occurrence's
-/// position is unknown.
-fn line_baseline_of(
+/// The baseline an occurrence starts on and the CTM it is under, so tags that
+/// share a line can be grouped and a tag's height can be bounded. `None` when
+/// the occurrence's position is unknown.
+fn line_of(
     runs: &[TextRun],
     run_offsets: &[usize],
     joined: &str,
     start: usize,
-) -> Option<f32> {
+) -> Option<(f32, [f32; 6])> {
     if start > joined.len() {
         return None;
     }
@@ -3757,7 +4262,7 @@ fn line_baseline_of(
         let from = run_offsets[index];
         let to = from + run.text.chars().count();
         if start_char >= from && start_char < to {
-            return run.matrix.map(|matrix| matrix[5]);
+            return run.matrix.map(|matrix| (matrix[5], run.ctm));
         }
     }
     None
@@ -3923,7 +4428,7 @@ fn preceding_font_switch(stream: &[u8], operand_start: usize) -> Option<usize> {
     while cursor > 0 && stream[cursor - 1].is_ascii_whitespace() {
         cursor -= 1;
     }
-    while cursor > 0 && is_name_byte(stream[cursor - 1]) {
+    while cursor > 0 && is_font_name_byte(stream[cursor - 1]) {
         cursor -= 1;
     }
     if cursor > 0 && stream[cursor - 1] == b'/' {
@@ -3936,10 +4441,10 @@ fn preceding_font_switch(stream: &[u8], operand_start: usize) -> Option<usize> {
 /// Whether `byte` may appear in a font resource name.
 ///
 /// The resources here are alphanumeric (`F2`, `RdxCambria2ACC3456`), but a
-/// subset name carries `+` (`ABCDEE+Cambria`) and a family may carry `-` or
-/// `.`, so those are allowed too.
+/// subset name carries `+` (`ABCDEE+Cambria`), a family may carry `-` or `.`,
+/// and Adobe writes `C2_0`, so those are allowed too.
 fn is_font_name_byte(byte: u8) -> bool {
-    is_name_byte(byte) || byte == b'+' || byte == b'-' || byte == b'.'
+    is_name_byte(byte) || matches!(byte, b'+' | b'-' | b'.' | b'_' | b'#')
 }
 
 /// The font resource and size named by the `Tf` operator starting at `offset`,
@@ -4064,13 +4569,18 @@ fn reflow_line_starts(
 ) -> usize {
     let shifts: Vec<LineShift> = writes
         .iter()
-        .filter(|write| write.delta != 0.0)
-        .map(|write| LineShift {
-            operator_offset: write.operator_offset,
-            line_y: write.line_y,
-            line_x: write.line_x,
-            line_font_size: write.line_font_size,
-            delta: write.delta,
+        .flat_map(|write| {
+            std::iter::once((write.operator_offset, write.delta))
+                .chain(write.pieces.iter().copied())
+                .filter(|(_, delta)| *delta != 0.0)
+                .map(|(operator_offset, delta)| LineShift {
+                    operator_offset,
+                    line_y: write.line_y,
+                    line_x: write.line_x,
+                    ctm: write.ctm,
+                    line_font_size: write.line_font_size,
+                    delta,
+                })
         })
         .collect();
     // An operator the write CONSUMED is skipped: a value that spans two text
@@ -4151,6 +4661,7 @@ fn reposition(
                     _ => 0.5,
                 };
                 start > shift.operator_offset
+                    && shift.ctm == position.ctm
                     && (shift.line_y - y).abs() <= tolerance
                     && x >= shift.line_x
             })
@@ -4182,6 +4693,20 @@ fn reposition(
         placed_x = x + move_by;
     }
     edits
+}
+
+/// The rectangle that `ctm` places at `rect`: the page's box in the space its
+/// text is positioned in, which Chrome scales and turns upside down.
+fn rect_before(ctm: [f32; 6], rect: [f32; 4]) -> [f32; 4] {
+    let [a, b, c, d, e, f] = ctm;
+    // shortcut: a page turned by its content keeps the page's own box; invert
+    // the whole matrix if a tag on such a page is ever drawn past an edge.
+    if a == 0.0 || d == 0.0 || b != 0.0 || c != 0.0 {
+        return rect;
+    }
+    let (x0, x1) = ((rect[0] - e) / a, (rect[2] - e) / a);
+    let (y0, y1) = ((rect[1] - f) / d, (rect[3] - f) / d);
+    [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]
 }
 
 /// Delete the data the rules cannot reach (TRD 1.4 section 29).
@@ -4239,8 +4764,7 @@ fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
 /// widened by 0.3 em plus 15% of the distance from the line's last explicit
 /// position. Text near a box edge may therefore be removed too, by up to about
 /// a word; that is the safe side. Text this still misses is caught by the
-/// check of the written output, not assumed gone. Hex-string operands are not
-/// runs and are not touched here.
+/// check of the written output, not assumed gone.
 fn blank_runs_in_rects(
     stream: &mut Vec<u8>,
     runs: &[TextRun],
@@ -4362,16 +4886,22 @@ fn blank_runs_in_rects(
         let count = run.text.chars().count();
         let mut body: Vec<u8> = Vec::new();
         for i in 0..count {
+            // The characters of a ligature share one code: it goes when any of
+            // them does, and is copied once when none does.
+            let same = |j: &usize| run.char_bytes[*j] == run.char_bytes[i];
+            if i > 0 && same(&(i - 1)) {
+                continue;
+            }
+            // The whole code or escape (`\(`, `\ddd`), so the string stays well
+            // formed.
             let from = run.operand_start + run.char_bytes[i];
-            // Up to the next character, so an escape (`\(`, `\ddd`) is
-            // replaced whole and the string stays well formed.
-            let to = if i + 1 < count {
-                run.operand_start + run.char_bytes[i + 1]
-            } else {
-                body_end
-            };
-            match removed.get(&i) {
-                Some(spaces) => body.extend(std::iter::repeat_n(b' ', *spaces)),
+            let to = run.operand_start + run.char_ends[i];
+            let spaces = (i..count)
+                .take_while(same)
+                .filter_map(|j| removed.get(&j))
+                .max();
+            match spaces {
+                Some(spaces) => body.extend(run.blanks(*spaces)),
                 None if from <= to && to <= stream.len() => {
                     body.extend_from_slice(&stream[from..to])
                 }
@@ -4520,7 +5050,9 @@ impl PdfAdapter {
             .map_err(|_| RedactifyError::CorruptedDocument)?;
         let image_names = self.page_image_names(page_id);
         let metrics = self.font_metrics_of(page_number);
-        let (runs, images) = collect_content(&content, &image_names);
+        let none = PageFonts::new();
+        let fonts = self.page_fonts.get(&page_number).unwrap_or(&none);
+        let (runs, images) = collect_content(&content, &image_names, fonts);
         let exact = {
             let mut bytes = Vec::new();
             match self.document.clone().save_to(&mut bytes) {
@@ -4624,8 +5156,21 @@ impl DocumentAdapter for PdfAdapter {
         }
         self.metadata = read_info_entries(&self.document);
         self.outlines = read_outline_titles(&self.document);
+        self.unread_forms = super::pdf_forms::draw_into_pages(&mut self.document, &pages);
+        // Pages share their fonts, so each font object is read once.
+        let mut read: BTreeMap<usize, Arc<FontCodes>> = BTreeMap::new();
         for (index, page_id) in pages.iter().enumerate() {
             let page_number = index as u32 + 1;
+            let fonts: PageFonts = self
+                .font_dictionaries(*page_id)
+                .into_iter()
+                .map(|(name, font)| {
+                    let codes = read
+                        .entry(std::ptr::from_ref(font) as usize)
+                        .or_insert_with(|| Arc::new(FontCodes::new(&self.document, font)));
+                    (name, codes.clone())
+                })
+                .collect();
             // Bounded: a page that inflates past the limit refuses the whole
             // document, never skips the page, which would leave it unredacted.
             let content = self
@@ -4637,7 +5182,11 @@ impl DocumentAdapter for PdfAdapter {
                 // text, so the stream is collected with the page's XObject
                 // map (TRD section 34).
                 let image_names = self.page_image_names(*page_id);
-                let (runs, images) = collect_content(&content, &image_names);
+                let (runs, images) = collect_content(&content, &image_names, &fonts);
+                if runs.iter().any(|run| run.text.contains('\u{FFFD}')) {
+                    self.unread_text.push(page_number);
+                }
+                self.page_fonts.insert(page_number, fonts);
                 let assessment = assess_page(page_number, &runs, &images, self.page_box(*page_id));
                 if assessment.requires_ocr {
                     self.needs_ocr.push(page_number);
@@ -4654,7 +5203,7 @@ impl DocumentAdapter for PdfAdapter {
         let mut segments = Vec::new();
 
         for (page_number, content) in &self.page_streams {
-            let runs = collect_text_runs(content);
+            let runs = self.text_runs(*page_number, content);
             if runs.is_empty() {
                 continue;
             }
@@ -4743,7 +5292,7 @@ impl DocumentAdapter for PdfAdapter {
             return Ok(());
         };
 
-        let runs = collect_text_runs(&raw);
+        let runs = self.text_runs(page_number, &raw);
         if runs.is_empty() {
             // No text operators at all, so OCR would be required.
             self.needs_ocr.push(page_number);
@@ -4773,7 +5322,7 @@ impl DocumentAdapter for PdfAdapter {
 
         if blanked > 0 {
             // Write the rewritten content back as the page's content stream.
-            self.write_first_stream(page_id, rewritten);
+            self.write_page_content(page_id, rewritten);
         }
 
         Ok(())
@@ -4819,7 +5368,7 @@ impl DocumentAdapter for PdfAdapter {
             return Ok(());
         };
 
-        let runs = collect_text_runs(&raw);
+        let runs = self.text_runs(page_number, &raw);
         if runs.is_empty() {
             self.needs_ocr.push(page_number);
             return Ok(());
@@ -4845,38 +5394,33 @@ impl DocumentAdapter for PdfAdapter {
         // which clipped a tag at the right edge of a real document.
         let joined = concat_runs(&runs);
         let run_offsets = run_char_offsets(&runs);
-        let mut tags_per_line: BTreeMap<i64, u32> = BTreeMap::new();
+        let line_key =
+            |(baseline, ctm): (f32, [f32; 6])| ((baseline * 100.0) as i64, ctm.map(f32::to_bits));
+        let mut tags_per_line: BTreeMap<(i64, [u32; 6]), u32> = BTreeMap::new();
         for entry in &ordered {
-            if let Some(baseline) = line_baseline_of(&runs, &run_offsets, &joined, entry.start) {
-                *tags_per_line.entry((baseline * 100.0) as i64).or_insert(0) += 1;
+            if let Some(line) = line_of(&runs, &run_offsets, &joined, entry.start) {
+                *tags_per_line.entry(line_key(line)).or_insert(0) += 1;
             }
         }
 
         for entry in ordered {
-            let baseline = line_baseline_of(&runs, &run_offsets, &joined, entry.start);
-            let share = baseline
-                .and_then(|value| tags_per_line.get(&((value * 100.0) as i64)).copied())
+            let line = line_of(&runs, &run_offsets, &joined, entry.start);
+            let share = line
+                .and_then(|line| tags_per_line.get(&line_key(line)).copied())
                 .unwrap_or(1);
-            let gap = baseline.and_then(|value| nearest_line_gap(&runs, value));
+            let gap =
+                line.and_then(|(value, ctm)| nearest_line_gap(&runs_in_space(&runs, ctm), value));
+
+            let baseline_run = runs.iter().find(|run| {
+                line.is_some_and(|(baseline, ctm)| {
+                    run.ctm == ctm && run.matrix.is_some_and(|m| (m[5] - baseline).abs() <= 0.5)
+                })
+            });
 
             // The clip the occurrence's own run draws inside. A reflow that
             // moves the text after the tag past this edge makes it invisible,
             // so it caps the room whatever the page box allows.
-            let clip_right =
-                line_baseline_of(&runs, &run_offsets, &joined, entry.start).and_then(|_| {
-                    runs.iter()
-                        .find(|run| {
-                            baseline.is_none()
-                                || run
-                                    .matrix
-                                    .map(|m| {
-                                        baseline.map(|b| (m[5] - b).abs() <= 0.5).unwrap_or(false)
-                                    })
-                                    .unwrap_or(false)
-                        })
-                        .and_then(|run| run.clip)
-                        .map(|rect| rect[2])
-                });
+            let clip_right = baseline_run.and_then(|run| run.clip).map(|rect| rect[2]);
 
             // The tag is written IN PLACE of the value's glyphs -- the original
             // bytes are replaced in the stream, not covered by an overlay. This
@@ -4890,7 +5434,9 @@ impl DocumentAdapter for PdfAdapter {
                 &entry.replacement,
                 Some(&metrics),
                 TagBounds {
-                    page_box: Some(page_box),
+                    page_box: Some(
+                        baseline_run.map_or(page_box, |run| rect_before(run.ctm, page_box)),
+                    ),
                     line_share: share,
                     line_gap: gap,
                     clip_right,
@@ -4906,7 +5452,7 @@ impl DocumentAdapter for PdfAdapter {
         reflow_line_starts(&mut rewritten, &line_positions(&raw), &writes);
 
         if !writes.is_empty() {
-            self.write_first_stream(page_id, rewritten);
+            self.write_page_content(page_id, rewritten);
         }
         let mut fallbacks: Vec<(String, String)> = writes
             .iter()
@@ -4940,6 +5486,7 @@ impl DocumentAdapter for PdfAdapter {
                             base_font: base_font.clone(),
                             ascent: system.ascent() / 1000.0,
                             descent: system.descent() / 1000.0,
+                            by_char: BTreeMap::new(),
                         },
                     );
                 }
@@ -4988,7 +5535,7 @@ impl DocumentAdapter for PdfAdapter {
         let Some(raw) = self.page_streams.get(&page_number).cloned() else {
             return Ok(());
         };
-        let runs = collect_text_runs(&raw);
+        let runs = self.text_runs(page_number, &raw);
         if runs.is_empty() {
             return Ok(());
         }
@@ -5112,6 +5659,7 @@ impl DocumentAdapter for PdfAdapter {
                                 operator_offset: run.array_id,
                                 line_y: matrix[5],
                                 line_x: matrix[4],
+                                ctm: run.ctm,
                                 line_font_size: Some(original_size),
                                 delta: -delta,
                             });
@@ -5120,11 +5668,28 @@ impl DocumentAdapter for PdfAdapter {
                 }
             }
 
-            edits.push((
-                from,
-                operand_end,
-                format!("({})", escape_pdf_string(&pair.original)),
-            ));
+            // The value goes back as its own font's codes. A font that cannot
+            // spell it leaves the tag's font in charge of it.
+            let fonts = self.page_fonts.get(&page_number);
+            let operand = |font: &str| match fonts.and_then(|fonts| fonts.get(font)) {
+                Some(codes) => codes.encode(&pair.original).map(|bytes| {
+                    let plain = !codes.composite && codes.draws(&pair.original);
+                    if plain && pair.original.is_ascii() {
+                        format!("({})", escape_pdf_string(&pair.original))
+                    } else {
+                        format!("<{}>", hex_digits(&bytes))
+                    }
+                }),
+                None => Some(format!("({})", escape_pdf_string(&pair.original))),
+            };
+            let (from, restored) = match operand(&original_font) {
+                Some(restored) => (from, restored),
+                None => (
+                    operand_start,
+                    operand(&tag_font).ok_or(RedactifyError::RecoveryHashMismatch)?,
+                ),
+            };
+            edits.push((from, operand_end, restored));
         }
 
         if edits.is_empty() {
@@ -5144,7 +5709,7 @@ impl DocumentAdapter for PdfAdapter {
             }
             rewritten.splice(from..to, replacement.into_bytes());
         }
-        self.write_first_stream(page_id, rewritten);
+        self.write_page_content(page_id, rewritten);
         Ok(())
     }
 
@@ -5310,6 +5875,29 @@ impl DocumentAdapter for PdfAdapter {
                     "{} page(s) contain no extractable text and would require OCR: {:?}",
                     no_text.len(),
                     no_text
+                ),
+            ));
+        }
+        if !self.unread_text.is_empty() {
+            warnings.push(UnsupportedContent::new(
+                self.unread_text.len(),
+                format!(
+                    "{} page(s) hold characters that could not be read as text, because their \
+                     font does not say which characters it draws; no rule was applied to those \
+                     characters: {:?}",
+                    self.unread_text.len(),
+                    self.unread_text
+                ),
+            ));
+        }
+        if !self.unread_forms.is_empty() {
+            warnings.push(UnsupportedContent::new(
+                self.unread_forms.len(),
+                format!(
+                    "{} page(s) draw text through a form object that could not be read; no rule \
+                     was applied to that text: {:?}",
+                    self.unread_forms.len(),
+                    self.unread_forms
                 ),
             ));
         }
@@ -5974,6 +6562,7 @@ mod tests {
                 // A typical body font's box, as its descriptor would report it.
                 ascent: 0.891,
                 descent: 0.216,
+                by_char: BTreeMap::new(),
             },
         );
         metrics
@@ -6224,6 +6813,7 @@ mod tests {
                 base_font: String::new(),
                 ascent: 0.891,
                 descent: 0.216,
+                by_char: BTreeMap::new(),
             },
         );
 
@@ -6268,6 +6858,7 @@ mod tests {
                 base_font: String::new(),
                 ascent: 0.891,
                 descent: 0.216,
+                by_char: BTreeMap::new(),
             },
         );
 
@@ -6351,6 +6942,7 @@ mod tests {
                 base_font: String::new(),
                 ascent: 0.891,
                 descent: 0.216,
+                by_char: BTreeMap::new(),
             },
         );
         metrics
@@ -6476,6 +7068,7 @@ mod tests {
                 base_font: String::new(),
                 ascent: 0.891,
                 descent: 0.216,
+                by_char: BTreeMap::new(),
             },
         );
 
@@ -6552,6 +7145,7 @@ mod tests {
                 base_font: String::new(),
                 ascent: 0.891,
                 descent: 0.216,
+                by_char: BTreeMap::new(),
             },
         );
 
@@ -7439,6 +8033,7 @@ mod tests {
                 base_font: String::new(),
                 ascent: 0.891,
                 descent: 0.216,
+                by_char: BTreeMap::new(),
             },
         );
 
@@ -7477,7 +8072,7 @@ mod tests {
             .iter()
             .map(|(name, is_image)| ((*name).to_string(), *is_image))
             .collect();
-        let (runs, images) = collect_content(stream, &map);
+        let (runs, images) = collect_content(stream, &map, &PageFonts::new());
         assess_page(1, &runs, &images, page_box)
     }
 
@@ -7570,8 +8165,11 @@ mod tests {
         PdfAdapter {
             document,
             needs_ocr: Vec::new(),
+            unread_text: Vec::new(),
+            unread_forms: Vec::new(),
             ocr_assessments: BTreeMap::new(),
             page_streams: BTreeMap::new(),
+            page_fonts: BTreeMap::new(),
             font_metrics: BTreeMap::new(),
             metadata: Vec::new(),
             outlines: Vec::new(),
@@ -8287,7 +8885,7 @@ mod tests {
             let page_bounds = adapter.page_box(page_id);
             let metrics = adapter.font_metrics_of(page);
             let stream = adapter.page_streams.get(&page).cloned().unwrap_or_default();
-            let runs = collect_text_runs(&stream);
+            let runs = adapter.text_runs(page, &stream);
             let offsets = run_char_offsets(&runs);
             for (index, run) in runs.iter().enumerate() {
                 if !run.text.contains("[REDACTED") {
@@ -8348,7 +8946,7 @@ mod tests {
             let allowed = page_bounds[2] - width * TAG_MARGIN_FRACTION;
             let metrics = adapter.font_metrics_of(page);
             let stream = adapter.page_streams.get(&page).cloned().unwrap_or_default();
-            let runs = collect_text_runs(&stream);
+            let runs = adapter.text_runs(page, &stream);
             let offsets = run_char_offsets(&runs);
             for (index, run) in runs.iter().enumerate() {
                 let Some(left) = run_left_x(&runs, index, Some(&metrics)) else {
@@ -8392,7 +8990,7 @@ mod tests {
         let mut lines: std::collections::BTreeSet<(u32, i32)> = std::collections::BTreeSet::new();
         let mut tag_runs = 0usize;
         for (page, stream) in &adapter.page_streams {
-            for run in collect_text_runs(stream) {
+            for run in adapter.text_runs(*page, stream) {
                 if !run.text.starts_with("[REDACTED") {
                     continue;
                 }

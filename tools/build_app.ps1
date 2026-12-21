@@ -41,6 +41,7 @@ foreach ($arg in $args) {
 }
 
 $ErrorActionPreference = 'Stop'
+$script:startedAt = Get-Date
 
 # ---------------------------------------------------------------------------
 # Show help and exit if requested.
@@ -131,8 +132,15 @@ if ($Help -or $UnknownArguments.Count -gt 0) {
     exit 0
 }
 
+# A duration as "4.2s", or "3m 07s" from a minute up.
+function Format-Elapsed {
+    param([TimeSpan]$Time)
+    if ($Time.TotalMinutes -lt 1) { return '{0:F1}s' -f $Time.TotalSeconds }
+    return '{0}m {1:00}s' -f [math]::Floor($Time.TotalMinutes), $Time.Seconds
+}
+
 # ---------------------------------------------------------------------------
-# Stop the script, reporting a status.
+# Stop the script, reporting a status and the total time.
 #
 # `$global:LASTEXITCODE` is set first because a dot-sourced script's own `exit`
 # does not reach the caller's `$LASTEXITCODE`: the caller would see 0 after a
@@ -140,6 +148,8 @@ if ($Help -or $UnknownArguments.Count -gt 0) {
 # ---------------------------------------------------------------------------
 function Stop-With {
     param([int]$Code)
+    Write-Output ''
+    Write-Output "Total time: $(Format-Elapsed ((Get-Date) - $script:startedAt))"
     $global:LASTEXITCODE = $Code
     exit $Code
 }
@@ -201,10 +211,8 @@ if ($script:bundle) { $script:stepTotal++ }
 if ($script:runTests) { $script:stepTotal++ }
 if ($Clean) { $script:stepTotal++ }
 
-# Track when each step starts, so Write-Phase/Write-Step can report elapsed time
-# and we can emit a timing summary at the end of the build.
-$script:stepStartTimes = @{}
-$script:startedAt = Get-Date
+# Each phase's name and start, for the time it took and the closing summary.
+$script:phases = New-Object System.Collections.ArrayList
 
 # ---------------------------------------------------------------------------
 # Warn when this is the PowerShell Extension terminal.
@@ -243,11 +251,17 @@ if (-not $SkipExtensionTerminalCheck -and (Test-InExtensionTerminal)) {
 
 function Write-Phase {
     param([string]$Message)
+    $now = Get-Date
+    if ($script:phases.Count -gt 0) {
+        $previous = $script:phases[$script:phases.Count - 1]
+        $previous.Took = $now - $previous.Started
+        Write-Step "took $(Format-Elapsed $previous.Took)"
+    }
     $script:stepNumber++
-    $script:stepStartTimes[$script:stepNumber] = Get-Date
-    $elapsed = [math]::Round(((Get-Date) - $script:startedAt).TotalSeconds, 1)
+    [void]$script:phases.Add(@{ Name = $Message; Started = $now; Took = [TimeSpan]::Zero })
+    $elapsed = Format-Elapsed ($now - $script:startedAt)
     Write-Output ''
-    Write-Output ("=== [{0}/{1}] {2}  (+{3}s) ===" -f `            $script:stepNumber, $script:stepTotal, $Message, $elapsed)
+    Write-Output ("=== [{0}/{1}] {2}  (+{3}) ===" -f $script:stepNumber, $script:stepTotal, $Message, $elapsed)
 }
 
 function Write-Step {
@@ -570,6 +584,7 @@ Push-Location $repoRoot
 
         # Cargo test
         Write-Step 'Running cargo test...'
+        $timer = [Diagnostics.Stopwatch]::StartNew()
         try {
             $cargoTestLines = @(& cargo test --manifest-path $manifest 2>&1 | ForEach-Object { "$_" })
             $cargoTestCode = $LASTEXITCODE
@@ -583,7 +598,7 @@ Push-Location $repoRoot
         }
 
         $cargoTestStatus = if ($cargoTestCode -eq 0) { 'PASS' } else { 'FAIL' }
-        Write-Output "cargo test   $cargoTestStatus (exit $cargoTestCode)"
+        Write-Output "cargo test   $cargoTestStatus (exit $cargoTestCode)  $(Format-Elapsed $timer.Elapsed)"
         if ($cargoTestCode -ne 0) {
             $script:exitCode = 1
             $cargoTestLines | Where-Object { $_.Trim() } | ForEach-Object { Write-Output "    $_" }
@@ -598,6 +613,7 @@ Push-Location $repoRoot
         # Pytest
         $ErrorActionPreference = 'Continue'
         Write-Step 'Running pytest...'
+        $timer = [Diagnostics.Stopwatch]::StartNew()
         try {
             $pytestLines = @(& $py -m pytest -q 2>&1 | ForEach-Object { "$_" })
             $pytestCode = $LASTEXITCODE
@@ -611,7 +627,7 @@ Push-Location $repoRoot
         }
 
         $pytestStatus = if ($pytestCode -eq 0) { 'PASS' } else { 'FAIL' }
-        Write-Output "pytest       $pytestStatus (exit $pytestCode)"
+        Write-Output "pytest       $pytestStatus (exit $pytestCode)  $(Format-Elapsed $timer.Elapsed)"
         if ($pytestCode -ne 0) {
             $script:exitCode = 1
             $pytestLines | Where-Object { $_.Trim() } | ForEach-Object { Write-Output "    $_" }
@@ -643,7 +659,7 @@ if (Test-Path $stderrLogPath) {
 }
 
 Write-Output "exit code: $($script:exitCode)"
-Write-Output ("elapsed:   {0}s" -f [math]::Round(((Get-Date) - $script:startedAt).TotalSeconds, 1))
+Write-Output "elapsed:   $(Format-Elapsed ((Get-Date) - $script:startedAt))"
 
 # ---------------------------------------------------------------------------
 # Report what was produced
@@ -712,22 +728,9 @@ Show-LogTail -Path $logPath -Lines 25
 # Build timing summary
 # ---------------------------------------------------------------------------
 Write-Phase 'Build timing summary'
-$totalElapsed = [math]::Round(((Get-Date) - $script:startedAt).TotalSeconds, 1)
-Write-Output "Total build time: ${totalElapsed}s"
-Write-Output ''
-Write-Output 'Phase timings:'
-# Sort by step number and calculate duration for each
-$stepKeys = $script:stepStartTimes.Keys | Sort-Object
-$previousTime = $script:startedAt
-foreach ($stepNum in $stepKeys) {
-    $step = [int]$stepNum
-    $stepTime = $script:stepStartTimes[$stepNum]
-    $duration = [math]::Round(($stepTime - $previousTime).TotalSeconds, 1)
-    Write-Output ("  Step {0}: {1}s" -f $step, $duration)
-    $previousTime = $stepTime
+for ($index = 0; $index -lt $script:phases.Count - 1; $index++) {
+    $phase = $script:phases[$index]
+    Write-Output ('  {0,8}  {1}' -f (Format-Elapsed $phase.Took), $phase.Name)
 }
-# Final step duration (from last step start to end)
-$finalDuration = [math]::Round(((Get-Date) - $previousTime).TotalSeconds, 1)
-Write-Output ("  Final: {0}s" -f $finalDuration)
 
 Stop-With -Code $script:exitCode

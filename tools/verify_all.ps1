@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
-    One-command Redactify verification gate. One line per check, details only
-    for a failure, exit code 1 if anything failed.
+    One-command Redactify verification gate. One line per check with the time it
+    took, details only for a failure, the total time last, exit code 1 if anything
+    failed.
 
 .PARAMETER Quick
     Skip the frontend build, the offline check, cargo test, pytest, the PDF
@@ -13,7 +14,7 @@
     Skip the test quality gates (test-suite spec §20) and the coverage audit.
 
 .PARAMETER Verbose
-    Show each command, its full output and the time it took, and save it all to
+    Show each command and its full output, and save it all to
     out_review\verify_all_<time>.log.
 
 .NOTES
@@ -23,6 +24,7 @@
 param([switch]$Quick, [switch]$SkipQualityGates, [switch]$Verbose)
 
 $ErrorActionPreference = 'Continue'
+$script:total = [Diagnostics.Stopwatch]::StartNew()
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
 
@@ -36,6 +38,13 @@ if ($Verbose) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logPath) | Out-Null
     $script:log = New-Object IO.StreamWriter($logPath, $false, (New-Object Text.UTF8Encoding($false)))
     $script:log.AutoFlush = $true
+}
+
+# A duration as "4.2s", or "3m 07s" from a minute up.
+function Format-Elapsed {
+    param([TimeSpan]$Time)
+    if ($Time.TotalMinutes -lt 1) { return '{0:F1}s' -f $Time.TotalSeconds }
+    return '{0}m {1:00}s' -f [math]::Floor($Time.TotalMinutes), $Time.Seconds
 }
 
 # Print a line, and log it in a -Verbose run.
@@ -75,8 +84,7 @@ function Invoke-Check {
     }
 
     $status = if ($code -eq 0) { 'PASS' } else { 'FAIL' }
-    if ($script:log) { Write-Line ('    took {0:F1}s' -f $timer.Elapsed.TotalSeconds) }
-    Write-Line ('{0,-18} {1} (exit {2})' -f $Name, $status, $code)
+    Write-Line ('{0,-18} {1} (exit {2})  {3}' -f $Name, $status, $code, (Format-Elapsed $timer.Elapsed))
     if ($code -ne 0) { $script:failed = $true }
     # A -Verbose run has already shown every line.
     if ($code -ne 0 -and (-not $script:log -or $code -eq 127)) {
@@ -149,10 +157,12 @@ if (-not $Quick) {
 #
 # The list itself lives in tools/verify_all.py. An unreadable or empty list fails
 # the gate: git would otherwise compare against nothing and report it clean.
+$timer = [Diagnostics.Stopwatch]::StartNew()
 $protected = @(& $py -B -c "import sys; sys.path.insert(0, 'tools'); import verify_all; print('\n'.join(verify_all.protected_paths()))")
 if ($LASTEXITCODE -ne 0 -or $protected.Count -eq 0) {
     Write-Line 'protected-diff FAIL (cannot read the protected list from tools/verify_all.py)'
     Write-Line 'RESULT: FAIL'
+    Write-Line "Total time: $(Format-Elapsed $script:total.Elapsed)"
     exit 1
 }
 & git rev-parse --is-inside-work-tree *> $null
@@ -173,20 +183,21 @@ if (-not $inRepo) {
         Where-Object { $_ -ne 'System.Management.Automation.RemoteException' })
     $gitCode = $LASTEXITCODE
     if ($gitCode -ne 0) {
-        Write-Line ('protected-diff FAIL (git exit {0})' -f $gitCode)
+        Write-Line ('protected-diff FAIL (git exit {0})  {1}' -f $gitCode, (Format-Elapsed $timer.Elapsed))
         $gitLines | Select-Object -First 5 | ForEach-Object { Write-Line ('    ' + $_) }
         $script:failed = $true
     } elseif (@($gitLines | Where-Object { $_.Trim() }).Count -gt 0) {
-        Write-Line 'protected-diff CHANGED'
+        Write-Line "protected-diff CHANGED  $(Format-Elapsed $timer.Elapsed)"
         $gitLines | ForEach-Object { Write-Line ('    ' + $_) }
         $script:failed = $true
     } else {
-        Write-Line 'protected-diff clean'
+        Write-Line "protected-diff clean  $(Format-Elapsed $timer.Elapsed)"
     }
 }
 
 $result = if ($script:failed) { 'RESULT: FAIL' } elseif ($script:warned) { 'RESULT: PASS (with warnings)' } else { 'RESULT: PASS' }
 Write-Line $result
+Write-Line "Total time: $(Format-Elapsed $script:total.Elapsed)"
 if ($script:log) {
     Write-Line "Full output: $logPath"
     $script:log.Dispose()

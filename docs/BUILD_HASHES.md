@@ -1,5 +1,8 @@
 # Build hashes — 15 Nov 2026
 
+> Historical: these are the 0.1.0 builds. Each release from the next one on carries its own
+> `SHA256SUMS.txt`, written by the release workflow (D-167).
+
 Release build from `tauri build` (STANDALONE_BUILD_PLAN Phase 0), built 2026-11-15 18:52.
 SHA256 computed with `Get-FileHash` on 2026-11-15.
 

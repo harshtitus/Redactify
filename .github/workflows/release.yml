@@ -1,11 +1,15 @@
 # Redactify Release Workflow
 #
-# Triggered on a version tag, with or without a `v` (v1.0.0 or 1.0.0). Builds
-# MSI and NSIS installers on Windows, runs the verification gate, and uploads
-# artifacts to a DRAFT GitHub Release. The owner reviews and publishes manually.
+# Runs on a version tag, with or without a `v` (v1.0.1 or 1.0.1). Runs the checks,
+# builds the MSI and NSIS installers on Windows, and creates a DRAFT GitHub
+# Release with the installers, their checksums and filled-in notes. The owner
+# reviews and publishes it.
 #
-# This workflow has never executed; it is authored for Windows-only per
-# the owner's decision (D-1, D-5a). Do not rely on it without running it.
+# Test run: Actions > Release > Run workflow. It does everything except create
+# the release, and shows the notes on the run's summary page.
+#
+# Windows only (D-1, D-5a). Do not also upload installers by hand: two builds of
+# the same code differ, so the checksums would not match.
 
 name: Release
 
@@ -14,6 +18,7 @@ on:
     tags:
       - "v*"
       - "[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -25,6 +30,26 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      # First, so a wrong tag fails in seconds rather than after the build.
+      - name: Check the tag against the app's version
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python tools/release_notes.py --check "$TAG"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::A release for $TAG already exists. Delete it, or use a new version."
+            exit 1
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -39,12 +64,6 @@ jobs:
           cache: true
           # The quick gate runs Clippy and Rustfmt (D-153).
           components: clippy, rustfmt
-
-      - name: Setup Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-          cache: "pip"
 
       - name: Install frontend dependencies
         run: npm ci
@@ -83,41 +102,29 @@ jobs:
           .venv/Scripts/python.exe -m pip install pip-audit
           .venv/Scripts/python.exe -m pip_audit -r requirements.txt
 
-      - name: Build with Tauri
-        uses: tauri-apps/tauri-action@v0
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Redactify ${{ github.ref_name }}"
-          releaseBody: |
-            ## Redactify ${{ github.ref_name }}
+      - name: Build the installers
+        run: npx tauri build
 
-            Offline document redaction and sanitisation. No network connection required.
-
-            ### Installers
-            - **MSI** (system-wide, requires admin): the file ending in `_x64_en-US.msi`
-            - **NSIS** (per-user, no admin): the file ending in `_x64-setup.exe`
-
-            ### Verification
-            - SHA-256 checksums in `SHA256SUMS.txt`
-            - No network access at runtime
-            - WebView2 offline installer embedded
-          draft: true
-          prerelease: false
-
-      - name: Generate SHA256SUMS.txt
+      - name: Write the release notes and SHA256SUMS.txt
         shell: bash
         run: |
-          cd src-tauri/target/release/bundle
-          (cd msi && sha256sum Redactify_*.msi) > "$GITHUB_WORKSPACE/SHA256SUMS.txt"
-          (cd nsis && sha256sum Redactify_*-setup.exe) >> "$GITHUB_WORKSPACE/SHA256SUMS.txt"
-          cat "$GITHUB_WORKSPACE/SHA256SUMS.txt"
+          python tools/release_notes.py
+          cat release_notes.md SHA256SUMS.txt >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload SHA256SUMS.txt to release
-        uses: softprops/action-gh-release@v3
-        with:
-          files: SHA256SUMS.txt
-          tag_name: ${{ github.ref_name }}
-          draft: true
+      - name: Create the draft release
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          bundle=src-tauri/target/release/bundle
+          gh release create "$TAG" --draft --verify-tag \
+            --title "Redactify v$version" --notes-file release_notes.md \
+            "$bundle/nsis/Redactify_${version}_x64-setup.exe" \
+            "$bundle/msi/Redactify_${version}_x64_en-US.msi" \
+            SHA256SUMS.txt
 
       # Placeholder for future signing step (owner decision D-5)
       # - name: Sign installers

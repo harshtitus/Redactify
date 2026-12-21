@@ -198,7 +198,7 @@ Getting values back needs the recovery file and its password. Rehydration works 
 | 1.1 | Configurable tag prefix (35.1, 35.2). Numbering comparison follows rule case sensitivity (35.2.1). Document order defined per format (35.2.1). Written tags recognised by recorded position, not prefix (35.2.2). Metadata and raw-object verification (27, 57). Variable-length replacement in PDF, `LAYOUT_ADJUSTED`, and the PDF reversible-mode restriction (27.1, 35.3, 36, 53). Editorial corrections (22, 35.1, 35.3, 38, 52–54). |
 | 1.2 | Re-derived from the shipped code; supersedes `REDACTIFY_TRD_1_1.md`. **Output destinations** — the file-type rule every save destination follows (51.3). **Error model** — the five variants the code raises that 1.1 omitted (56). **Reversible PDF** — 1.1 contradicted itself; 38.3 now agrees with 35.3, 36 and 53. **Project structure** — 5 now records the shipped tree, and the decision that the document follows the code. **New sections** — the service layer (3.2), semantic label derivation (12.2), format options (25.1), the verification report's real shape (58.1), the Python engine (60). **Known deviations** — a new section listing every place the code and this document still disagree, as the change request for the next revision (59). Corrections to 22, 29, 32, 33, 46 and 54. |
 | 1.3 | Amalgamated the AI-Assisted Reversible Redaction requirements from `AI_addition_TRD.md` into the existing TRD structure: extended purpose and architecture, AI-assisted IPC and job requirements, document adapter requirements, redaction-mode model, placeholder management and data models, recovery-container extension, document hashing and restoration modes, reconciliation and restoration engines, AI-assisted security, verification, error handling, testing, acceptance criteria, implementation priorities, constraints, definition of done, and coding-agent directive. Existing requirements were retained and the document was renumbered continuously; explicit cross-references were updated and a baseline section migration map is included. |
-| 1.4 | Aligns with `REDACTIFY_CONOPS.md` and introduces the following changes: the `RDT-` placeholder format from 1.3 is withdrawn in favor of the sole tag syntax `[RDT-<LABEL>-<NNNN>]`; AI-assisted recovery containers use a new payload version rather than extending version 2; detection adds sections 59.2–59.7 covering PII, Financial, and Project presets with reference data, context rules, and the review model; rehydration is exact-token-only for the first release with approval and disclosure policy, provenance, and format-support rating; the interface defines four separate operations and the AI hand-off prompt; the `AiAssistedReversible` mode is withdrawn and rehydration becomes a restoration path of `Reversible`; recovery version 3 is the standard reversible container while version 2 remains readable for strict restoration only; one tag per distinct value across rules is enforced; AI-specific redaction commands and job operations are removed; the default `RDT` tag prefix is recorded with its compatibility consequences; the document structure is restored with corrected section ordering. Every section has been re-verified against the Rust, TypeScript, and Python sources and test suites so that the document follows the shipped code; approved deviations and deferrals are captured as DEV-n and DEF-n items; decisions D-E through D-M are closed; RFV-03 is amended to include `original_parts` in the frozen format 3 field set; the Python engine is documented as a reference and test engine that is not shipped; stale section numbers, incorrect cross-references, and the conflict between section 10, 76.23, and decision D-68 are corrected; all 28 approved deviations are closed and absorbed, the deviation register is removed, and the remaining work list and history are reorganized. Additionally, a `NOTICE` warning code is added for informational job notices that were previously reported as `GENERAL`, and the `GENERAL` description now also covers a missing expected placeholder. Owner-approved update 2026-12-02 (D-138): PDF is supported for rehydration, text only, through PDFium (37.5, with the gate, overview, dependency table, module tree, 38 note, DEF-15 and the work-package table updated); images remain unrated. Specified behaviour that shipped without a requirement: the interface feedback, keyboard and dialog requirements UIX-1 to UIX-4 (6.5), Settings optional features UIX-5 (6.6), page count (12.1), the bare restore destination (61.3), the three tests `page_count`, `restore_destination` and `verification_notice_codes` (62), and the `rehydrate_pdf_review` example. Corrected the statement that the repository has no commits (5). No existing requirement changed. Owner-approved update 2026-12-12 (D-143): manual region redaction (80), three commands (8), page-image retention (7) and constraint 24 (76). Owner-approved update 2026-12-12 (D-144): the built-in presets are examples a user can extend with their own words (59.8); preset-rule patterns are regular expressions and case-sensitive (14); the label check does not apply to an unchanged built-in rule (13.0.1). Owner-approved update 2026-12-12 (D-146): the last good copy of the user's preset words is kept in `preset-words.json` (59.8). |
+| 1.4 | Aligns with `REDACTIFY_CONOPS.md` and introduces the following changes: the `RDT-` placeholder format from 1.3 is withdrawn in favor of the sole tag syntax `[RDT-<LABEL>-<NNNN>]`; AI-assisted recovery containers use a new payload version rather than extending version 2; detection adds sections 59.2–59.7 covering PII, Financial, and Project presets with reference data, context rules, and the review model; rehydration is exact-token-only for the first release with approval and disclosure policy, provenance, and format-support rating; the interface defines four separate operations and the AI hand-off prompt; the `AiAssistedReversible` mode is withdrawn and rehydration becomes a restoration path of `Reversible`; recovery version 3 is the standard reversible container while version 2 remains readable for strict restoration only; one tag per distinct value across rules is enforced; AI-specific redaction commands and job operations are removed; the default `RDT` tag prefix is recorded with its compatibility consequences; the document structure is restored with corrected section ordering. Every section has been re-verified against the Rust, TypeScript, and Python sources and test suites so that the document follows the shipped code; approved deviations and deferrals are captured as DEV-n and DEF-n items; decisions D-E through D-M are closed; RFV-03 is amended to include `original_parts` in the frozen format 3 field set; the Python engine is documented as a reference and test engine that is not shipped; stale section numbers, incorrect cross-references, and the conflict between section 10, 76.23, and decision D-68 are corrected; all 28 approved deviations are closed and absorbed, the deviation register is removed, and the remaining work list and history are reorganized. Additionally, a `NOTICE` warning code is added for informational job notices that were previously reported as `GENERAL`, and the `GENERAL` description now also covers a missing expected placeholder. Owner-approved update 2026-12-02 (D-138): PDF is supported for rehydration, text only, through PDFium (37.5, with the gate, overview, dependency table, module tree, 38 note, DEF-15 and the work-package table updated); images remain unrated. Specified behaviour that shipped without a requirement: the interface feedback, keyboard and dialog requirements UIX-1 to UIX-4 (6.5), Settings optional features UIX-5 (6.6), page count (12.1), the bare restore destination (61.3), the three tests `page_count`, `restore_destination` and `verification_notice_codes` (62), and the `rehydrate_pdf_review` example. Corrected the statement that the repository has no commits (5). No existing requirement changed. Owner-approved update 2026-12-12 (D-143): manual region redaction (80), three commands (8), page-image retention (7) and constraint 24 (76). Owner-approved update 2026-12-12 (D-144): the built-in presets are examples a user can extend with their own words (59.8); preset-rule patterns are regular expressions and case-sensitive (14); the label check does not apply to an unchanged built-in rule (13.0.1). Owner-approved update 2026-12-12 (D-146): the last good copy of the user's preset words is kept in `preset-words.json` (59.8). Owner-approved update 2026-12-21 (D-165, D-166, D-168 to D-170): `labelled` is the default mode, for PDF too (7, 29.1, 37.5, 38.1, 38.3, 56, 61.2, 64); PDF text in hexadecimal strings, composite fonts and form XObjects is read (29, 80.5); the preset tables and spellings (59.1, 59.2.1, 60.1, 60.2). |
 
 ---
 
@@ -527,6 +527,7 @@ formats/ocr.rs             The bundled OCR engine
 formats/pdf.rs             PDF adapter
 formats/pdf_rehydrate.rs   PDF adapter for rehydration (PDFium)
 formats/pdf_filters.rs     Decoding PDF stream filters for the verification raw scan
+formats/pdf_forms.rs       Drawing a page's text-holding form XObjects into the page (29)
 formats/pptx.rs            PPTX adapter
 formats/regions.rs         Manual region redaction (section 80)
 formats/system_fonts.rs    System-font tag rendering
@@ -649,9 +650,9 @@ redactify/
       docx_end_to_end, docx_restore, format_rehydration,
       image_reversible_refused, manual_region_redaction, page_count,
       partial_output, pdf_attachment_removal, pdf_bookmark_redaction,
-      pdf_deep_nesting, pdf_encrypted, pdf_rehydration,
+      pdf_deep_nesting, pdf_encrypted, pdf_font_text, pdf_forms, pdf_rehydration,
       pdf_stream_verification, preset_pins, preset_rules_are_patterns,
-      preset_words_store, presets_data, reconciliation_cases,
+      preset_variants, preset_words_store, presets_data, reconciliation_cases,
       recovery_retention, reference_lists, rehydration_format_gate,
       restore_destination, rule_fields, scanned_pdf_restore, service_api,
       user_preset_words, verification_notice_codes
@@ -987,8 +988,7 @@ shipped settings store (`settingsStore.ts`) holds:
 | `settings` | The last `Settings` object loaded from or saved to the backend (56) |
 | `replacementTag` | The fixed tag, from `default_redaction_tag` |
 | `mode` | `RedactionMode` (`reversible` or `irreversible`) |
-| `replacementMode` | A `ReplacementMode` object (`fixed`, `labelled { prefix }` or `blank { fill }`) |
-| `replacementModeExplicit` | Whether the user chose the replacement mode, so a format default (38.1.2) may not override it |
+| `replacementMode` | A `ReplacementMode` object (`fixed`, `labelled { prefix }` or `blank { fill }`). Always sent with a job, so a format default (38.1.2) never replaces what the panel shows (D-165) |
 | `labelPrefix` | The labelled prefix, default `RDT` |
 | `caseSensitiveDefault` | Default case sensitivity for new rules |
 | `outputDirectory` | Default output directory or `null` |
@@ -1893,13 +1893,15 @@ the original value in its Info dictionary.
 Current behaviour (`formats/pdf.rs`):
 
 - The `/Info` dictionary is kept, and its values pass through the rules; values no rule matched are kept (D-23). Bookmark titles (`/Outlines`, walked pre-order with loop protection) are redacted and written back to the outline items, and are scanned by verification (D-25).
+- Text is read through its font: `/ToUnicode` or `/Encoding`, for literal and hexadecimal strings and for simple and composite (CID) fonts. Every content stream of a page is searched and rewritten. Text whose font does not say which characters it draws is reported by page (`UNSUPPORTED_OBJECT`, D-168).
+- Text drawn through a form XObject is searched like page text: on opening, each form that holds text is drawn into the page and its copy is dropped. A page whose form cannot be read is reported (`UNSUPPORTED_OBJECT`, D-170).
 - A page is treated as scanned when it has no text layer, only an invisible text layer, or images covering at least half of it. Its placed images are decoded (DCT, raw Flate and unfiltered 8-bit RGB or grey, ICC-based with 1 or 3 components), read by OCR, matched words are painted out of the pixels, and the image XObject is rewritten at save. A stream that cannot be rewritten aborts the save rather than shipping the original pixels; an image that cannot be decoded stays reported as uninspected content (D-31).
 
 ## 29.1. Variable-length replacement in PDF
 
-`Blank` is the default for PDF (section 38.1). When the user selects `Fixed` or
-`Labelled` for a PDF job, the replacement is longer than the text it replaces,
-and the PDF subsystem must:
+The application writes `Labelled` tags in a PDF by default, as in every other
+format (section 38.1.2, D-166). A `Fixed` or `Labelled` replacement differs in
+width from the text it replaces, and the PDF subsystem must:
 
 1. Remove the matched text from the content stream first, then draw the
    replacement. A replacement drawn over unremoved text is an overlay and does
@@ -2271,7 +2273,7 @@ The gate is `restoration::ensure_rehydration_format`, which accepts `docx`, `txt
 - An approved occurrence that cannot be placed (a tag split across two text objects, or drawn inside a nested form) stays a tag; the restoration's own verification then fails closed and says so.
 - A restored value may be drawn in a different font from its line, and a width change is not re-flowed. The recovery file's original document properties are not written into a regenerated PDF.
 - The PDFium library (`pdfium/pdfium.dll`, provenance and licence notices in `pdfium/SOURCE.md` and `pdfium/THIRD-PARTY-LICENSES.txt`) is loaded at run time from `REDACTIFY_PDFIUM`, `src-tauri/pdfium` or `pdfium/` beside the executable. If it cannot be found, rehydration of a PDF fails with an error and writes nothing.
-- Rehydration needs placeholders, so a PDF job must use `Labelled` tags; a PDF job in the default `Blank` mode (38.1.2) still restores exactly only.
+- Rehydration needs placeholders, so a PDF job must use `Labelled` tags; a PDF job in `Blank` or `Fixed` mode restores exactly only (38.3).
 
 A format that cannot substitute safely fails closed and explains the limitation. For DOCX the assessment tests a tag split across runs or changed by formatting after an external edit. CSV and JSON are re-serialised by their adapters, so a restored value is quoted or escaped correctly; a restored JSON file is re-formatted and is not byte-identical. A restored HTML value is written in canonical escaping (33).
 
@@ -2313,12 +2315,9 @@ pub enum ReplacementMode {
 | `Labelled` | `[<PREFIX>-<LABEL>-<NNNN>]`, or `[<LABEL>-<NNNN>]` when the prefix is empty. Default prefix `RDT`. | No (the tag replaces the value) |
 | `Blank` | One blanking character per matched character, default space, newlines preserved | Yes |
 
-`Fixed` is the default, so a job that does not opt in behaves as before.
-
-`Blank` remains the default for formats that rewrite matched bytes in place,
-PDF in particular, where a variable-length tag cannot be written without
-disturbing the layout. Section 29.1 states what the PDF subsystem does when the
-user overrides that default.
+`Labelled` is the default of a new installation (D-166). Section 38.1.2 states
+what applies when a request or a settings file names no mode, and section 29.1
+what the PDF subsystem does with a tag of another width than the value.
 
 Examples in this document that show `[RDT-...]` assume the default prefix.
 `Blank` preserves character count. It does not guarantee visual layout: replacing text with the same number of whitespace characters does not preserve layout in proportional fonts, tables, text runs or PDFs, and character count, code-point count and display width differ for Unicode text. Each format adapter states what it preserves and verifies the result.
@@ -2402,9 +2401,11 @@ to begin with `[RDT-`.
 
 The replacement mode is a per-job setting. Precedence, highest first:
 
-1. The job's explicit setting.
+1. The job's explicit setting. The application always sends the mode the panel
+   shows, which starts as `default_replacement_mode` (56), so the rest applies
+   only to a request from another caller (D-165).
 2. The format default (`Blank` for PDF).
-3. The application default, `default_replacement_mode`.
+3. The fixed tag.
 
 **Reversible jobs:** A reversible job accepts `Blank`, `Fixed` or `Labelled` for PDF, DOCX and every other format except standalone images, which accept no reversible job (D-141).
 
@@ -2440,8 +2441,8 @@ Rules:
 
 1. A reversible job always writes a format 3 container (D-69). Rehydration is possible only for a labelled job in a rated format; format 3 records this as `recovery_mode = rehydration_capable`, and format 4 as `rehydration.supported` with a stated reason when false (48.2). Current behaviour (D-103): the rating is applied by file name before anything opens (`restoration::ensure_rehydration_path`) and at redaction (`is_rehydration_rated`).
 2. The interface states the limitation before the job runs (61.1) and again at restoration time. Current behaviour (D-104): the pre-job notice covers unrated formats.
-3. PDF defaults to `blank` (38.1.2), which writes no tags, so a default PDF job restores exactly only. A PDF job in `Labelled` mode is rehydration-capable (37.5, D-138).
-4. The default replacement mode for a reversible job is `fixed`, the application default (`default_replacement_mode`, 56; owner decision D-I = B). A reversible job is rehydration-capable only when the user chooses `labelled`, and the notice of rule 2 tells the user so.
+3. A PDF job in `Labelled` mode, the default, is rehydration-capable (37.5, D-138). In `blank` mode it writes no tags and restores exactly only.
+4. The default replacement mode for a reversible job is the application default, `labelled` (`default_replacement_mode`, 56; D-166, which replaces owner decision D-I = B). A job in `fixed` or `blank` mode is not rehydration-capable, and the notice of rule 2 tells the user so.
 
 # 39. Reversible Redaction
 
@@ -3737,7 +3738,7 @@ Example:
 {
   "schema_version": 1,
   "default_redaction_tag": "[RDT]",
-  "default_replacement_mode": "fixed",
+  "default_replacement_mode": "labelled",
   "default_label_prefix": "RDT",
   "default_mode": "irreversible",
   "ocr_enabled": true,
@@ -3754,8 +3755,9 @@ Example:
 ```
 
 These are the shipped defaults (`models::Settings::default`). Every field is
-optional on read: a missing field takes its default, so a settings file written
-by an earlier version still loads.
+optional on read: a missing field takes its default, except
+`default_replacement_mode` (below), so a settings file written by an earlier
+version still loads.
 
 | Field | Meaning |
 |---|---|
@@ -3893,10 +3895,12 @@ time (section 38.1.1.1).
 | PII | `pii-phone-generic` | Generic phone | `PHONE-NO` | contact |
 | PII | `pii-au-tfn` | Australian TFN | `AU-TFN` | pii |
 | PII | `pii-au-abn` | Australian ABN | `AU-ABN` | organisation |
-| PII | `pii-au-postcode` | Australian postcode | `AU-POSTCODE` | contact |
+| PII | `pii-au-postcode` | Australian postcode | `AU-POSTCODE` | pii |
 | PII | `pii-credit-card` | Payment card number (Luhn-validated) | `CARD-NO` | financial |
 
 These are the nine rules of the shipped PII preset (`presets.rs`, `presets/pii.json`). The payment-card rule is deliberately in both the PII and the Financial presets, so a user who enables only PII still has card numbers covered (owner decision D-G = A).
+
+The ordinary spellings of each value are matched: spaces or hyphens in an SSN, a TFN or an Australian number, `+61` and `(0)`, and any international number written with `+`. A number from 1900 to 2099 is not a postcode where the words around it mark a year (`in 2019`, `March 2024`, `(Smith, 2007)`); other four-digit numbers are tagged (D-169).
 
 With the default prefix, an email address becomes `[RDT-EMAIL-0001]`, and a
 credit card becomes `[RDT-CARD-NO-0001]`.
@@ -3911,7 +3915,7 @@ differently.
 
 ### 59.2.1. Current state
 
-Three built-in, regular-expression presets exist: PII (9 rules), Financial (7) and Credential (9). No preset rule detects person names, street addresses, project names, stakeholders, schedule-related dates or attributed quotations; the candidate engine (3.3.1, 17) proposes person, organisation, code-name and quoted-term candidates for the user to add as rules. The credit-card rule appears in both the PII and Financial presets by decision (D-G = A).
+Five built-in, regular-expression presets exist: PII (9 rules), Financial (8), Credential (11), Legal (6) and Project (2). No preset rule detects person names, street addresses, stakeholders, schedule-related dates or attributed quotations; the candidate engine (3.3.1, 17) proposes person, organisation, code-name and quoted-term candidates for the user to add as rules. The credit-card rule appears in both the PII and Financial presets by decision (D-G = A).
 
 The Rust tables now include `fin-swift`, `cred-stripe-test` and the Legal preset, and match Python on the token-assignment value group, the password word boundary, the postcode category and the default confidence. Current behaviour (D-107): the Rust presets are at parity with the Python table. Current behaviour (D-102): the Rust and Python Legal presets carry the same keyword-anchored rules.
 
@@ -4036,9 +4040,12 @@ Financial detection should include:
 | Financial | `fin-amex` | American Express card number | `CARD-NO` |
 | Financial | `fin-bsb` | Australian BSB | `BSB` |
 | Financial | `fin-iban` | IBAN | `IBAN` |
+| Financial | `fin-swift` | SWIFT/BIC code | `SWIFT` |
 | Financial | `fin-invoice` | Invoice identifier | `INVOICE` |
 | Financial | `fin-amount` | Currency amount | `AMOUNT` |
 | Financial | `fin-account` | Bank account number | `ACCOUNT` |
+
+A BSB written without a hyphen is matched only after the word `BSB`, and a SWIFT code outside Australia only when it holds a digit or follows `SWIFT` or `BIC`, because the bare shapes are ordinary numbers and words. An amount may have its currency before or after it, and a word such as `million` (D-169).
 
 Every Financial rule has category `financial`. "Other configured currencies" and user-configurable account identifiers are met by custom rules; no separate configuration exists.
 
@@ -4047,14 +4054,18 @@ Every Financial rule has category `financial`. "Other configured currencies" and
 | Preset | Rule id | Rule | Label |
 |---|---|---|---|
 | Credential | `cred-stripe-live` | Stripe live secret key | `API-KEY` |
+| Credential | `cred-stripe-test` | Stripe test secret key | `API-KEY` |
 | Credential | `cred-github-token` | GitHub token | `TOKEN` |
 | Credential | `cred-aws-access-key` | AWS access key id | `API-KEY` |
 | Credential | `cred-jwt` | JSON Web Token | `TOKEN` |
 | Credential | `cred-private-key` | PEM private key block | `PRIVATE-KEY` |
+| Credential | `cred-private-key-line` | One 64-character line of a private key | `PRIVATE-KEY` |
 | Credential | `cred-password-assignment` | Password assignment | `PASSWORD` |
 | Credential | `cred-api-key-assignment` | API key assignment | `API-KEY` |
 | Credential | `cred-token-assignment` | Token assignment | `TOKEN` |
 | Credential | `cred-connection-string` | Connection string | `CONNECTION-STRING` |
+
+`cred-private-key` covers the block from its first line to its last. Where each line is a paragraph of its own, as in DOCX, the first line and every full line are removed and a shorter last line stays (D-169).
 
 Every Credential rule has category `credential`. For the password, API-key and token assignment rules only the value after the label is redacted, so the label (`password=`) survives, in both engines (D-107).
 
@@ -4111,7 +4122,9 @@ visible in the application's own settings.
 
 **Labels are more guessable than a uniform tag.** A reader who knows the presets
 can infer what a tag replaced. This is the purpose of the feature, but it is a
-disclosure that `fixed` mode does not make, so `fixed` remains the default.
+disclosure that `fixed` mode does not make. The owner accepted it when
+`labelled` became the default (D-166); a user who does not want it selects
+`fixed`.
 
 **A label and a prefix are validated before use.** Neither can contain `]` or a
 newline, so neither can terminate its own tag early and inject text into the
@@ -4338,7 +4351,7 @@ Test: an exact tag is reconstructed only after the approvals of 46.6; an altered
 | A rule with no `label` field | Deserialises with `label: None`, unchanged |
 | A settings file with no `default_label_prefix` | Behaves as `RDT`; so the written tag changes unless the file sets a prefix |
 | A version 1 recovery container | Restores as before |
-| A PDF job | Continues to use `blank` unless the user overrides it |
+| A PDF request that names no replacement mode | Continues to use `blank`; the application always names one (38.1.2) |
 | A reversible PDF job with `blank`, `fixed` or `labelled` | Restoration allowed  |
 | Verification that recognised tags by the `[RDT-` prefix | Recognises tags by recorded position (section 38.1.1.2) |
 | A job with the default fixed tag | Writes `[RDT]` |
@@ -4830,7 +4843,7 @@ This table is the authoritative register for the letters D-A to D-Q. Every row i
 | D-F | Provenance mechanism | Random 256-bit job nonce shown for manual comparison, tag-set association (Blocked) and adapter provenance; plus an in-document marker (a property in DOCX, PPTX and XLSX; a footer in TXT, Markdown and HTML) | 2026-11-29, D-80 (with D-57, D-61, D-66); amended 2026-11-30, D-115 | 256-bit nonce D-101; marker D-115 |
 | D-G | Credit-card rule ownership | A: keep in both PII and Financial | 2026-11-21, D-64, D-67; confirmed 2026-11-29 | Implemented |
 | D-H | Second placeholder syntax | A: none; one syntax `[<PREFIX>-<LABEL>-<NNNN>]` | 2026-11-29, D-79 | Knobs locked D-100 |
-| D-I | Default replacement mode for a reversible job | B: keep `fixed`, with the not-rehydration-capable notice | 2026-11-29, D-79 | Implemented; notice D-104 |
+| D-I | Default replacement mode for a reversible job | B: keep `fixed`, with the not-rehydration-capable notice; replaced by `labelled` | 2026-11-29, D-79; 2026-12-21, D-166 | Implemented; notice D-104 |
 | D-J | Value key and label precedence | A: NFC, trim, whitespace collapse, edge punctuation, fold only when every matching rule is case-insensitive; label of highest priority then smallest rule id | 2026-11-29, D-81 | Implemented (D-94) |
 | D-K | Default tag prefix | A: `RDT`, a changed default for settings without the field | 2026-11-21, D-64, D-67; confirmed 2026-11-29 | Implemented; UI D-105 |
 | D-L | Reference engine for numbering and containers | A: Rust, with independent Python verification | 2026-11-29, D-79 | Implemented |
@@ -4938,8 +4951,9 @@ be aligned to the content stream, estimated boxes with padding are used. Text
 touching a region's edge may therefore be removed. A removed character becomes
 spaces sized from the font's `/Widths`, so the rest of the line stays in place. A
 standard font with no `/Widths` uses a 250/1000 space, so following text can shift
-a little. Text shown through hex strings or CID fonts is not blanked; 80.6
-reports it as a failure.
+a little. Text shown through hexadecimal strings, composite (CID) fonts or form
+XObjects is removed the same way (29). Text whose font does not say which
+characters it draws may stay; 80.6 reports it as a failure.
 
 ## 80.6. Verification
 

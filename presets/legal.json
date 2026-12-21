@@ -40,7 +40,7 @@
       "label": "COURT",
       "match_type": "regex",
       "name": "Court name",
-      "pattern": "\\b(?:Supreme|High|District|Federal|County|Circuit|Family|Magistrates'?|Superior) Court(?: of [A-Z][a-z]+)?",
+      "pattern": "\\b(?:Supreme|High|District|Federal|County|Circuit|Family|Magistrates'?|Superior) Court(?: of (?:the )?[A-Z][a-z]+(?: [A-Z][a-z]+){0,2})?",
       "priority": 0,
       "replacement": null,
       "whole_word": false
@@ -68,7 +68,7 @@
       "label": "PRIVILEGE",
       "match_type": "regex",
       "name": "Privilege marker",
-      "pattern": "(?i)\\b(?:attorney[- ]client|legal professional|solicitor[- ]client)\\s+privilege\\b|(?i)\\bprivileged\\s+(?:and|&)\\s+confidential\\b",
+      "pattern": "(?i)\\b(?:attorney[- ]client|legal professional|solicitor[- ]client)\\s+privilege\\b|\\bprivileged\\s+(?:and|&)\\s+confidential\\b",
       "priority": 0,
       "replacement": null,
       "whole_word": false
