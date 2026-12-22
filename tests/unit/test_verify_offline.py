@@ -2,6 +2,9 @@
 
 Each offline check runs on a small fake repository that passes, then on the same
 repository with one thing wrong.
+
+Technique: error guessing: one clean fake repository, then one deliberate fault per check
+Oracle: Independent - each fault is planted by the test, so the expected finding is known before the check runs
 """
 
 import importlib

@@ -3,6 +3,9 @@
 These cover the portable logic only: interpreter lookup, tool lookup, the
 protected-path list, the protected-diff SKIP decision and the check-line
 format. The whole gate is never run here.
+
+Technique: equivalence partitioning (inside and outside the venv, Windows and POSIX, pass, fail and missing command)
+Oracle: Independent - expected paths and the protected list are written out by hand from AGENTS.md, not taken from verify_all.py
 """
 
 import importlib.util

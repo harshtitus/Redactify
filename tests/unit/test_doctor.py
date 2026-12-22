@@ -1,6 +1,9 @@
 """Tests for tools/doctor.py. No real tool is run: tool_output is replaced.
 
 Requirement: TRD §2.1 and §2.2 (the build prerequisites).
+
+Technique: boundary values (a Rust below and at the Cargo.toml minimum, Node at its minimum) and equivalence partitioning by platform (Linux, macOS, Windows)
+Oracle: Independent - expected versions are written by hand and the minimum is read from Cargo.toml, not from doctor.py
 """
 
 import importlib.util

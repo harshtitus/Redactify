@@ -4,6 +4,9 @@ Requirement: TRD §2.3 (build, continuous integration and release).
 
 A short Python process stands in for the app, and nothing here builds, closes or
 looks for a real Redactify.
+
+Technique: state transition (ready, exited, timed out, already running) and equivalence partitioning (matching and differing versions)
+Oracle: Independent - a stand-in process prints the ready line itself; version tests write their own manifests with known versions (1.2.3, 9.9.9)
 """
 
 import importlib

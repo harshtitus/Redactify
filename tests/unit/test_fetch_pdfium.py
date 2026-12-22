@@ -1,6 +1,9 @@
 """Tests for tools/fetch_pdfium.py. Nothing here contacts the network.
 
 Requirement: TRD §2.2 and §37.5 (the PDFium library, loaded at run time).
+
+Technique: equivalence partitioning (supported and unsupported platforms; matching hash, wrong hash, archive without the library)
+Oracle: Independent - archives are built in the test and their SHA-256 is computed with hashlib, not by fetch_pdfium.py
 """
 
 import hashlib
