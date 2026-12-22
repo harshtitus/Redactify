@@ -1,20 +1,29 @@
 # macOS and Linux results do not fail the workflow until each is confirmed
 # green: see `continue-on-error`. Their support is not verified before then.
+#
+# Windows and Linux only. The macOS jobs are these same jobs, run by macos.yml
+# through `workflow_call` with `macos: true` (D-174): GitHub often has no free
+# Mac runner, and an unstarted job turned this whole workflow red.
 
 name: CI
 
 on:
   push:
   pull_request:
+  workflow_call:
+    inputs:
+      macos:
+        description: Run the macOS jobs instead of the Windows and Linux ones
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# A newer push cancels the older run of the same branch, so stale runs do not
-# hold the scarce macOS runners (jobs were cancelled after 15 minutes unstarted).
-# Pull requests are keyed separately from pushes.
+# A newer push cancels the older run of the same branch. Pull requests are keyed
+# separately from pushes, and the macOS run separately from this one.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ inputs.macos && 'macos' || 'main' }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-24.04]
+        os: ${{ fromJSON(inputs.macos && '["macos-latest"]' || '["windows-latest", "ubuntu-24.04"]') }}
     continue-on-error: ${{ matrix.os != 'windows-latest' }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -55,7 +64,7 @@ jobs:
       fail-fast: false
       matrix:
         # macos-latest is Apple Silicon.
-        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+        os: ${{ fromJSON(inputs.macos && '["macos-latest", "macos-15-intel"]' || '["windows-latest", "ubuntu-24.04", "ubuntu-24.04-arm"]') }}
     continue-on-error: ${{ matrix.os != 'windows-latest' }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -150,6 +159,7 @@ jobs:
 
   # The stated minimum Rust (Cargo.toml rust-version) is otherwise never tested.
   msrv:
+    if: ${{ !inputs.macos }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -184,7 +194,7 @@ jobs:
       matrix:
         # macos-latest is Apple Silicon. No Intel Mac: installing Tesseract there did
         # not finish. The rust job still covers Intel Macs.
-        os: [windows-latest, macos-latest, ubuntu-24.04, ubuntu-24.04-arm]
+        os: ${{ fromJSON(inputs.macos && '["macos-latest"]' || '["windows-latest", "ubuntu-24.04", "ubuntu-24.04-arm"]') }}
     continue-on-error: ${{ matrix.os != 'windows-latest' }}
     runs-on: ${{ matrix.os }}
     steps:

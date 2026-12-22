@@ -1,0 +1,25 @@
+# The macOS jobs of ci.yml, in their own workflow (D-174). GitHub often has no
+# free Mac runner; a job that never starts is cancelled after 15 minutes, and
+# here that turns only this workflow red, not CI. The nightly run catches up.
+
+name: CI (macOS)
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 15 * * *" # 15:00 UTC, early morning in Australia
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    uses: ./.github/workflows/ci.yml
+    with:
+      macos: true
