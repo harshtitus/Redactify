@@ -164,7 +164,7 @@ Redactify makes **zero outbound network connections** at runtime. The applicatio
 <p align="center">
   <a href="#run-in-development"><img src="https://img.shields.io/badge/run%20in%20dev-npx%20tauri%20dev-blue?style=for-the-badge&logo=tauri&logoColor=white" alt="Run in Dev"></a>
   <a href="#build-the-release-binary"><img src="https://img.shields.io/badge/build%20release-npx%20tauri%20build-orange?style=for-the-badge&logo=tauri&logoColor=white" alt="Build Release"></a>
-  <a href="#build-with-the-development-wrapper"><img src="https://img.shields.io/badge/build%20wrapper-.%5Ctools%5Cbuild_app.ps1%20-Quick-purple?style=for-the-badge&logo=powershell&logoColor=white" alt="Build Wrapper"></a>
+  <a href="#build-with-the-development-wrapper"><img src="https://img.shields.io/badge/build%20wrapper-.%5Ctools%5Cbuild__app.ps1%20--Quick-purple?style=for-the-badge&logo=powershell&logoColor=white" alt="Build Wrapper"></a>
 </p>
 
 ## Build and run
