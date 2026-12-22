@@ -50,28 +50,37 @@ impl JsonAdapter {
         })
     }
 
-    fn walk(&self, value: &Value, path: &str, segments: &mut Vec<ContentSegment>) {
+    /// Collect the searchable strings under `value`, whose JSON Pointer
+    /// (RFC 6901) is `pointer`.
+    ///
+    /// A pointer escapes `/` and `~` in a key, so every value has exactly one
+    /// id, whatever its keys contain; the old dotted path confused a key with
+    /// a dot in it for a nested key (audit 2026-12-22, fault 5). A key's own
+    /// segment comes after the segments inside it, so its values are rewritten
+    /// before the key is renamed.
+    fn walk(&self, value: &Value, pointer: &str, segments: &mut Vec<ContentSegment>) {
         match value {
             Value::Object(map) => {
                 for (key, child) in map {
+                    let child_pointer = format!("{pointer}/{}", escape(key));
+                    self.walk(child, &child_pointer, segments);
                     if self.options.redact_keys {
                         segments.push(ContentSegment {
-                            segment_id: format!("k:{path}.{key}"),
+                            segment_id: format!("k:{child_pointer}"),
                             content: key.clone(),
                             location: DocumentLocation::TextOffset { start: 0, end: 0 },
                             segment_type: "json_key".to_string(),
                         });
                     }
-                    self.walk(child, &format!("{path}.{key}"), segments);
                 }
             }
             Value::Array(items) => {
                 for (index, child) in items.iter().enumerate() {
-                    self.walk(child, &format!("{path}[{index}]"), segments);
+                    self.walk(child, &format!("{pointer}/{index}"), segments);
                 }
             }
             Value::String(text) => segments.push(ContentSegment {
-                segment_id: format!("v:{path}"),
+                segment_id: format!("v:{pointer}"),
                 content: text.clone(),
                 location: DocumentLocation::TextOffset { start: 0, end: 0 },
                 segment_type: "json_value".to_string(),
@@ -79,6 +88,26 @@ impl JsonAdapter {
             _ => {}
         }
     }
+
+    /// The value a segment path names: a JSON Pointer, or the dotted `$` path
+    /// that recovery files written before 2026-12-22 hold.
+    fn target(&mut self, path: &str) -> Option<&mut Value> {
+        if path.starts_with('$') {
+            Self::lookup_mut(&mut self.value, path)
+        } else {
+            self.value.pointer_mut(path)
+        }
+    }
+}
+
+/// Escape one key for a JSON Pointer (RFC 6901 section 3).
+fn escape(key: &str) -> String {
+    key.replace('~', "~0").replace('/', "~1")
+}
+
+/// Undo [`escape`].
+fn unescape(token: &str) -> String {
+    token.replace("~1", "/").replace("~0", "~")
 }
 
 impl DocumentAdapter for JsonAdapter {
@@ -95,7 +124,7 @@ impl DocumentAdapter for JsonAdapter {
 
     fn segments(&self) -> Vec<ContentSegment> {
         let mut segments = Vec::new();
-        self.walk(&self.value, "$", &mut segments);
+        self.walk(&self.value, "", &mut segments);
         segments
     }
 
@@ -107,21 +136,34 @@ impl DocumentAdapter for JsonAdapter {
         if kind == "k" {
             // Renaming a key requires rebuilding the object, because serde_json
             // has no key-mutation API.
-            let (parent_path, key) = path
-                .rsplit_once('.')
-                .ok_or(RedactifyError::InvalidDocument)?;
-            let parent = Self::lookup_mut(&mut self.value, parent_path)
-                .ok_or(RedactifyError::InvalidDocument)?;
-            if let Value::Object(map) = parent {
-                let value = map.remove(key).ok_or(RedactifyError::InvalidDocument)?;
-                map.insert(new_content.to_string(), value);
-                return Ok(());
+            let (parent_path, key) = if path.starts_with('$') {
+                let (parent, key) = path
+                    .rsplit_once('.')
+                    .ok_or(RedactifyError::InvalidDocument)?;
+                (parent.to_string(), key.to_string())
+            } else {
+                let (parent, key) = path
+                    .rsplit_once('/')
+                    .ok_or(RedactifyError::InvalidDocument)?;
+                (parent.to_string(), unescape(key))
+            };
+            let Some(Value::Object(map)) = self.target(&parent_path) else {
+                return Err(RedactifyError::InvalidDocument);
+            };
+            let value = map.remove(&key).ok_or(RedactifyError::InvalidDocument)?;
+            // Two keys given the same tag must not merge: the second would
+            // silently replace the first one's value.
+            let mut name = new_content.to_string();
+            let mut copy = 2;
+            while map.contains_key(&name) {
+                name = format!("{new_content} ({copy})");
+                copy += 1;
             }
-            return Err(RedactifyError::InvalidDocument);
+            map.insert(name, value);
+            return Ok(());
         }
 
-        let target =
-            Self::lookup_mut(&mut self.value, path).ok_or(RedactifyError::InvalidDocument)?;
+        let target = self.target(path).ok_or(RedactifyError::InvalidDocument)?;
         *target = Value::String(new_content.to_string());
         Ok(())
     }
@@ -155,7 +197,8 @@ impl DocumentAdapter for JsonAdapter {
 }
 
 impl JsonAdapter {
-    /// Resolve a dotted/bracketed path to a mutable value.
+    /// Resolve a dotted/bracketed `$` path, as recovery files written before
+    /// 2026-12-22 record it, to a mutable value.
     fn lookup_mut<'a>(value: &'a mut Value, path: &str) -> Option<&'a mut Value> {
         let mut current = value;
         let mut remainder = path.strip_prefix('$').unwrap_or(path);
@@ -281,6 +324,69 @@ mod tests {
         // rewriting one would change its type.
         let text = r#"{"count":42,"ok":true,"nothing":null}"#;
         assert!(adapter(text, JsonOptions::default()).segments().is_empty());
+    }
+
+    /// Replace every segment whose content contains `secret` with `tag`, in
+    /// segment order, the way the pipeline does.
+    fn redact_all(adapter: &mut JsonAdapter, secret: &str, tag: &str) -> Value {
+        for segment in adapter.segments() {
+            if segment.content.contains(secret) {
+                let new = segment.content.replace(secret, tag);
+                adapter.replace_segment(&segment.segment_id, &new).unwrap();
+            }
+        }
+        adapter.value.clone()
+    }
+
+    /// Audit 2026-12-22, fault 5: a match in a top-level or nested array, or
+    /// under a key with a dot, was refused or written to the wrong key.
+    #[test]
+    fn every_value_is_found_and_rewritten_in_place_whatever_its_path() {
+        let cases = [
+            (r#"["s@x.io"]"#, r#"["[R]"]"#),
+            (r#"[["s@x.io"]]"#, r#"[["[R]"]]"#),
+            (r#"{"a.b":"s@x.io"}"#, r#"{"a.b":"[R]"}"#),
+            (r#"{"a/b~c":["s@x.io"]}"#, r#"{"a/b~c":["[R]"]}"#),
+            (
+                r#"{"a":{"b":"keep"},"a.b":"s@x.io"}"#,
+                r#"{"a":{"b":"keep"},"a.b":"[R]"}"#,
+            ),
+        ];
+        for (input, expected) in cases {
+            let mut adapter = adapter(input, JsonOptions::default());
+            let out = redact_all(&mut adapter, "s@x.io", "[R]");
+            assert_eq!(
+                out,
+                serde_json::from_str::<Value>(expected).unwrap(),
+                "{input}"
+            );
+        }
+    }
+
+    /// With property names searched, a matched key holding a matched value is
+    /// rewritten in both, and two keys given the same tag keep both values.
+    #[test]
+    fn matched_keys_keep_their_values_and_never_merge() {
+        let options = JsonOptions { redact_keys: true };
+        let mut adapter = adapter(r#"{"s@x.io":"s@x.io","t s@x.io":"keep"}"#, options);
+        for segment in adapter.segments() {
+            if segment.content.contains("s@x.io") {
+                adapter.replace_segment(&segment.segment_id, "[R]").unwrap();
+            }
+        }
+        let map = adapter.value.as_object().unwrap();
+        assert_eq!(map.len(), 2, "{map:?}");
+        let values: Vec<&Value> = map.values().collect();
+        assert!(values.contains(&&Value::String("[R]".into())));
+        assert!(values.contains(&&Value::String("keep".into())));
+    }
+
+    /// A recovery file written before pointers were used still names its value.
+    #[test]
+    fn a_dotted_path_from_an_older_recovery_file_still_resolves() {
+        let mut adapter = adapter(r#"{"a":{"b":["x"]}}"#, JsonOptions::default());
+        adapter.replace_segment("v:$.a.b[0]", "y").unwrap();
+        assert_eq!(adapter.value, serde_json::json!({"a":{"b":["y"]}}));
     }
 
     #[test]

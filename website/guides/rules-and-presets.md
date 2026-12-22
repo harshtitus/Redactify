@@ -16,9 +16,7 @@ also matches inside longer words (`the` in *other*) is flagged under the rule.
 
 Tick **PII**, **Financial**, **Credentials**, **Legal** or **Project** to add
 its rules. You can save your own rule sets as presets, and import or export
-them as files. Export the ones you want to keep: saved presets are
-[not shown after a restart](../reference/limitations.md#known-faults-in-the-current-version)
-in this version.
+them as files.
 
 To add your own words to a built-in preset, click **Open folder** on the
 *Presets* tab and edit the preset's text file (one entry per line, `#` for

@@ -170,6 +170,7 @@ pub fn ai_assisted_restore_impl(
         &crate::commands::beside_when_bare(&request.output_path, &returned),
         allowed_root.as_deref(),
     )?;
+    crate::commands::refuse_overwriting(&destination, &[&returned, &container])?;
 
     let payload = crate::recovery::read_recovery_file(&container, &request.password)?;
     if payload.recovery_mode != crate::recovery::RecoveryMode::RehydrationCapable {

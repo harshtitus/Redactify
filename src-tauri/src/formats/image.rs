@@ -10,7 +10,6 @@
 //! could not be inspected rather than claiming a scan it never ran.
 use crate::engine::residual::LowConfidenceOcrWord;
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use image::{DynamicImage, GenericImageView, Rgba, RgbaImage};
@@ -65,13 +64,106 @@ impl OcrWord {
     }
 }
 
+/// Recognised words grouped into lines (TRD section 34).
+///
+/// The rules run on a whole line, so a value with spaces in it -- a phone
+/// number, a name, a phrase -- is found, and only the words it covers are
+/// painted.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct OcrLine {
+    /// Indexes into the word list, left to right.
+    pub words: Vec<usize>,
+    /// The words joined by single spaces.
+    pub text: String,
+    /// Byte offset of each word within `text`.
+    starts: Vec<usize>,
+}
+
+impl OcrLine {
+    /// The words a byte range of the line's text touches.
+    pub(crate) fn words_in(&self, start: usize, end: usize, words: &[OcrWord]) -> Vec<usize> {
+        self.words
+            .iter()
+            .zip(&self.starts)
+            .filter(|(word, from)| **from < end && start < **from + words[**word].text.len())
+            .map(|(word, _)| *word)
+            .collect()
+    }
+
+    /// The box around every word of the line.
+    pub(crate) fn bounds(&self, words: &[OcrWord]) -> BoundingBox {
+        let boxes = self.words.iter().map(|word| words[*word].bounds);
+        let (mut left, mut top, mut right, mut bottom) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for b in boxes {
+            left = left.min(b.x);
+            top = top.min(b.y);
+            right = right.max(b.x + b.width);
+            bottom = bottom.max(b.y + b.height);
+        }
+        BoundingBox {
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+        }
+    }
+}
+
+/// Group `words` into lines.
+///
+/// The engine returns words line by line, left to right. A word starts a new
+/// line when it is left of the word before it, does not overlap it by half the
+/// smaller height, or `same_picture` says the two came from different pictures.
+pub(crate) fn ocr_lines(
+    words: &[OcrWord],
+    same_picture: impl Fn(usize, usize) -> bool,
+) -> Vec<OcrLine> {
+    let mut lines: Vec<OcrLine> = Vec::new();
+    for (index, word) in words.iter().enumerate() {
+        let joins = index > 0 && same_picture(index - 1, index) && {
+            let (a, b) = (&words[index - 1].bounds, &word.bounds);
+            let overlap = (a.y + a.height).min(b.y + b.height) - a.y.max(b.y);
+            b.x >= a.x && overlap * 2.0 >= a.height.min(b.height)
+        };
+        if !joins || lines.is_empty() {
+            lines.push(OcrLine::default());
+        }
+        let Some(line) = lines.last_mut() else {
+            continue;
+        };
+        if !line.text.is_empty() {
+            line.text.push(' ');
+        }
+        line.starts.push(line.text.len());
+        line.words.push(index);
+        line.text.push_str(&word.text);
+    }
+    lines
+}
+
+/// Fill `bounds` with `fill`, clipped to the image.
+pub(crate) fn paint(image: &mut DynamicImage, bounds: BoundingBox, fill: Rgba<u8>) {
+    let (width, height) = image.dimensions();
+    let x0 = bounds.x.max(0.0) as u32;
+    let y0 = bounds.y.max(0.0) as u32;
+    let x1 = (bounds.x + bounds.width).min(width as f32) as u32;
+    let y1 = (bounds.y + bounds.height).min(height as f32) as u32;
+    let mut rgba: RgbaImage = image.to_rgba8();
+    for y in y0..y1 {
+        for x in x0..x1 {
+            rgba.put_pixel(x, y, fill);
+        }
+    }
+    *image = DynamicImage::ImageRgba8(rgba);
+}
+
 /// Adapter for raster images.
 pub struct ImageAdapter {
     path: PathBuf,
     image: DynamicImage,
     words: Vec<OcrWord>,
-    /// segment_id -> index into `words`
-    index_of_segment: HashMap<String, usize>,
+    /// `words` grouped into lines; segment `l<n>` is line `n`.
+    lines: Vec<OcrLine>,
     remove_metadata: bool,
     fill: Rgba<u8>,
     /// Cancellation token for OCR operations.
@@ -102,7 +194,7 @@ impl ImageAdapter {
             path: path.to_path_buf(),
             image,
             words: Vec::new(),
-            index_of_segment: HashMap::new(),
+            lines: Vec::new(),
             remove_metadata: true,
             fill: Rgba([0, 0, 0, 255]),
             cancel_token: None,
@@ -111,11 +203,21 @@ impl ImageAdapter {
 }
 
 impl ImageAdapter {
-    /// Rebuild `index_of_segment` (`w<i>` -> i) after `words` changes.
-    fn reindex(&mut self) {
-        self.index_of_segment.clear();
-        for (index, _) in self.words.iter().enumerate() {
-            self.index_of_segment.insert(format!("w{index}"), index);
+    /// The line a segment id (`l<n>`) names.
+    fn line(&self, segment_id: &str) -> Result<&OcrLine> {
+        segment_id
+            .strip_prefix('l')
+            .and_then(|n| n.parse::<usize>().ok())
+            .and_then(|n| self.lines.get(n))
+            .ok_or(RedactifyError::InvalidDocument)
+    }
+
+    /// Paint the given words. The words stay in the list, so every segment
+    /// id keeps naming the same line after a paint.
+    fn paint_words(&mut self, words: &[usize]) {
+        for word in words {
+            let bounds = self.words[*word].bounds;
+            paint(&mut self.image, bounds, self.fill);
         }
     }
 
@@ -147,56 +249,51 @@ impl DocumentAdapter for ImageAdapter {
 
     fn open(&mut self) -> Result<()> {
         self.words = self.run_ocr()?;
-        self.reindex();
+        self.lines = ocr_lines(&self.words, |_, _| true);
         Ok(())
     }
 
     fn segments(&self) -> Vec<ContentSegment> {
-        self.words
+        self.lines
             .iter()
             .enumerate()
-            .map(|(index, word)| ContentSegment {
-                segment_id: format!("w{index}"),
-                content: word.text.clone(),
+            .map(|(index, line)| ContentSegment {
+                segment_id: format!("l{index}"),
+                content: line.text.clone(),
                 location: DocumentLocation::Image {
                     page: None,
-                    bounds: word.bounds,
+                    bounds: line.bounds(&self.words),
                 },
-                segment_type: "image_ocr_word".to_string(),
+                segment_type: "image_ocr_line".to_string(),
             })
             .collect()
     }
 
+    /// Without the matched ranges, every word of the line is painted: more
+    /// than the match, never less.
     fn replace_segment(&mut self, segment_id: &str, _new_content: &str) -> Result<()> {
-        let index = *self
-            .index_of_segment
-            .get(segment_id)
-            .ok_or(RedactifyError::InvalidDocument)?;
-        let bounds = self
-            .words
-            .get(index)
-            .ok_or(RedactifyError::InvalidDocument)?
-            .bounds;
+        let words = self.line(segment_id)?.words.clone();
+        self.paint_words(&words);
+        Ok(())
+    }
 
-        // Fill the region with an opaque colour. This writes into the pixel
-        // buffer, so the original values are gone rather than covered.
-        let (width, height) = self.image.dimensions();
-        let x0 = bounds.x.max(0.0) as u32;
-        let y0 = bounds.y.max(0.0) as u32;
-        let x1 = (bounds.x + bounds.width).min(width as f32) as u32;
-        let y1 = (bounds.y + bounds.height).min(height as f32) as u32;
-
-        let mut rgba: RgbaImage = self.image.to_rgba8();
-        for y in y0..y1 {
-            for x in x0..x1 {
-                rgba.put_pixel(x, y, self.fill);
-            }
+    /// Paint the words each matched value covers. The fill writes into the
+    /// pixel buffer, so the original values are gone rather than covered.
+    fn replace_segment_tagged(
+        &mut self,
+        segment_id: &str,
+        new_content: &str,
+        replacements: &[crate::formats::TaggedReplacement],
+    ) -> Result<()> {
+        if replacements.is_empty() {
+            return self.replace_segment(segment_id, new_content);
         }
-        self.image = DynamicImage::ImageRgba8(rgba);
-
-        // The OCR result is now stale: the text it described is gone.
-        self.words.remove(index);
-        self.reindex();
+        let line = self.line(segment_id)?;
+        let words: Vec<usize> = replacements
+            .iter()
+            .flat_map(|value| line.words_in(value.start, value.end, &self.words))
+            .collect();
+        self.paint_words(&words);
         Ok(())
     }
 
@@ -277,14 +374,16 @@ impl DocumentAdapter for ImageAdapter {
     }
 
     fn low_confidence_ocr_words(&self, threshold: f32) -> Vec<LowConfidenceOcrWord> {
-        self.words
+        self.lines
             .iter()
             .enumerate()
+            .flat_map(|(line, words)| words.words.iter().map(move |word| (line, *word)))
+            .map(|(line, index)| (line, &self.words[index]))
             .filter(|(_, word)| word.confidence < threshold)
-            .map(|(index, word)| LowConfidenceOcrWord {
+            .map(|(line, word)| LowConfidenceOcrWord {
                 // The segment id must match the one segments() handed out,
-                // so the warning lands on the page area the word came from.
-                segment_id: format!("w{index}"),
+                // so the warning lands on the line the word came from.
+                segment_id: format!("l{line}"),
                 location: format!("image word at offset {}", word.bounds.x),
                 confidence: word.confidence,
             })
@@ -382,9 +481,9 @@ mod tests {
             },
             confidence: 0.95,
         }];
-        adapter.index_of_segment.insert("w0".to_string(), 0);
+        adapter.lines = ocr_lines(&adapter.words, |_, _| true);
 
-        adapter.replace_segment("w0", "").unwrap();
+        adapter.replace_segment("l0", "").unwrap();
 
         let out = dir.path().join("b.png");
         adapter.save(&out).unwrap();
@@ -392,6 +491,124 @@ mod tests {
         let before = image::open(&path).unwrap().to_rgba8();
         let after = image::open(&out).unwrap().to_rgba8();
         assert_ne!(before, after, "pixels in the redacted region must change");
+    }
+
+    /// A white image with the given words already "recognised", so the
+    /// tests need no OCR engine.
+    fn adapter_with(dir: &Path, words: &[(&str, f32, f32)]) -> ImageAdapter {
+        let path = dir.join("in.png");
+        let white = RgbaImage::from_pixel(200, 60, Rgba([255, 255, 255, 255]));
+        DynamicImage::ImageRgba8(white).save(&path).unwrap();
+        let mut adapter = ImageAdapter::new(&path).unwrap();
+        adapter.words = words
+            .iter()
+            .map(|(text, x, y)| OcrWord {
+                text: text.to_string(),
+                bounds: BoundingBox {
+                    x: *x,
+                    y: *y,
+                    width: 20.0,
+                    height: 10.0,
+                },
+                confidence: 0.95,
+            })
+            .collect();
+        adapter.lines = ocr_lines(&adapter.words, |_, _| true);
+        adapter
+    }
+
+    fn is_black(adapter: &ImageAdapter, x: u32, y: u32) -> bool {
+        adapter.image.get_pixel(x, y) == Rgba([0, 0, 0, 255])
+    }
+
+    fn value(text: &str, start: usize) -> crate::formats::TaggedReplacement {
+        crate::formats::TaggedReplacement {
+            value: text.to_string(),
+            replacement: "[R]".to_string(),
+            start,
+            end: start + text.len(),
+        }
+    }
+
+    /// Audit 2026-12-22, fault 1: after the first match was painted the
+    /// words were renumbered, so later matches painted their neighbours.
+    #[test]
+    fn every_match_in_an_image_paints_its_own_word() {
+        let dir = tempfile::tempdir().unwrap();
+        // Three lines: "a@x.io keep", "b@x.io keep", "c@x.io keep".
+        let mut adapter = adapter_with(
+            dir.path(),
+            &[
+                ("a@x.io", 0.0, 0.0),
+                ("keep", 30.0, 0.0),
+                ("b@x.io", 0.0, 20.0),
+                ("keep", 30.0, 20.0),
+                ("c@x.io", 0.0, 40.0),
+                ("keep", 30.0, 40.0),
+            ],
+        );
+        let lines: Vec<String> = adapter.segments().into_iter().map(|s| s.content).collect();
+        assert_eq!(lines, ["a@x.io keep", "b@x.io keep", "c@x.io keep"]);
+        for line in ["l0", "l1", "l2"] {
+            adapter
+                .replace_segment_tagged(line, "[R] keep", &[value("a@x.io", 0)])
+                .unwrap();
+        }
+        for y in [5, 25, 45] {
+            assert!(
+                is_black(&adapter, 10, y),
+                "the address on row {y} is painted"
+            );
+            assert!(
+                !is_black(&adapter, 40, y),
+                "the word after it on row {y} is not"
+            );
+        }
+    }
+
+    /// Audit 2026-12-22, fault 2: a value with spaces is one match on one
+    /// line, and only its own words are painted.
+    #[test]
+    fn a_value_with_spaces_is_matched_across_words() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut adapter = adapter_with(
+            dir.path(),
+            &[
+                ("Call", 0.0, 0.0),
+                ("0412", 30.0, 0.0),
+                ("345", 60.0, 0.0),
+                ("678", 90.0, 0.0),
+                ("today", 120.0, 0.0),
+            ],
+        );
+        let segments = adapter.segments();
+        assert_eq!(segments.len(), 1);
+        let text = &segments[0].content;
+        let start = text.find("0412 345 678").expect("the number is one string");
+        adapter
+            .replace_segment_tagged("l0", "", &[value("0412 345 678", start)])
+            .unwrap();
+        for x in [35, 65, 95] {
+            assert!(is_black(&adapter, x, 5), "digit group at x={x} is painted");
+        }
+        assert!(!is_black(&adapter, 5, 5) && !is_black(&adapter, 125, 5));
+    }
+
+    /// Words on different rows, or out of left-to-right order, are separate lines.
+    #[test]
+    fn words_on_another_row_start_a_new_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let adapter = adapter_with(
+            dir.path(),
+            &[
+                ("one", 0.0, 0.0),
+                ("two", 30.0, 0.0),
+                ("three", 40.0, 30.0),
+                ("four", 0.0, 32.0),
+            ],
+        );
+        let lines: Vec<String> = adapter.segments().into_iter().map(|s| s.content).collect();
+        assert_eq!(lines, ["one two", "three", "four"]);
     }
 
     #[test]

@@ -226,7 +226,11 @@ installers and the complete test suite:
 ```
 
 The wrapper prints a phase-by-phase progress banner, runs `cargo test` and
-`pytest`, and emits a build timing summary at the end.
+`pytest`, and emits a build timing summary at the end. Each test suite's output
+appears only when that suite finishes, so the pytest step shows nothing for
+about 4 to 5 minutes (measured 2026-12-22); it is not hung. A stray `content`
+on the screen there is expected: a test of Windows reserved names writes to
+`CON`, which is the console.
 
 ### Build the Windows installers
 

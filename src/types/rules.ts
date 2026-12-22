@@ -95,6 +95,10 @@ export interface PresetRule {
   label: string;
   /** Set on a user's own-words rule (D-144); absent means `preset`. */
   match_type?: MatchType;
+  /** Set on a saved preset's rule; absent means the built-in default. */
+  case_sensitive?: boolean;
+  /** Set on a saved preset's rule; absent means `false`. */
+  whole_word?: boolean;
 }
 
 /** A built-in preset (PRD FR-011..FR-013, TRD section 47). */

@@ -10,24 +10,10 @@ description: "What Redactify cannot do: content no rule describes, PDF layout an
 Found in a review on 22 December 2026 and not fixed yet. Check these by eye
 before you share a file.
 
-- **Pictures and scanned pages: only single words are matched.** A phone or card
-  number written with spaces, or a phrase, is not found, and the report can
-  still say *verified*. Use **Draw Boxes** for these.
-- **Pictures with more than one match.** After the first match, the black boxes
-  can land on the wrong words. This affects image files and pictures inside Word
-  documents, not scanned PDF pages. The report then says the check failed.
-- **Excel.** Text that is partly bold or coloured inside one cell is not matched
-  across the change. Replacing a number cell writes a tag where Excel expects a
-  number, and the workbook may not open.
-- **JSON.** Numbers are not searched. A file with a match inside a top-level list
-  or a list of lists, or under a name containing a dot, is refused or changed in
-  the wrong place.
+- **JSON.** Numbers are not searched, so a card number stored as a number is
+  left in place. Check numbers yourself.
 - **CSV.** A file whose rows have different numbers of columns is refused when it
   is saved.
-- **Saved presets** are not shown after a restart, and saving another one then
-  replaces them. Export the presets you want to keep.
-- **Restoring over the redacted file destroys it.** Always give the restored copy
-  a new name.
 - **Large tables are slow.** Twice as many matches in a CSV or Excel file take
   about four times as long.
 - **A picture that OCR fails to read** is treated as having no text, with no

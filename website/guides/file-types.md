@@ -29,9 +29,9 @@ blanked. Revision number, timestamps and page and word counts are kept.
 ## Images and scanned pages
 
 OCR runs on your PC, is on by default and reads Latin-script text, including
-small print on a full page. Matched text is painted out, one word at a time: a
-value written with spaces, such as `0400 000 000`, is not found, so draw a box
-over it. Images can only be redacted **irreversibly**. For anything OCR
+small print on a full page. Each line is searched as a whole, so a value
+written with spaces, such as `0400 000 000`, is found, and only its own words
+are painted out. Images can only be redacted **irreversibly**. For anything OCR
 can't read, such as a signature, use **Draw Boxes**. OCR can misread poor
 scans, so check the preview. If you turn OCR off in **Settings**, the app warns
 that text in images was not inspected.

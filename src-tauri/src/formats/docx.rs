@@ -16,10 +16,10 @@ use std::io::{Read, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use image::{DynamicImage, GenericImageView as _};
+use image::DynamicImage;
 
 use crate::error::{RedactifyError, Result};
-use crate::formats::image::OcrWord;
+use crate::formats::image::{OcrLine, OcrWord};
 use crate::formats::traits::{ContentSegment, DocumentAdapter, UnsupportedContent};
 use crate::models::{BoundingBox, DocumentLocation};
 
@@ -605,37 +605,29 @@ struct ImagePart {
     /// The member's own image format, so the member is re-encoded in the
     /// format it arrived in (a PNG member must stay a PNG).
     format: image::ImageFormat,
-    /// The words the engine recognised, in document order.
+    /// The words the engine recognised, in document order. A painted word
+    /// stays in the list, so every segment id keeps naming the same line.
     words: Vec<OcrWord>,
-    /// segment id -> index into `words`.
+    /// `words` grouped into lines (TRD section 34).
+    lines: Vec<OcrLine>,
+    /// segment id -> index into `lines`.
     index_of_segment: HashMap<String, usize>,
 }
 
-impl ImagePart {
-    /// Rebuild `index_of_segment` after `words` changes.
-    fn reindex(&mut self, member: &str) {
-        self.index_of_segment.clear();
-        for (index, word) in self.words.iter().enumerate() {
-            self.index_of_segment
-                .insert(image_segment_id(member, word, index), index);
-        }
-    }
-}
-
-/// The segment id of one word inside one image member.
+/// The segment id of one line of text inside one image member.
 ///
 /// The member name alone is not enough. A redaction changes what the engine
-/// finds, so a second read of the same member would renumber `w0`, `w1` ...,
-/// and an id recorded for the value that was removed would then name a
-/// different word -- which is what a recovery container keys its entries by.
-/// The word's own position in the member's pixels is stable for text that did
-/// not change, and the pixels of text that did change are gone, so the two
-/// cannot collide.
-fn image_segment_id(member: &str, word: &OcrWord, index: usize) -> String {
+/// finds, so a second read of the same member would renumber the lines, and
+/// an id recorded for the value that was removed would then name a different
+/// line -- which is what a recovery container keys its entries by. The line's
+/// own position in the member's pixels is stable for text that did not
+/// change, and the pixels of text that did change are gone, so the two cannot
+/// collide.
+fn image_segment_id(member: &str, bounds: &BoundingBox, index: usize) -> String {
     format!(
-        "{member}#{}x{}-{index}",
-        word.bounds.x.round() as i64,
-        word.bounds.y.round() as i64
+        "{member}#{}x{}-l{index}",
+        bounds.x.round() as i64,
+        bounds.y.round() as i64
     )
 }
 
@@ -755,24 +747,26 @@ impl DocxAdapter {
                 continue;
             };
             let words = super::ocr::recognise_with_cancel(&image, &cancel)?;
-            let mut part = ImagePart {
+            let lines = super::image::ocr_lines(&words, |_, _| true);
+            let mut index_of_segment = HashMap::new();
+            for (index, line) in lines.iter().enumerate() {
+                let bounds = line.bounds(&words);
+                let segment_id = image_segment_id(&member, &bounds, index);
+                index_of_segment.insert(segment_id.clone(), index);
+                self.segments.push(ContentSegment {
+                    segment_id,
+                    content: line.text.clone(),
+                    location: DocumentLocation::Image { page: None, bounds },
+                    segment_type: "image_ocr_line".to_string(),
+                });
+            }
+            let part = ImagePart {
                 image,
                 format,
                 words,
-                index_of_segment: HashMap::new(),
+                lines,
+                index_of_segment,
             };
-            part.reindex(&member);
-            for (index, word) in part.words.iter().enumerate() {
-                self.segments.push(ContentSegment {
-                    segment_id: image_segment_id(&member, word, index),
-                    content: word.text.clone(),
-                    location: DocumentLocation::Image {
-                        page: None,
-                        bounds: word.bounds,
-                    },
-                    segment_type: "image_ocr_word".to_string(),
-                });
-            }
             self.image_parts.insert(member, part);
             inspected += 1;
         }
@@ -783,7 +777,7 @@ impl DocxAdapter {
         Ok(())
     }
 
-    /// The member and word index a segment id names, if it names an image word.
+    /// The member and line index a segment id names, if it names an image line.
     fn locate_image_word(&self, segment_id: &str) -> Option<(String, usize)> {
         self.image_parts.iter().find_map(|(member, part)| {
             part.index_of_segment
@@ -792,14 +786,18 @@ impl DocxAdapter {
         })
     }
 
-    /// Fill the pixels of one recognised word with an opaque colour.
+    /// Fill the pixels of the words each matched value covers.
     ///
     /// A match inside a picture must be DESTROYED, not covered (TRD section
     /// 36): the fill writes into the decoded pixels and the member is
-    /// re-encoded, so the values `save` writes no longer contain the word.
-    /// The region is clipped to the image, because the engine's character
-    /// boxes may overhang the edge by a few pixels.
-    fn redact_image_word(&mut self, segment_id: &str) -> Result<()> {
+    /// re-encoded, so the values `save` writes no longer contain the words.
+    /// Without the matched ranges, every word of the line is painted: more
+    /// than the match, never less.
+    fn redact_image_word(
+        &mut self,
+        segment_id: &str,
+        replacements: &[crate::formats::TaggedReplacement],
+    ) -> Result<()> {
         let (member, index) = self
             .locate_image_word(segment_id)
             .ok_or(RedactifyError::InvalidDocument)?;
@@ -807,32 +805,27 @@ impl DocxAdapter {
             .image_parts
             .get_mut(&member)
             .ok_or(RedactifyError::InvalidDocument)?;
-        let bounds: BoundingBox = part
-            .words
+        let line = part
+            .lines
             .get(index)
-            .ok_or(RedactifyError::InvalidDocument)?
-            .bounds;
-
-        let (width, height) = part.image.dimensions();
-        let x0 = bounds.x.max(0.0) as u32;
-        let y0 = bounds.y.max(0.0) as u32;
-        let x1 = (bounds.x + bounds.width).min(width as f32) as u32;
-        let y1 = (bounds.y + bounds.height).min(height as f32) as u32;
-        let mut rgba = part.image.to_rgba8();
-        for y in y0..y1 {
-            for x in x0..x1 {
-                rgba.put_pixel(x, y, FILL);
-            }
+            .ok_or(RedactifyError::InvalidDocument)?;
+        let words: Vec<usize> = if replacements.is_empty() {
+            line.words.clone()
+        } else {
+            replacements
+                .iter()
+                .flat_map(|value| line.words_in(value.start, value.end, &part.words))
+                .collect()
+        };
+        for word in words {
+            let bounds = part.words[word].bounds;
+            super::image::paint(&mut part.image, bounds, FILL);
         }
-        part.image = DynamicImage::ImageRgba8(rgba);
 
         let format = part.format;
         let bytes = encode_raster(&part.image, format).ok_or(RedactifyError::IoError)?;
         self.image_replacements.insert(member.clone(), bytes);
 
-        // The word is gone, so the OCR result that described it is stale.
-        part.words.remove(index);
-        part.reindex(&member);
         self.segments
             .retain(|segment| segment.segment_id != segment_id);
         Ok(())
@@ -1083,7 +1076,7 @@ impl DocumentAdapter for DocxAdapter {
         // A word inside a picture is not part text: there is no run to splice,
         // so its pixels are filled instead (TRD section 36).
         if self.locate_image_word(segment_id).is_some() {
-            return self.redact_image_word(segment_id);
+            return self.redact_image_word(segment_id, &[]);
         }
         let original = self
             .segments
@@ -1126,7 +1119,7 @@ impl DocumentAdapter for DocxAdapter {
         // A word inside a picture is redacted in the pixels, not in the XML:
         // there is no run to splice and no text to write the tag into.
         if self.locate_image_word(segment_id).is_some() {
-            return self.redact_image_word(segment_id);
+            return self.redact_image_word(segment_id, replacements);
         }
         // A call with no tags is the fallback caller's ordinary case.
         if replacements.is_empty() {
@@ -3478,7 +3471,7 @@ mod tests {
         let words: Vec<ContentSegment> = adapter
             .segments()
             .into_iter()
-            .filter(|segment| segment.segment_type == "image_ocr_word")
+            .filter(|segment| segment.segment_type == "image_ocr_line")
             .collect();
         let word = words
             .iter()
@@ -3572,7 +3565,7 @@ mod tests {
             !adapter
                 .segments()
                 .iter()
-                .any(|segment| segment.segment_type == "image_ocr_word"),
+                .any(|segment| segment.segment_type == "image_ocr_line"),
             "no image text may be read when the job turned OCR off"
         );
         let warnings = adapter.unsupported_content();

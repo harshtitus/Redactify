@@ -143,6 +143,7 @@ pub fn upgrade_recovery_file_impl(
         .clone();
     let source = validate_path(recovery_path, allowed_root.as_deref())?;
     let destination = crate::commands::validate_output_path(output_path, allowed_root.as_deref())?;
+    crate::commands::refuse_overwriting(&destination, &[&source])?;
     crate::recovery::upgrade_recovery_file(&source, &destination, password)?;
     Ok(destination.to_string_lossy().to_string())
 }
@@ -237,6 +238,7 @@ pub fn restore_document_impl(
         &crate::commands::beside_when_bare(&request.output_path, &redacted),
         allowed_root.as_deref(),
     )?;
+    crate::commands::refuse_overwriting(&destination, &[&redacted, &container])?;
 
     // Authenticate and decrypt. A wrong password or a tampered container fails
     // here, before any document is touched.
@@ -278,7 +280,8 @@ pub fn restore_document_impl(
             .redactions
             .iter()
             .filter_map(|entry| entry.segment_id.as_deref())
-            .filter_map(|id| id.strip_prefix("ocrpage")?.split('w').next())
+            // `ocrpage<p>l<n>`; containers written before 2026-12-22 used `w<n>`.
+            .filter_map(|id| id.strip_prefix("ocrpage")?.split(['l', 'w']).next())
             .collect();
         return Ok(RestoreResponse {
             restored_count: payload.redactions.len(),
@@ -550,6 +553,35 @@ mod tests {
             "{result:?}"
         );
         assert!(!dir.path().join("restored.txt").exists());
+    }
+
+    /// Audit 2026-12-22, fault 5: restoring with the redacted file (or the
+    /// recovery file) as the destination destroyed it. Both are refused before
+    /// anything is read or written.
+    #[test]
+    fn a_restore_over_its_own_inputs_is_refused_and_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let redacted = dir.path().join("out.txt");
+        let container = dir.path().join("job.rcpt");
+        std::fs::write(&redacted, "[RDT]").unwrap();
+        std::fs::write(&container, "sealed").unwrap();
+        for target in [&redacted, &container] {
+            let result = restore_document_impl(
+                RestoreRequest {
+                    redacted_path: redacted.to_string_lossy().to_string(),
+                    recovery_path: container.to_string_lossy().to_string(),
+                    password: "pw".into(),
+                    output_path: target.to_string_lossy().to_string(),
+                },
+                &Session::default(),
+            );
+            assert!(
+                matches!(result, Err(RedactifyError::PathNotPermitted)),
+                "{result:?}"
+            );
+        }
+        assert_eq!(std::fs::read(&redacted).unwrap(), b"[RDT]");
+        assert_eq!(std::fs::read(&container).unwrap(), b"sealed");
     }
 
     /// The interface's capability query reports the real writer gate.

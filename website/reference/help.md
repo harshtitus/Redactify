@@ -34,8 +34,8 @@ OCR is on in Settings.
 **The report says matches remain, but I can't see any.** The PII preset also
 matches plain numbers inside a PDF's fonts and an Office file's internal parts,
 so the check can fail on a clean document. Read the preview, and reopen the
-output to check it. If the document contains pictures, treat this as a **real
-failure** and look at every picture: the black boxes can be on the wrong words.
+output to check it. If the document contains pictures, also look at every
+picture.
 
 **Convert is greyed out.** The reason is shown under the buttons. A reversible
 job needs a password of at least 12 characters, entered twice. Images and drawn

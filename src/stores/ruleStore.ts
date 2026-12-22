@@ -69,8 +69,9 @@ function enabledOnly(rules: RedactionRule[]): RedactionRule[] {
  * Expand a preset rule into a full redaction rule.
  *
  * `load_presets` returns only the fields needed to describe a preset rule
- * (`id`, `name`, `pattern`, `category`). The backend needs a complete rule, so
- * the remaining fields are filled in here.
+ * (`id`, `name`, `pattern`, `category`, and for a saved preset its match type,
+ * case and whole-word settings). The backend needs a complete rule, so the
+ * remaining fields are filled in here.
  *
  * Preset rules are matched by the engine, not by the user, so `whole_word` is
  * false: the patterns carry their own boundaries, and adding implicit word
@@ -86,8 +87,9 @@ function expandPresetRule(rule: PresetRule): RedactionRule {
     // Built-in patterns are written case-sensitively (`presets::rules_for`);
     // ignoring case, "Project X" also matches "project steady". A user's own
     // words (`regex`) ignore case.
-    case_sensitive: rule.match_type === undefined,
-    whole_word: false,
+    case_sensitive: rule.case_sensitive ?? rule.match_type === undefined,
+    // A saved preset keeps its own settings (audit 2026-12-22, fault 4).
+    whole_word: rule.whole_word ?? false,
     enabled: true,
     replacement: null,
     category: rule.category,

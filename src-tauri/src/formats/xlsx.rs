@@ -40,9 +40,18 @@ impl XlsxAdapter {
         })
     }
 
-    /// Text nodes in a worksheet or shared-strings part.
-    fn text_nodes(xml: &str) -> Vec<(usize, usize, String)> {
-        let mut nodes = Vec::new();
+    /// The searchable strings of a worksheet, shared-strings or comments
+    /// part, one entry per `<t>` or `<v>` node in document order.
+    ///
+    /// The entry index is the node index, as segment ids and recovery files
+    /// record it. The runs of one rich-text string (`<si>`, `<is>` or a
+    /// comment's `<text>`) are one string held by its first node, so a value
+    /// split by formatting is still found; the other nodes of the string are
+    /// `None`. So are a phonetic hint (`<rPh>`) and a `<v>` that is an index
+    /// into the shared strings (`t="s"`), which is a number, not text
+    /// (audit 2026-12-22, fault 7).
+    fn text_nodes(xml: &str) -> Vec<Option<XlsxString>> {
+        let mut raw: Vec<(usize, usize, bool)> = Vec::new();
         for tag in ["<t>", "<t ", "<v>"] {
             let mut cursor = 0;
             while let Some(open) = xml[cursor..].find(tag) {
@@ -59,19 +68,98 @@ impl XlsxAdapter {
                 let Some(end) = xml[body_start..].find(close) else {
                     break;
                 };
-                let body_end = body_start + end;
-                // The segment is the decoded text; it is encoded once on
-                // write (TRD 31).
-                nodes.push((
-                    body_start,
-                    body_end,
-                    super::unescape_xml_text(&xml[body_start..body_end]),
-                ));
-                cursor = body_end;
+                raw.push((body_start, body_start + end, tag == "<v>"));
+                cursor = body_start + end;
             }
         }
-        nodes.sort_by_key(|(start, _, _)| *start);
-        nodes
+        raw.sort_by_key(|(start, _, _)| *start);
+
+        let mut out: Vec<Option<XlsxString>> = Vec::with_capacity(raw.len());
+        // The container of the string being built and its entry index.
+        let mut open_string: Option<(usize, usize)> = None;
+        for (start, end, is_value) in raw {
+            let text = super::unescape_xml_text(&xml[start..end]);
+            if is_value {
+                open_string = None;
+                let cell = cell_open_tag(xml, start);
+                let shared_index =
+                    cell.is_some_and(|(from, to)| xml[from..to].contains(" t=\"s\""));
+                out.push((!shared_index).then(|| XlsxString {
+                    ranges: vec![(start, end)],
+                    text,
+                    value_cell: cell,
+                }));
+                continue;
+            }
+            if inside(xml, start, "<rPh", "</rPh>") {
+                out.push(None);
+                continue;
+            }
+            let container = ["<si>", "<si ", "<is>", "<text>"]
+                .iter()
+                .filter_map(|tag| xml[..start].rfind(tag))
+                .max();
+            match (container, open_string) {
+                (Some(container), Some((current, entry))) if container == current => {
+                    if let Some(Some(string)) = out.get_mut(entry) {
+                        string.ranges.push((start, end));
+                        string.text.push_str(&text);
+                    }
+                    out.push(None);
+                }
+                _ => {
+                    open_string = container.map(|container| (container, out.len()));
+                    out.push(Some(XlsxString {
+                        ranges: vec![(start, end)],
+                        text,
+                        value_cell: None,
+                    }));
+                }
+            }
+        }
+        out
+    }
+
+    /// Keep the segment list in step with what was written.
+    fn record(&mut self, segment_id: &str, new_content: &str) -> Result<()> {
+        if let Some(segment) = self
+            .segments
+            .iter_mut()
+            .find(|segment| segment.segment_id == segment_id)
+        {
+            segment.content = new_content.to_string();
+        }
+        Ok(())
+    }
+}
+
+/// One searchable string of a spreadsheet part.
+#[derive(Debug, Clone)]
+struct XlsxString {
+    /// The byte range of each text node the string is made of.
+    ranges: Vec<(usize, usize)>,
+    /// The decoded text of all its nodes, joined.
+    text: String,
+    /// For a cell's `<v>`: the byte range of the cell's opening `<c ...>` tag.
+    value_cell: Option<(usize, usize)>,
+}
+
+/// The opening `<c ...>` tag of the cell a `<v>` body at `at` belongs to.
+fn cell_open_tag(xml: &str, at: usize) -> Option<(usize, usize)> {
+    let from = xml[..at].rfind("<c ").or_else(|| xml[..at].rfind("<c>"))?;
+    if xml[from..at].contains("</c>") {
+        return None;
+    }
+    let to = from + xml[from..].find('>')? + 1;
+    Some((from, to))
+}
+
+/// Whether `at` is inside an `open` ... `close` element.
+fn inside(xml: &str, at: usize, open: &str, close: &str) -> bool {
+    match (xml[..at].rfind(open), xml[..at].rfind(close)) {
+        (Some(o), Some(c)) => o > c,
+        (Some(_), None) => true,
+        _ => false,
     }
 }
 
@@ -123,7 +211,10 @@ impl DocumentAdapter for XlsxAdapter {
             let buffer = String::from_utf8(bytes).map_err(|_| RedactifyError::CorruptedDocument)?;
 
             let nodes = Self::text_nodes(&buffer);
-            for (index, (_, _, text)) in nodes.into_iter().enumerate() {
+            for (index, node) in nodes.into_iter().enumerate() {
+                let Some(XlsxString { text, .. }) = node else {
+                    continue;
+                };
                 if text.is_empty() {
                     continue;
                 }
@@ -171,26 +262,49 @@ impl DocumentAdapter for XlsxAdapter {
             .get_mut(&part_name)
             .ok_or(RedactifyError::InvalidDocument)?;
         let nodes = Self::text_nodes(xml);
-        let (start, end, original) = nodes
+        let string = nodes
             .get(index)
             .cloned()
+            .flatten()
             .ok_or(RedactifyError::InvalidDocument)?;
 
-        if original.starts_with('=') {
+        if string.text.starts_with('=') {
             self.formula_touched = true;
         }
 
         let escaped = super::escape_xml_text(new_content);
-        xml.replace_range(start..end, &escaped);
-
-        if let Some(segment) = self
-            .segments
-            .iter_mut()
-            .find(|segment| segment.segment_id == segment_id)
-        {
-            segment.content = new_content.to_string();
+        // A number cell that now holds text becomes a text cell: a tag in a
+        // `<v>` of type `n` makes the workbook invalid (audit fault 7).
+        if let Some((cell_from, cell_to)) = string.value_cell {
+            let tag = xml[cell_from..cell_to].to_string();
+            let numeric = !tag.contains(" t=\"") || tag.contains(" t=\"n\"");
+            if numeric && new_content.trim().parse::<f64>().is_err() {
+                let (start, end) = string.ranges[0];
+                let formula = xml[cell_to..start].contains("<f");
+                let kind = if formula { "str" } else { "inlineStr" };
+                let body = if formula {
+                    format!("<v>{escaped}</v>")
+                } else {
+                    format!("<is><t xml:space=\"preserve\">{escaped}</t></is>")
+                };
+                // `<v>` opens 3 bytes before the body and `</v>` is 4 long.
+                xml.replace_range(start - 3..end + 4, &body);
+                let retyped = if tag.contains(" t=\"n\"") {
+                    tag.replacen(" t=\"n\"", &format!(" t=\"{kind}\""), 1)
+                } else {
+                    tag.replacen("<c", &format!("<c t=\"{kind}\""), 1)
+                };
+                xml.replace_range(cell_from..cell_to, &retyped);
+                return self.record(segment_id, new_content);
+            }
         }
-        Ok(())
+        // The whole text goes into the first run; the string's other runs are
+        // emptied, so a value split across them is gone from every run.
+        for (position, (start, end)) in string.ranges.iter().enumerate().rev() {
+            let text = if position == 0 { escaped.as_str() } else { "" };
+            xml.replace_range(*start..*end, text);
+        }
+        self.record(segment_id, new_content)
     }
 
     fn sanitize_metadata(&mut self) -> Result<()> {
@@ -463,6 +577,97 @@ mod ooxml_entities {
             shared(&back).contains("<t>Smith &amp; Sons &lt;UK&gt; 123</t>"),
             "{}",
             shared(&back)
+        );
+    }
+}
+
+#[cfg(test)]
+mod audit_fault_7 {
+    //! Audit 2026-12-22, fault 7: a tag in a number cell made the workbook
+    //! invalid, a value split by formatting was missed, and a shared-string
+    //! index was searched as if it were text.
+    use super::*;
+    use std::io::{Read, Write};
+
+    fn workbook(dir: &Path, shared: &str, sheet: &str) -> XlsxAdapter {
+        let path = dir.join("in.xlsx");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        for (name, body) in [
+            ("[Content_Types].xml", "<Types/>"),
+            ("xl/workbook.xml", "<workbook/>"),
+            ("xl/sharedStrings.xml", shared),
+            ("xl/worksheets/sheet1.xml", sheet),
+        ] {
+            writer.start_file(name, options).unwrap();
+            writer.write_all(body.as_bytes()).unwrap();
+        }
+        writer.finish().unwrap();
+        let mut adapter = XlsxAdapter::new(&path).unwrap();
+        adapter.open().unwrap();
+        adapter
+    }
+
+    fn saved_member(adapter: &XlsxAdapter, dir: &Path, name: &str) -> String {
+        let out = dir.join("out.xlsx");
+        adapter.save(&out).unwrap();
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+        let mut text = String::new();
+        archive
+            .by_name(name)
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        text
+    }
+
+    #[test]
+    fn a_tag_in_a_number_cell_makes_it_a_text_cell() {
+        let dir = tempfile::tempdir().unwrap();
+        let sheet = r#"<worksheet><sheetData><row><c r="A1"><v>4111111111111111</v></c><c r="B1" t="n"><v>42</v></c></row></sheetData></worksheet>"#;
+        let mut adapter = workbook(dir.path(), "<sst/>", sheet);
+        let card = adapter
+            .segments()
+            .into_iter()
+            .find(|s| s.content == "4111111111111111")
+            .unwrap();
+        adapter
+            .replace_segment(&card.segment_id, "[RDT-CARD-0001]")
+            .unwrap();
+        let xml = saved_member(&adapter, dir.path(), "xl/worksheets/sheet1.xml");
+        assert!(
+            xml.contains(r#"<c t="inlineStr" r="A1"><is><t xml:space="preserve">[RDT-CARD-0001]</t></is></c>"#),
+            "{xml}"
+        );
+        assert!(xml.contains(r#"<c r="B1" t="n"><v>42</v></c>"#), "{xml}");
+    }
+
+    #[test]
+    fn a_value_split_by_formatting_is_one_string() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = "<sst><si><r><t>jo@exa</t></r><r><rPr><b/></rPr><t>mple.com</t></r><rPh><t>x</t></rPh></si><si><t>keep</t></si></sst>";
+        let sheet = r#"<worksheet><sheetData><row><c t="s"><v>0</v></c><c t="s"><v>1</v></c></row></sheetData></worksheet>"#;
+        let mut adapter = workbook(dir.path(), shared, sheet);
+        let texts: Vec<String> = adapter.segments().into_iter().map(|s| s.content).collect();
+        assert_eq!(
+            texts,
+            ["jo@example.com", "keep"],
+            "the shared-string indexes are not text"
+        );
+        let email = adapter
+            .segments()
+            .into_iter()
+            .find(|s| s.content == "jo@example.com")
+            .unwrap();
+        adapter.replace_segment(&email.segment_id, "[R]").unwrap();
+        let xml = saved_member(&adapter, dir.path(), "xl/sharedStrings.xml");
+        assert!(
+            xml.contains("<t>[R]</t>") && !xml.contains("exa") && !xml.contains("mple"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<rPr><b/></rPr>") && xml.contains("<t>keep</t>"),
+            "{xml}"
         );
     }
 }

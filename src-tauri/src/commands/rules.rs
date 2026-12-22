@@ -794,6 +794,32 @@ mod tests {
             .contains(&"Mine".to_string()));
     }
 
+    /// Audit 2026-12-22, faults 3 and 4: after a restart the saved presets
+    /// were missing, the next save overwrote the file with only itself, and a
+    /// saved rule came back without its match type and case setting.
+    #[test]
+    fn saved_presets_and_their_settings_survive_a_restart() {
+        let (_first_run, _sandbox) = a_saved_preset("restart", "A");
+        let restarted = Session::default();
+        let shown = load_presets_impl(&restarted).unwrap();
+        let a = shown["presets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|preset| preset["id"] == "custom:A")
+            .expect("the saved preset is shown after a restart");
+        assert_eq!(a["rules"][0]["match_type"], "preset");
+        assert_eq!(a["rules"][0]["case_sensitive"], false);
+        assert_eq!(a["rules"][0]["whole_word"], false);
+
+        // Saving or deleting after the restart keeps the presets saved before it.
+        save_custom_preset_impl("B", vec![rule("r2", "proposal")], &restarted).unwrap();
+        let on_disk = crate::storage::load_custom_presets();
+        assert!(on_disk.contains_key("A") && on_disk.contains_key("B"));
+        delete_custom_preset_impl("B", &Session::default()).unwrap();
+        assert!(crate::storage::load_custom_presets().contains_key("A"));
+    }
+
     #[test]
     fn deleting_an_unknown_preset_is_reported_not_silent() {
         let (session, _sandbox) = a_saved_preset("delete-unknown", "Mine");
@@ -933,6 +959,25 @@ pub fn load_presets(
     load_presets_impl(&session).map_err(Into::into)
 }
 
+/// The user's saved presets, read from disk into the session on first use.
+///
+/// Every change is written through to disk, so a session that holds none
+/// reads them from disk. Reading the session alone lost every saved preset on
+/// restart, and the next save then overwrote the file with only the new one
+/// (audit 2026-12-22, fault 3).
+fn custom_presets(
+    session: &Session,
+) -> Result<std::sync::MutexGuard<'_, std::collections::HashMap<String, Vec<RedactionRule>>>> {
+    let mut guard = session
+        .custom_presets
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?;
+    if guard.is_empty() {
+        guard.extend(crate::storage::load_custom_presets());
+    }
+    Ok(guard)
+}
+
 /// The built-in presets plus any the user saved (PRD FR-011..FR-014).
 pub fn load_presets_impl(session: &Session) -> Result<serde_json::Value> {
     let mut value = crate::presets::as_json();
@@ -959,13 +1004,7 @@ pub fn load_presets_impl(session: &Session) -> Result<serde_json::Value> {
         }
     }
 
-    // The session is authoritative once a preset has been saved in this run;
-    // disk covers a cold start.
-    let custom = session
-        .custom_presets
-        .lock()
-        .map(|guard| guard.clone())
-        .unwrap_or_else(|_| crate::storage::load_custom_presets());
+    let custom = custom_presets(session)?.clone();
 
     if let Some(presets) = value
         .get_mut("presets")
@@ -988,6 +1027,11 @@ pub fn load_presets_impl(session: &Session) -> Result<serde_json::Value> {
                         "id": rule.id,
                         "name": rule.name,
                         "pattern": rule.pattern,
+                        // Without these the window rebuilt every saved rule as
+                        // a case-sensitive preset pattern (audit fault 4).
+                        "match_type": rule.match_type,
+                        "case_sensitive": rule.case_sensitive,
+                        "whole_word": rule.whole_word,
                         "category": format!("{:?}", rule.category).to_lowercase(),
                         "label": rule.label.clone().unwrap_or_default(),
                     }))
@@ -1037,10 +1081,7 @@ pub fn save_custom_preset_impl(
         validate_rule_fields(rule)?;
     }
 
-    let mut guard = session
-        .custom_presets
-        .lock()
-        .map_err(|_| RedactifyError::CommandNotPermitted)?;
+    let mut guard = custom_presets(session)?;
     guard.insert(name.to_string(), rules);
     // Written through to disk so a saved preset survives a restart. Holding it
     // only in the session made the feature look like it worked and then lose
@@ -1059,21 +1100,7 @@ pub fn list_custom_presets(
 
 /// The user's custom preset names.
 pub fn list_custom_presets_impl(session: &Session) -> Result<Vec<String>> {
-    let guard = session
-        .custom_presets
-        .lock()
-        .map_err(|_| RedactifyError::CommandNotPermitted)?;
-    if !guard.is_empty() {
-        let mut names: Vec<String> = guard.keys().cloned().collect();
-        names.sort();
-        return Ok(names);
-    }
-    // A cold start has an empty session; the presets on disk are still the
-    // user's.
-    let mut names: Vec<String> = crate::storage::load_custom_presets()
-        .keys()
-        .cloned()
-        .collect();
+    let mut names: Vec<String> = custom_presets(session)?.keys().cloned().collect();
     names.sort();
     Ok(names)
 }
@@ -1094,11 +1121,8 @@ pub fn delete_custom_preset_impl(name: &str, session: &Session) -> Result<()> {
             "Built-in presets cannot be deleted.".to_string(),
         ));
     }
-    let mut guard = session
-        .custom_presets
-        .lock()
-        .map_err(|_| RedactifyError::CommandNotPermitted)?;
-    if guard.remove(name).is_none() && !crate::storage::load_custom_presets().contains_key(name) {
+    let mut guard = custom_presets(session)?;
+    if guard.remove(name).is_none() {
         return Err(RedactifyError::InvalidRule(format!(
             "No custom preset named {name:?}."
         )));
@@ -1129,13 +1153,7 @@ pub fn rename_custom_preset_impl(old_name: &str, new_name: &str, session: &Sessi
             "A preset must have a name.".to_string(),
         ));
     }
-    let mut guard = session
-        .custom_presets
-        .lock()
-        .map_err(|_| RedactifyError::CommandNotPermitted)?;
-    if guard.is_empty() {
-        guard.extend(crate::storage::load_custom_presets());
-    }
+    let mut guard = custom_presets(session)?;
     let Some(rules) = guard.remove(old_name) else {
         return Err(RedactifyError::InvalidRule(format!(
             "No custom preset named {old_name:?}."
@@ -1382,15 +1400,10 @@ pub fn export_custom_preset_impl(name: &str, path: &str, session: &Session) -> R
             "Built-in presets cannot be exported.".to_string(),
         ));
     }
-    let rules = {
-        let guard = session
-            .custom_presets
-            .lock()
-            .map_err(|_| RedactifyError::CommandNotPermitted)?;
-        guard.get(name).cloned()
-    }
-    .or_else(|| crate::storage::load_custom_presets().get(name).cloned())
-    .ok_or_else(|| RedactifyError::InvalidRule(format!("No custom preset named {name:?}.")))?;
+    let rules = custom_presets(session)?
+        .get(name)
+        .cloned()
+        .ok_or_else(|| RedactifyError::InvalidRule(format!("No custom preset named {name:?}.")))?;
 
     let file = std::path::PathBuf::from(path);
     if file.components().any(|component| {

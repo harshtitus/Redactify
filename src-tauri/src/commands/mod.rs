@@ -133,6 +133,24 @@ pub fn beside_when_bare(destination: &str, document: &Path) -> String {
 ///
 /// The path may be absolute or relative. A relative path is resolved against
 /// the process working directory, which is what a bare file name means.
+/// Refuse a destination that is one of the files the command reads.
+///
+/// Writing there destroys the input while it is still needed: restoring over
+/// the redacted file left 22 bytes of a 5 KB workbook (audit 2026-12-22,
+/// fault 5). A destination that does not exist yet cannot be an input.
+pub fn refuse_overwriting(destination: &Path, inputs: &[&Path]) -> Result<()> {
+    let Ok(target) = dunce::canonicalize(destination) else {
+        return Ok(());
+    };
+    if inputs
+        .iter()
+        .any(|input| dunce::canonicalize(input).is_ok_and(|input| input == target))
+    {
+        return Err(RedactifyError::PathNotPermitted);
+    }
+    Ok(())
+}
+
 pub fn validate_output_path(path: &str, allowed_root: Option<&Path>) -> Result<PathBuf> {
     let candidate = PathBuf::from(path);
     if candidate.as_os_str().is_empty() {

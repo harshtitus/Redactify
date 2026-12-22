@@ -19,8 +19,9 @@ drawn boxes, which are irreversible only.
 ## Restore a document
 
 Click **Document Restoration** and give the redacted document, its `.rcpt`
-file, where to save the restored copy, and the password. Give the copy a **new
-name**: saving it over the redacted document destroys that document.
+file, where to save the restored copy, and the password. The copy needs a new
+name: the app refuses to save it over the redacted document or the `.rcpt`
+file.
 
 - An **unchanged** document is restored exactly.
 - An **edited** document, redacted with **Labelled** tags, gets each value put

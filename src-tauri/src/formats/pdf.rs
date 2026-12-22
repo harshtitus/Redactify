@@ -1733,16 +1733,47 @@ impl PdfAdapter {
     /// value's original bytes are destroyed rather than covered (TRD
     /// section 29). A low-confidence match is flagged for review (TRD
     /// section 35).
-    fn paint_ocr_segment(&mut self, segment_id: &str) -> Result<()> {
-        let Some((page_number, index)) = parse_ocr_segment(segment_id) else {
+    ///
+    /// Only the words each matched value covers are painted; without the
+    /// matched ranges, every word of the line is: more than the match, never
+    /// less.
+    fn paint_ocr_segment(
+        &mut self,
+        segment_id: &str,
+        replacements: &[crate::formats::TaggedReplacement],
+    ) -> Result<()> {
+        let Some((page_number, line)) = parse_ocr_segment(segment_id) else {
             return Err(RedactifyError::InvalidDocument);
         };
+        let Some(page_words) = self.ocr_words.get(&page_number) else {
+            return Ok(());
+        };
+        let (words, lines) = page_lines(page_words);
+        let Some(line) = lines.get(line) else {
+            return Ok(());
+        };
+        let painted: Vec<usize> = if replacements.is_empty() {
+            line.words.clone()
+        } else {
+            replacements
+                .iter()
+                .flat_map(|value| line.words_in(value.start, value.end, &words))
+                .collect()
+        };
+        for index in painted {
+            self.paint_ocr_word(page_number, index);
+        }
+        Ok(())
+    }
+
+    /// Paint one recognised word of a scanned page.
+    fn paint_ocr_word(&mut self, page_number: u32, index: usize) {
         let Some(scanned) = self
             .ocr_words
             .get(&page_number)
             .and_then(|words| words.get(index))
         else {
-            return Ok(());
+            return;
         };
         let low_confidence = scanned.word.band() == "low";
         let (left, top, right, bottom) = (
@@ -1753,7 +1784,7 @@ impl PdfAdapter {
         );
         let key = (page_number, scanned.image_object);
         let Some(entry) = self.scanned_images.get_mut(&key) else {
-            return Ok(());
+            return;
         };
         let left = left.max(0.0).floor() as u32;
         let top = top.max(0.0).floor() as u32;
@@ -1778,7 +1809,6 @@ impl PdfAdapter {
                 },
             );
         }
-        Ok(())
     }
 
     /// Write every painted scanned image back into its XObject stream.
@@ -1840,13 +1870,23 @@ fn map_word_to_page(bounds: &BoundingBox, rect: [f32; 4], width: u32, height: u3
     }
 }
 
-/// Parse an `ocrpage<p>w<i>` segment id into its page number and word index.
+/// Parse an `ocrpage<p>l<n>` segment id into its page number and line index.
 fn parse_ocr_segment(segment_id: &str) -> Option<(u32, usize)> {
     let rest = segment_id.strip_prefix("ocrpage")?;
-    let separator = rest.find('w')?;
+    let separator = rest.find('l')?;
     let page = rest[..separator].parse().ok()?;
     let index = rest[separator + 1..].parse().ok()?;
     Some((page, index))
+}
+
+/// The words of one scanned page and their lines (TRD section 34). Words from
+/// different pictures never share a line.
+fn page_lines(words: &[ScannedWord]) -> (Vec<OcrWord>, Vec<crate::formats::image::OcrLine>) {
+    let plain: Vec<OcrWord> = words.iter().map(|scanned| scanned.word.clone()).collect();
+    let lines = crate::formats::image::ocr_lines(&plain, |a, b| {
+        words[a].image_object == words[b].image_object
+    });
+    (plain, lines)
 }
 
 /// The integer value of a dictionary entry, if it is one.
@@ -5252,16 +5292,35 @@ impl DocumentAdapter for PdfAdapter {
         // The words read out of scanned pages' images reach the rules exactly
         // as page text does (TRD section 34): a value that lives only in the
         // scan is matched and redacted like any other.
+        // One segment per line, so a value with spaces is matched.
         for (page_number, words) in &self.ocr_words {
-            for (index, scanned) in words.iter().enumerate() {
+            let (_, lines) = page_lines(words);
+            for (index, line) in lines.iter().enumerate() {
+                let boxes: Vec<BoundingBox> = line
+                    .words
+                    .iter()
+                    .map(|word| words[*word].page_bounds)
+                    .collect();
+                let left = boxes.iter().map(|b| b.x).fold(f32::MAX, f32::min);
+                let top = boxes.iter().map(|b| b.y).fold(f32::MAX, f32::min);
+                let right = boxes.iter().map(|b| b.x + b.width).fold(f32::MIN, f32::max);
+                let bottom = boxes
+                    .iter()
+                    .map(|b| b.y + b.height)
+                    .fold(f32::MIN, f32::max);
                 segments.push(ContentSegment {
-                    segment_id: format!("ocrpage{page_number}w{index}"),
-                    content: scanned.word.text.clone(),
+                    segment_id: format!("ocrpage{page_number}l{index}"),
+                    content: line.text.clone(),
                     location: DocumentLocation::Pdf {
                         page: *page_number,
-                        bounds: scanned.page_bounds,
+                        bounds: BoundingBox {
+                            x: left,
+                            y: top,
+                            width: right - left,
+                            height: bottom - top,
+                        },
                     },
-                    segment_type: "pdf_ocr_word".to_string(),
+                    segment_type: "pdf_ocr_line".to_string(),
                 });
             }
         }
@@ -5283,7 +5342,7 @@ impl DocumentAdapter for PdfAdapter {
         // A scanned word's replacement is painted into the image's pixels:
         // there is no text to rewrite.
         if segment_id.starts_with("ocrpage") {
-            return self.paint_ocr_segment(segment_id);
+            return self.paint_ocr_segment(segment_id, &[]);
         }
 
         let (page_number, page_id) = self.page_target(segment_id)?;
@@ -5359,7 +5418,7 @@ impl DocumentAdapter for PdfAdapter {
         // A scanned word's replacement is painted into the image's pixels:
         // there is no text to rewrite, whatever the replacement mode is.
         if segment_id.starts_with("ocrpage") {
-            return self.paint_ocr_segment(segment_id);
+            return self.paint_ocr_segment(segment_id, replacements);
         }
 
         let (page_number, page_id) = self.page_target(segment_id)?;
@@ -9250,7 +9309,7 @@ mod tests {
             .expect("the word");
         let pixel_box = scanned.word.bounds;
         let image_object = scanned.image_object;
-        let segment_id = "ocrpage1w0".to_string();
+        let segment_id = "ocrpage1l0".to_string();
 
         adapter
             .replace_segment_tagged(

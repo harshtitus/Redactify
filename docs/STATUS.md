@@ -49,19 +49,19 @@ Words read exactly, previous detector against PP-OCRv6 tiny, on rendered pages. 
 
 Finding the text takes about 0.28 s a page, up from 0.19 s. Pages tilted by about 5 degrees are read poorly by both (DEF-7).
 
-## Known faults (audit of 2026-12-22, not fixed)
+## Known faults (audit of 2026-12-22)
 
-Each was reproduced through the command path or read in the code. Those marked TRD are where the code does not meet the TRD.
+Each was reproduced through the command path or read in the code. Those marked TRD are where the code does not meet the TRD. Rows marked **Fixed** were fixed on 2026-12-22, each with a test that reproduces the fault; the rest are open.
 
 | # | Fault | Where | TRD |
 |---|---|---|---|
-| 1 | In a picture with more than one match, every box after the first lands on the wrong word, or the job stops with `INVALID_DOCUMENT` | `formats/image.rs` `replace_segment`; `formats/docx.rs` `redact_image_word` | §36 |
-| 2 | OCR text is matched one word at a time, so a value with spaces is missed and the report can still pass | `formats/image.rs`, `docx.rs`, `pdf.rs` `segments` | §16, §34 |
-| 3 | Saved custom presets are not shown after a restart; saving or deleting one then overwrites the file | `commands/rules.rs` | §57 |
-| 4 | A saved literal rule comes back without its match type and case setting, so it runs as a case-sensitive pattern | `commands/rules.rs` `load_presets_impl` | §57 |
-| 5 | A restore whose output is the redacted file destroys that file | `commands/recovery.rs` | §52 |
-| 6 | XLSX: a tag in a number cell gives a workbook that openpyxl cannot read; text split by formatting inside a cell is not matched | `formats/xlsx.rs` | §31 |
-| 7 | JSON: a match in a top-level or nested list, or under a key with a dot, is refused or written to the wrong key; numbers are not searched or reported | `formats/json_format.rs` | §27 |
+| 1 | **Fixed.** In a picture with more than one match, every box after the first lands on the wrong word, or the job stops with `INVALID_DOCUMENT` | `formats/image.rs` `replace_segment`; `formats/docx.rs` `redact_image_word` | §36 |
+| 2 | **Fixed.** OCR text is matched one word at a time, so a value with spaces is missed and the report can still pass | `formats/image.rs`, `docx.rs`, `pdf.rs` `segments` | §16, §34 |
+| 3 | **Fixed.** Saved custom presets are not shown after a restart; saving or deleting one then overwrites the file | `commands/rules.rs` | §57 |
+| 4 | **Fixed.** A saved literal rule comes back without its match type and case setting, so it runs as a case-sensitive pattern | `commands/rules.rs` `load_presets_impl` | §57 |
+| 5 | **Fixed.** A restore whose output is the redacted file destroys that file | `commands/recovery.rs` | §52 |
+| 6 | **Fixed.** XLSX: a tag in a number cell gives a workbook that openpyxl cannot read; text split by formatting inside a cell is not matched | `formats/xlsx.rs` | §31 |
+| 7 | JSON: numbers are not searched or reported. (**Fixed:** a match in a top-level or nested list, or under a key with a dot, was refused or written to the wrong key; two keys given the same tag merged) | `formats/json_format.rs` | §27 |
 | 8 | CSV: rows of different lengths make the save fail | `formats/csv_format.rs` | §26 |
 | 9 | The authorised root is never set outside tests, so paths are not confined to it | `commands/document.rs` | §8, §61 |
 | 10 | Time grows with the square of the number of matches in CSV and XLSX (8000 CSV matches: 71 s in a debug build) | `engine/pipeline.rs`, `formats/xlsx.rs` | |

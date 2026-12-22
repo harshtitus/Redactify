@@ -70,6 +70,43 @@ describe("own words in a preset (D-144)", () => {
     expect(own?.case_sensitive).toBe(false);
   });
 
+  test("a saved preset's rule keeps its match type, case and whole-word settings", async () => {
+    // Audit 2026-12-22, fault 4: a literal "C++" came back as a case-sensitive
+    // preset pattern.
+    vi.mocked(ruleService.loadPresets).mockResolvedValue({
+      schema_version: 1,
+      presets_folder: null,
+      presets: [
+        {
+          id: "custom:Mine",
+          name: "Mine",
+          description: "",
+          protected: false,
+          rules: [
+            {
+              id: "r1",
+              name: "C++",
+              pattern: "C++",
+              category: "custom",
+              label: "",
+              match_type: "literal",
+              case_sensitive: false,
+              whole_word: true,
+            },
+          ],
+        },
+      ],
+    } as never);
+    await useRuleStore.getState().loadPresets();
+    await useRuleStore.getState().togglePreset("custom:Mine");
+    const sent = vi.mocked(ruleService.setRules).mock.calls[0]![0];
+    expect(sent[0]).toMatchObject({
+      match_type: "literal",
+      case_sensitive: false,
+      whole_word: true,
+    });
+  });
+
   test("reloading swaps the words of an enabled preset and drops stale ones", async () => {
     vi.mocked(ruleService.loadPresets).mockResolvedValue(
       collection([words(1, "(?:\\bold\\b)"), words(2, "(?:\\bolder\\b)")], 2) as never,
