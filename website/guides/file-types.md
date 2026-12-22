@@ -16,7 +16,7 @@ have [known faults](../reference/limitations.md#known-faults-in-the-current-vers
 | Excel (`.xlsx`) | Cell text and numbers in every sheet, hidden ones too, and comments |
 | PowerPoint (`.pptx`) | Slide text, speaker notes and comments |
 | CSV, TSV | Every cell; the first row is data, not a header |
-| JSON | String values, not numbers; property names only if you turn that on |
+| JSON | Text and number values (a matched number becomes a text tag); property names only if you turn that on |
 | Text, Markdown, HTML | The document text |
 | PNG, JPEG, TIFF, BMP, GIF | Text read by OCR |
 

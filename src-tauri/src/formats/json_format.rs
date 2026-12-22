@@ -85,6 +85,15 @@ impl JsonAdapter {
                 location: DocumentLocation::TextOffset { start: 0, end: 0 },
                 segment_type: "json_value".to_string(),
             }),
+            // A number can hold a card or an account number (audit 2026-12-22,
+            // fault 6, D-175). `n:` lets a restore put it back
+            // as a number.
+            Value::Number(number) => segments.push(ContentSegment {
+                segment_id: format!("n:{pointer}"),
+                content: number.to_string(),
+                location: DocumentLocation::TextOffset { start: 0, end: 0 },
+                segment_type: "json_number".to_string(),
+            }),
             _ => {}
         }
     }
@@ -164,7 +173,10 @@ impl DocumentAdapter for JsonAdapter {
         }
 
         let target = self.target(path).ok_or(RedactifyError::InvalidDocument)?;
-        *target = Value::String(new_content.to_string());
+        *target = match serde_json::from_str::<serde_json::Number>(new_content) {
+            Ok(number) if kind == "n" => Value::Number(number),
+            _ => Value::String(new_content.to_string()),
+        };
         Ok(())
     }
 
@@ -319,11 +331,32 @@ mod tests {
     }
 
     #[test]
-    fn non_string_scalars_are_left_alone() {
-        // A number or a boolean is not text a rule can sensibly match, and
-        // rewriting one would change its type.
-        let text = r#"{"count":42,"ok":true,"nothing":null}"#;
+    fn booleans_and_nulls_are_left_alone() {
+        // A boolean or null holds no text a rule can match.
+        let text = r#"{"ok":true,"nothing":null}"#;
         assert!(adapter(text, JsonOptions::default()).segments().is_empty());
+    }
+
+    /// Audit 2026-12-22, fault 6: a card number stored as a JSON number was
+    /// never searched.
+    #[test]
+    fn numbers_are_searched_become_text_tags_and_restore_as_numbers() {
+        let mut json = adapter(
+            r#"{"card":4111111111111111,"count":42}"#,
+            JsonOptions::default(),
+        );
+        let segments = json.segments();
+        assert!(segments
+            .iter()
+            .any(|s| s.segment_type == "json_number" && s.content == "4111111111111111"));
+
+        let value = redact_all(&mut json, "4111111111111111", "[CARD_1]");
+        assert_eq!(value["card"], Value::String("[CARD_1]".into()));
+        assert_eq!(value["count"], 42);
+
+        json.restore_segment("n:/card", "4111111111111111", &[])
+            .unwrap();
+        assert_eq!(json.value["card"], 4111111111111111u64);
     }
 
     /// Replace every segment whose content contains `secret` with `tag`, in

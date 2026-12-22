@@ -61,7 +61,7 @@ Each was reproduced through the command path or read in the code. Those marked T
 | 4 | **Fixed.** A saved literal rule comes back without its match type and case setting, so it runs as a case-sensitive pattern | `commands/rules.rs` `load_presets_impl` | §57 |
 | 5 | **Fixed.** A restore whose output is the redacted file destroys that file | `commands/recovery.rs` | §52 |
 | 6 | **Fixed.** XLSX: a tag in a number cell gives a workbook that openpyxl cannot read; text split by formatting inside a cell is not matched | `formats/xlsx.rs` | §31 |
-| 7 | JSON: numbers are not searched or reported. (**Fixed:** a match in a top-level or nested list, or under a key with a dot, was refused or written to the wrong key; two keys given the same tag merged) | `formats/json_format.rs` | §27 |
+| 7 | **Fixed** (D-175): numbers are searched; a matched number becomes a text tag and restores as a number. Also fixed: a match in a top-level or nested list, or under a key with a dot, was refused or written to the wrong key; two keys given the same tag merged) | `formats/json_format.rs` | §27 |
 | 8 | CSV: rows of different lengths make the save fail | `formats/csv_format.rs` | §26 |
 | 9 | The authorised root is never set outside tests, so paths are not confined to it | `commands/document.rs` | §8, §61 |
 | 10 | Time grows with the square of the number of matches in CSV and XLSX (8000 CSV matches: 71 s in a debug build) | `engine/pipeline.rs`, `formats/xlsx.rs` | |

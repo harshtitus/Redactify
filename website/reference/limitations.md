@@ -10,8 +10,6 @@ description: "What Redactify cannot do: content no rule describes, PDF layout an
 Found in a review on 22 December 2026 and not fixed yet. Check these by eye
 before you share a file.
 
-- **JSON.** Numbers are not searched, so a card number stored as a number is
-  left in place. Check numbers yourself.
 - **CSV.** A file whose rows have different numbers of columns is refused when it
   is saved.
 - **Large tables are slow.** Twice as many matches in a CSV or Excel file take
