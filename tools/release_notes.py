@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -56,6 +57,10 @@ def versions(root: Path) -> dict[str, str]:
         "tauri.conf.json": json.loads((root / "src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"],
         "package.json": json.loads((root / "package.json").read_text(encoding="utf-8"))["version"],
         "Cargo.toml": tomllib.loads((root / "src-tauri/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"],
+        # The website's structured data, so search results show the released version.
+        "website-overrides/main.html": re.search(
+            r'"softwareVersion": "([^"]+)"', (root / "website-overrides/main.html").read_text(encoding="utf-8")
+        )[1],
     }
 
 

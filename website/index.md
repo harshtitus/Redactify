@@ -1,5 +1,5 @@
 ---
-title: "Offline document redaction for Windows"
+title: "Redact PDF and Word documents offline on Windows"
 description: "Redactify removes names, emails, card numbers and other sensitive text from PDF, Word, Excel, PowerPoint, images and text files. Free, open source and fully offline."
 ---
 

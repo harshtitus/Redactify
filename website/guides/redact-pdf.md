@@ -1,5 +1,5 @@
 ---
-title: "Redact a PDF offline"
+title: "Redact a PDF offline, without uploading it"
 description: "How Redactify removes text from a PDF itself rather than covering it, keeps the layout, and handles signatures, scans and metadata."
 ---
 

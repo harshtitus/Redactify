@@ -1,5 +1,5 @@
 ---
-title: "Undo a redaction and use AI tools"
+title: "Reversible redaction: undo it later with a password"
 description: "Keep removed values in an encrypted recovery file, restore them, and let an AI tool work on a document without seeing the names and numbers inside."
 ---
 

@@ -3,7 +3,7 @@
 # Pages are in website/; the build goes to _site/ (not committed).
 
 [project]
-site_name = "Redactify"
+site_name = "Redactify – offline document redaction"
 site_url = "https://harshtitus.github.io/Redactify/"
 site_description = "Redactify is a free, offline document redaction tool for Windows. Remove names, emails, card numbers and other sensitive text from PDF, Word, Excel, PowerPoint, images and text files without uploading anything."
 site_author = "Redactify contributors"

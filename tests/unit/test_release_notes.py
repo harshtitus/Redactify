@@ -30,6 +30,8 @@ def repo(tmp_path):
     (tmp_path / "package.json").write_text('{"version": "1.2.3"}')
     (tmp_path / "src-tauri/tauri.conf.json").write_text('{"version": "1.2.3"}')
     (tmp_path / "src-tauri/Cargo.toml").write_text('[package]\nversion = "1.2.3"\n')
+    (tmp_path / "website-overrides").mkdir()
+    (tmp_path / "website-overrides/main.html").write_text('{"softwareVersion": "1.2.3"}')
     bundle = tmp_path / "src-tauri/target/release/bundle"
     (bundle / "nsis/Redactify_1.2.3_x64-setup.exe").write_bytes(b"abc")
     (bundle / "msi/Redactify_1.2.3_x64_en-US.msi").write_bytes(b"")
@@ -46,6 +48,13 @@ def test_a_tag_that_matches_every_manifest_is_accepted(repo, tag):
 def test_a_manifest_with_another_version_is_named(repo):
     (repo / "package.json").write_text('{"version": "1.2.2"}')
     assert release_notes.version_problems(repo, "v1.2.3") == ["package.json says 1.2.2, the tag says 1.2.3"]
+
+
+def test_a_stale_website_version_is_named(repo):
+    (repo / "website-overrides/main.html").write_text('{"softwareVersion": "1.2.2"}')
+    assert release_notes.version_problems(repo, "v1.2.3") == [
+        "website-overrides/main.html says 1.2.2, the tag says 1.2.3"
+    ]
 
 
 def test_the_notes_and_checksums_describe_the_built_installers(repo):

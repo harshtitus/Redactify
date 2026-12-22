@@ -1,5 +1,5 @@
 ---
-title: "Word, spreadsheets, images and other files"
+title: "Redact Word, Excel, PowerPoint and image files offline"
 description: "The file types Redactify redacts offline, what it searches in each, and how Word documents, images and scanned pages are handled."
 ---
 

@@ -1,5 +1,5 @@
 ---
-title: "Rules, presets and tags"
+title: "Find and remove names, emails and card numbers automatically"
 description: "Tell Redactify what to remove with your own rules, presets, suggested values and reference lists, and choose what replaces each value."
 ---
 

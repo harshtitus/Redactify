@@ -1,5 +1,5 @@
 ---
-title: "Install on Windows"
+title: "Download and install Redactify on Windows"
 description: "Download, check and install Redactify on Windows 10 or 11, with the per-user or the all-users installer."
 ---
 
