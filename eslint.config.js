@@ -20,6 +20,7 @@ export default tseslint.config(
       "skills/**",
       "tools/**",
       "out_review/**",
+      "_site/**",
     ],
   },
   js.configs.recommended,
