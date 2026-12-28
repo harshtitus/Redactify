@@ -656,45 +656,9 @@ impl DocumentAdapter for PptxAdapter {
         let file = std::fs::File::open(&self.path)?;
         let mut archive =
             zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
-        let Ok(mut entry) = archive.by_name("docProps/core.xml") else {
-            return Ok(());
-        };
-        let mut buffer = String::new();
-        entry
-            .read_to_string(&mut buffer)
-            .map_err(|_| RedactifyError::CorruptedDocument)?;
-        drop(entry);
-        drop(archive);
-
-        for tag in [
-            "dc:creator",
-            "cp:lastModifiedBy",
-            "dc:title",
-            "dc:subject",
-            "dc:description",
-            "cp:keywords",
-            "cp:category",
-            "dc:identifier",
-            "dc:language",
-        ] {
-            let open = format!("<{tag}");
-            let close = format!("</{tag}>");
-            let mut cursor = 0;
-            while let Some(start) = buffer[cursor..].find(&open) {
-                let start = cursor + start;
-                let Some(gt) = buffer[start..].find('>') else {
-                    break;
-                };
-                let body_start = start + gt + 1;
-                let Some(end) = buffer[body_start..].find(&close) else {
-                    break;
-                };
-                let body_end = body_start + end;
-                buffer.replace_range(body_start..body_end, "");
-                cursor = body_end;
-            }
+        for (name, buffer) in super::docx::sanitised_property_parts(&mut archive)? {
+            self.parts.insert(name.to_string(), buffer);
         }
-        self.parts.insert("docProps/core.xml".to_string(), buffer);
         Ok(())
     }
 
@@ -846,6 +810,35 @@ mod tests {
             .into_iter()
             .map(|run| run.text)
             .collect()
+    }
+
+    #[test]
+    fn sanitising_metadata_blanks_app_and_custom_properties() {
+        // C10: only core.xml was blanked; Company, Manager and custom strings survived.
+        let app =
+            "<Properties><Company>SYNTH Corp</Company><Manager>SYNTH Boss</Manager></Properties>";
+        let custom = "<Properties><property name=\"Client\"><vt:lpwstr>SYNTH Client</vt:lpwstr></property></Properties>";
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.pptx");
+        test_support::write_pptx(
+            &path,
+            "<p:sld/>",
+            &[
+                ("docProps/app.xml".to_string(), app.as_bytes().to_vec()),
+                (
+                    "docProps/custom.xml".to_string(),
+                    custom.as_bytes().to_vec(),
+                ),
+            ],
+        );
+        let mut adapter = PptxAdapter::new(&path).unwrap();
+        adapter.sanitize_metadata().unwrap();
+        let output = dir.path().join("out.pptx");
+        adapter.save(&output).unwrap();
+        for part in ["docProps/app.xml", "docProps/custom.xml"] {
+            let xml = member(&output, part);
+            assert!(!xml.contains("SYNTH"), "{part} must be blanked: {xml}");
+        }
     }
 
     /// Read one member of a saved package.

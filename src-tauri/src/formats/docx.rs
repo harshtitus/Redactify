@@ -71,21 +71,93 @@ fn numbered_part(name: &str, prefix: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
-/// Read one archive member as UTF-8, or `None` when it does not exist or is
-/// not text.
-fn read_member_string<R: std::io::Read + std::io::Seek>(
+/// Empty the value of every ` attribute="..."` (or `'...'`) occurrence.
+/// Returns whether anything changed.
+fn blank_attribute_values(buffer: &mut String, attribute: &str) -> bool {
+    let mut changed = false;
+    for quote in ['"', '\''] {
+        let needle = format!(" {attribute}={quote}");
+        let mut cursor = 0;
+        while let Some(found) = buffer[cursor..].find(&needle) {
+            let value_start = cursor + found + needle.len();
+            let Some(len) = buffer[value_start..].find(quote) else {
+                break;
+            };
+            if len > 0 {
+                buffer.replace_range(value_start..value_start + len, "");
+                changed = true;
+            }
+            // The value is gone, so the closing quote now sits at value_start.
+            cursor = value_start + 1;
+        }
+    }
+    changed
+}
+
+/// The OOXML property parts (core, app, custom) with every value blanked,
+/// shared by the DOCX, PPTX and XLSX adapters. Tags are kept so each part
+/// stays schema-valid.
+pub(crate) fn sanitised_property_parts<R: std::io::Read + std::io::Seek>(
     archive: &mut zip::ZipArchive<R>,
-    name: &str,
-) -> Option<String> {
-    let mut entry = archive.by_name(name).ok()?;
-    let mut buffer = String::new();
-    entry.read_to_string(&mut buffer).ok()?;
-    Some(buffer)
+) -> Result<Vec<(&'static str, String)>> {
+    // Fail closed: a part that exists but is not UTF-8 (e.g. UTF-16) would
+    // otherwise be copied unblanked and unverified (C35).
+    let mut read = |name: &str| -> Result<Option<String>> {
+        let Ok(mut entry) = archive.by_name(name) else {
+            return Ok(None);
+        };
+        let mut bytes = Vec::new();
+        entry
+            .read_to_end(&mut bytes)
+            .map_err(|_| RedactifyError::CorruptedDocument)?;
+        String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_| RedactifyError::CorruptedDocument)
+    };
+    let mut parts = Vec::new();
+    if let Some(mut buffer) = read("docProps/core.xml")? {
+        for tag in [
+            "dc:creator",
+            "cp:lastModifiedBy",
+            "dc:title",
+            "dc:subject",
+            "dc:description",
+            "cp:keywords",
+            "cp:category",
+            "cp:contentStatus",
+            "dc:identifier",
+            "dc:language",
+        ] {
+            blank_tag_bodies(&mut buffer, tag);
+        }
+        parts.push(("docProps/core.xml", buffer));
+    }
+    // app.xml: application properties a rule can still match, plus one part
+    // title per `TitlesOfParts` entry (a heading can be used as a part name).
+    if let Some(mut buffer) = read("docProps/app.xml")? {
+        blank_tag_bodies(&mut buffer, "Company");
+        blank_tag_bodies(&mut buffer, "Manager");
+        if let Some(body_range) = element_body_range(&buffer, "TitlesOfParts") {
+            let mut inner = buffer[body_range.clone()].to_string();
+            blank_tag_bodies(&mut inner, "vt:lpstr");
+            buffer.replace_range(body_range, &inner);
+        }
+        parts.push(("docProps/app.xml", buffer));
+    }
+    // custom.xml: user-defined string values carry arbitrary content; numbers,
+    // booleans and dates are not keyword carriers and are kept.
+    if let Some(mut buffer) = read("docProps/custom.xml")? {
+        for tag in ["vt:lpwstr", "vt:lpstr", "vt:bstr"] {
+            blank_tag_bodies(&mut buffer, tag);
+        }
+        parts.push(("docProps/custom.xml", buffer));
+    }
+    Ok(parts)
 }
 
 /// Blank the body of every `<tag ...>...</tag>` occurrence, keeping the tags so
 /// the part stays schema-valid.
-fn blank_tag_bodies(buffer: &mut String, tag: &str) {
+pub(crate) fn blank_tag_bodies(buffer: &mut String, tag: &str) {
     let open = format!("<{tag}");
     let close = format!("</{tag}>");
     let mut cursor = 0;
@@ -100,7 +172,8 @@ fn blank_tag_bodies(buffer: &mut String, tag: &str) {
         };
         let body_end = body_start + end;
         buffer.replace_range(body_start..body_end, "");
-        cursor = body_end;
+        // The body is gone, so the close tag now starts at body_start.
+        cursor = body_start + close.len();
     }
 }
 
@@ -1197,50 +1270,40 @@ impl DocumentAdapter for DocxAdapter {
         let mut archive =
             zip::ZipArchive::new(&mut file).map_err(|_| RedactifyError::CorruptedDocument)?;
 
-        // Blank every core property value. The tags are kept so the package
-        // remains schema-valid.
-        if let Some(mut buffer) = read_member_string(&mut archive, "docProps/core.xml") {
-            for tag in [
-                "dc:creator",
-                "cp:lastModifiedBy",
-                "dc:title",
-                "dc:subject",
-                "dc:description",
-                "cp:keywords",
-                "cp:category",
-                "cp:contentStatus",
-                "dc:identifier",
-                "dc:language",
-            ] {
-                blank_tag_bodies(&mut buffer, tag);
-            }
-            self.insert_sanitised_part("docProps/core.xml", buffer);
+        for (name, buffer) in sanitised_property_parts(&mut archive)? {
+            self.insert_sanitised_part(name, buffer);
         }
 
-        // app.xml: application properties a rule can still match, plus one
-        // part title per `TitlesOfParts` entry (document parts can carry
-        // values, e.g. a heading used as a part name).
-        if let Some(mut buffer) = read_member_string(&mut archive, "docProps/app.xml") {
-            blank_tag_bodies(&mut buffer, "Company");
-            blank_tag_bodies(&mut buffer, "Manager");
-            if let Some(body_range) = element_body_range(&buffer, "TitlesOfParts") {
-                let mut inner = buffer[body_range.clone()].to_string();
-                blank_tag_bodies(&mut inner, "vt:lpstr");
-                buffer.replace_range(body_range, &inner);
+        // C32: comment, revision and people parts name their authors in
+        // attributes. Blank those values in every word/*.xml part, starting
+        // from the in-memory copy when redaction already changed the part.
+        let names: Vec<String> = archive
+            .file_names()
+            .filter_map(|name| name.ok().map(|name| name.into_owned()))
+            .filter(|name| name.starts_with("word/") && name.ends_with(".xml"))
+            .collect();
+        for name in names {
+            let mut buffer = match self.parts.get(&name) {
+                Some(text) => text.clone(),
+                None => {
+                    let mut entry = archive
+                        .by_name(&name)
+                        .map_err(|_| RedactifyError::CorruptedDocument)?;
+                    let bytes = super::read_member_bounded(&mut entry)?;
+                    let Ok(text) = String::from_utf8(bytes) else {
+                        continue;
+                    };
+                    text
+                }
+            };
+            let mut changed = false;
+            for attribute in ["w:author", "w:initials", "w15:author", "w15:userId"] {
+                changed |= blank_attribute_values(&mut buffer, attribute);
             }
-            self.insert_sanitised_part("docProps/app.xml", buffer);
-        }
-
-        // custom.xml: user-defined properties, whose string values carry
-        // arbitrary content. Non-string types (numbers, booleans, dates) are
-        // not keyword carriers and are kept.
-        if let Some(mut buffer) = read_member_string(&mut archive, "docProps/custom.xml") {
-            for tag in ["vt:lpwstr", "vt:lpstr", "vt:bstr"] {
-                blank_tag_bodies(&mut buffer, tag);
+            if changed {
+                self.insert_sanitised_part(&name, buffer);
             }
-            self.insert_sanitised_part("docProps/custom.xml", buffer);
         }
-
         Ok(())
     }
 
@@ -3296,6 +3359,76 @@ mod tests {
     /// sanitiser must blank their string values too -- while keeping every tag,
     /// so the parts stay schema-valid, and leaving non-string values (counts,
     /// booleans, dates) alone.
+    #[test]
+    fn sanitising_blanks_comment_and_people_author_attributes() {
+        // C32: w:author / w:initials and word/people.xml kept the author's identity.
+        let comments = "<w:comments><w:comment w:id=\"0\" w:author=\"SYNTH Person\" w:initials=\"SP\"><w:p/></w:comment></w:comments>";
+        let people = "<w15:people><w15:person w15:author=\"SYNTH Person\"><w15:presenceInfo w15:providerId=\"AD\" w15:userId=\"synth@example.invalid\"/></w15:person></w15:people>";
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.docx");
+        test_support::write_docx(
+            &path,
+            test_support::MINIMAL_DOCUMENT,
+            &[
+                (
+                    "word/comments.xml".to_string(),
+                    comments.as_bytes().to_vec(),
+                ),
+                ("word/people.xml".to_string(), people.as_bytes().to_vec()),
+            ],
+        );
+        let mut adapter = DocxAdapter::new(&path).unwrap();
+        adapter.sanitize_metadata().unwrap();
+        let output = dir.path().join("out.docx");
+        adapter.save(&output).unwrap();
+        for part in ["word/comments.xml", "word/people.xml"] {
+            let xml = member(&output, part);
+            assert!(
+                !xml.contains("SYNTH") && !xml.contains("synth@") && !xml.contains("\"SP\""),
+                "{part} must not keep author identity: {xml}"
+            );
+        }
+    }
+
+    #[test]
+    fn sanitising_refuses_a_property_part_it_cannot_decode() {
+        // C35: a UTF-16 core.xml was skipped and copied unchanged.
+        let utf16: Vec<u8> = [0xFF, 0xFE]
+            .into_iter()
+            .chain(
+                "<cp:coreProperties><dc:creator>SYNTH Author</dc:creator></cp:coreProperties>"
+                    .encode_utf16()
+                    .flat_map(u16::to_le_bytes),
+            )
+            .collect();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.docx");
+        test_support::write_docx(
+            &path,
+            test_support::MINIMAL_DOCUMENT,
+            &[("docProps/core.xml".to_string(), utf16)],
+        );
+        let mut adapter = DocxAdapter::new(&path).unwrap();
+        assert!(adapter.sanitize_metadata().is_err());
+    }
+
+    #[test]
+    fn blank_tag_bodies_blanks_every_entry_after_a_long_one() {
+        // F11, C46, C47: the cursor once skipped past a shortened body, so a
+        // later entry survived and a long final body panicked on a slice.
+        let mut xml = concat!(
+            "<v><t>A synthetic title well over twenty-three bytes</t>",
+            "<t>Second</t><t>Ünïcödé third</t></v>"
+        )
+        .to_string();
+        blank_tag_bodies(&mut xml, "t");
+        assert_eq!(xml, "<v><t></t><t></t><t></t></v>");
+
+        let mut tail = "<t>a body longer than everything after it</t>".to_string();
+        blank_tag_bodies(&mut tail, "t");
+        assert_eq!(tail, "<t></t>");
+    }
+
     #[test]
     fn sanitising_metadata_blanks_app_xml_properties() {
         let app = concat!(

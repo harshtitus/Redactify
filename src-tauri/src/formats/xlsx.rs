@@ -311,45 +311,9 @@ impl DocumentAdapter for XlsxAdapter {
         let file = std::fs::File::open(&self.path)?;
         let mut archive =
             zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
-        let Ok(mut entry) = archive.by_name("docProps/core.xml") else {
-            return Ok(());
-        };
-        let mut buffer = String::new();
-        entry
-            .read_to_string(&mut buffer)
-            .map_err(|_| RedactifyError::CorruptedDocument)?;
-        drop(entry);
-        drop(archive);
-
-        for tag in [
-            "dc:creator",
-            "cp:lastModifiedBy",
-            "dc:title",
-            "dc:subject",
-            "dc:description",
-            "cp:keywords",
-            "cp:category",
-            "dc:identifier",
-            "dc:language",
-        ] {
-            let open = format!("<{tag}");
-            let close = format!("</{tag}>");
-            let mut cursor = 0;
-            while let Some(start) = buffer[cursor..].find(&open) {
-                let start = cursor + start;
-                let Some(gt) = buffer[start..].find('>') else {
-                    break;
-                };
-                let body_start = start + gt + 1;
-                let Some(end) = buffer[body_start..].find(&close) else {
-                    break;
-                };
-                let body_end = body_start + end;
-                buffer.replace_range(body_start..body_end, "");
-                cursor = body_end;
-            }
+        for (name, buffer) in super::docx::sanitised_property_parts(&mut archive)? {
+            self.parts.insert(name.to_string(), buffer);
         }
-        self.parts.insert("docProps/core.xml".to_string(), buffer);
         Ok(())
     }
 
