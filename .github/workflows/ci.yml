@@ -1,5 +1,6 @@
-# macOS and Linux results do not fail the workflow until each is confirmed
-# green: see `continue-on-error`. Their support is not verified before then.
+# Windows and Linux failures fail the workflow: both were confirmed green from
+# logs on 2026-12-26. macOS keeps `continue-on-error` (missing runners, Homebrew
+# download failures).
 #
 # Windows and Linux only. The macOS jobs are these same jobs, run by macos.yml
 # through `workflow_call` with `macos: true` (D-174): GitHub often has no free
@@ -32,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.macos && '["macos-latest"]' || '["windows-latest", "ubuntu-24.04"]') }}
-    continue-on-error: ${{ matrix.os != 'windows-latest' }}
+    continue-on-error: ${{ inputs.macos == true }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -65,7 +66,7 @@ jobs:
       matrix:
         # macos-latest is Apple Silicon.
         os: ${{ fromJSON(inputs.macos && '["macos-latest", "macos-15-intel"]' || '["windows-latest", "ubuntu-24.04", "ubuntu-24.04-arm"]') }}
-    continue-on-error: ${{ matrix.os != 'windows-latest' }}
+    continue-on-error: ${{ inputs.macos == true }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -134,17 +135,17 @@ jobs:
         id: build
         run: python tools/build_app.py --quick
 
-      # Not yet proven on hosted runners, which may have no usable display.
+      # Proven on all five hosted runners (2026-12-26); still tolerated on macOS.
       - name: Check that the app's interface loads
         id: launch
-        continue-on-error: true
+        continue-on-error: ${{ inputs.macos == true }}
         shell: bash
         run: |
           check="python tools/launch_app.py --check --wait 60"
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a $check; else $check; fi
 
-      # The launch check has continue-on-error, so failure() never sees it: test
-      # each step's own outcome instead.
+      # On macOS the launch check has continue-on-error, so failure() never sees
+      # it there: test each step's own outcome instead.
       - name: Upload the build and launch logs
         if: always() && (steps.build.outcome == 'failure' || steps.launch.outcome == 'failure')
         uses: actions/upload-artifact@v4
@@ -195,7 +196,7 @@ jobs:
         # macos-latest is Apple Silicon. No Intel Mac: installing Tesseract there did
         # not finish. The rust job still covers Intel Macs.
         os: ${{ fromJSON(inputs.macos && '["macos-latest"]' || '["windows-latest", "ubuntu-24.04", "ubuntu-24.04-arm"]') }}
-    continue-on-error: ${{ matrix.os != 'windows-latest' }}
+    continue-on-error: ${{ inputs.macos == true }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

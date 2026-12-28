@@ -1213,7 +1213,7 @@ class SourceUnavailable(AssertionError):
 # source, excluded for the same reason ``.idea`` is.
 SOURCE_EXCLUDED_DIRS = frozenset({
     ".git", ".worktrees", "venv", "env", "__pycache__", ".mypy_cache",
-    ".pytest_cache", ".ruff_cache", "node_modules", "target", "dist",
+    ".pytest_cache", ".ruff_cache", "node_modules", "target", "dist", "_site",
     "build", ".next", "coverage", "htmlcov", ".idea", ".vscode-test",
     ".vscode", "skills", "tools",
 })

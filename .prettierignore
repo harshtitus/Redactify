@@ -14,3 +14,4 @@ tests/fixtures/
 Agents/
 out_review/
 src-tauri/vendor/
+CLAUDE-SECURITY-*/

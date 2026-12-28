@@ -94,6 +94,7 @@ source_review:
     - node_modules
     - target
     - dist
+    - _site # built docs site (generated, git-ignored)
     - build
     - .next
     - coverage
