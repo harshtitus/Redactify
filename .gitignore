@@ -34,6 +34,7 @@ stitch_ai_document_redactor
 
 # --- Skills ----------------------------------------------------------
 skills
+.claude
 
 # --- Local review and scratch areas -----------------------------------------
 out_review/
