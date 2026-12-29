@@ -2038,6 +2038,28 @@ const INFO_FIELD_ORDER: [&str; 4] = ["Title", "Subject", "Author", "Keywords"];
 /// `/Contents` is the comment body; `/T` is the author, `/Subj` the subject and
 /// `/RC` the rich-text form of the same comment. Any of them can hold the value
 /// the job meant to remove.
+/// The strings an action carries (URI, script, file path, named
+/// destination), including those of a file specification dictionary.
+fn action_strings(adapter: &PdfAdapter, action: &Object, values: &mut Vec<String>) {
+    let Some(Object::Dictionary(action)) = adapter.resolve(action) else {
+        return;
+    };
+    for key in [&b"URI"[..], b"JS", b"F", b"UF", b"D"] {
+        match action.get(key).ok().and_then(|v| adapter.resolve(v)) {
+            Some(Object::String(bytes, _)) => {
+                let text = decode_metadata_bytes(bytes);
+                if !text.trim().is_empty() {
+                    values.push(text);
+                }
+            }
+            Some(spec @ Object::Dictionary(_)) if key == b"F" => {
+                action_strings(adapter, spec, values);
+            }
+            _ => {}
+        }
+    }
+}
+
 const ANNOTATION_TEXT_KEYS: [&str; 4] = ["Contents", "T", "Subj", "RC"];
 
 /// The document information dictionary's entries as text, by key.
@@ -5830,19 +5852,27 @@ impl DocumentAdapter for PdfAdapter {
         // made before any page is mutated, so the borrow of a page and the
         // lookup of each annotation's subtype do not overlap.
         let mut kept_annots: Vec<(ObjectId, Vec<Object>)> = Vec::new();
+        let mut dropped_annots: Vec<ObjectId> = Vec::new();
         for page_id in Self::page_ids(&self.document) {
             let Ok(Object::Dictionary(page)) = self.document.get_object(page_id) else {
                 continue;
             };
-            let Some(Object::Array(annots)) = page.get(b"Annots").ok() else {
+            let Some(Object::Array(annots)) =
+                page.get(b"Annots").ok().and_then(|a| self.resolve(a))
+            else {
                 continue;
             };
-            let kept: Vec<Object> = annots
+            let (kept, dropped): (Vec<Object>, Vec<Object>) = annots
                 .iter()
-                .filter(|annot| self.annotation_is_link(annot))
                 .cloned()
-                .collect();
+                .partition(|annot| self.annotation_is_link(annot));
+            // A tagged PDF's structure tree (OBJR) can keep a dropped
+            // annotation reachable, so it is deleted rather than unlinked.
+            dropped_annots.extend(dropped.iter().filter_map(|o| o.as_reference().ok()));
             kept_annots.push((page_id, kept));
+        }
+        for id in dropped_annots {
+            self.document.objects.remove(&id);
         }
         for (page_id, kept) in kept_annots {
             let Ok(Object::Dictionary(page)) = self.document.get_object_mut(page_id) else {
@@ -6042,7 +6072,9 @@ impl DocumentAdapter for PdfAdapter {
             let Ok(Object::Dictionary(page)) = self.document.get_object(page_id) else {
                 continue;
             };
-            let Some(Object::Array(annots)) = page.get(b"Annots").ok() else {
+            let Some(Object::Array(annots)) =
+                page.get(b"Annots").ok().and_then(|a| self.resolve(a))
+            else {
                 continue;
             };
             for annot in annots {
@@ -6063,6 +6095,16 @@ impl DocumentAdapter for PdfAdapter {
                         values.push(text);
                     }
                 }
+                if let Ok(action) = dictionary.get(b"A") {
+                    action_strings(self, action, &mut values);
+                }
+            }
+        }
+        // C79 (owner decision, option C): bookmark targets are kept, so a
+        // matched value in one must fail verification.
+        for (id, _) in read_outline_titles(&self.document) {
+            if let Ok(action) = self.document.get_dictionary(id).and_then(|i| i.get(b"A")) {
+                action_strings(self, action, &mut values);
             }
         }
         values
@@ -8487,6 +8529,67 @@ mod tests {
         assert_eq!(adapter.annotations_fields(), vec!["proposal".to_string()]);
     }
 
+    /// `/Annots 12 0 R` is as legal as a direct array: the comment must be
+    /// both seen by verification and removed by sanitising.
+    #[test]
+    fn an_indirect_annots_array_is_read_and_removed() {
+        let mut adapter = adapter_with_annotation("Text", Some("proposal"));
+        let page_id = PdfAdapter::page_ids(&adapter.document)[0];
+        let Ok(Object::Dictionary(page)) = adapter.document.get_object(page_id) else {
+            panic!("no page");
+        };
+        let array = page.get(b"Annots").unwrap().clone();
+        let array_id = adapter.document.add_object(array);
+        if let Ok(Object::Dictionary(page)) = adapter.document.get_object_mut(page_id) {
+            page.set("Annots", Object::Reference(array_id));
+        }
+        assert_eq!(adapter.annotations_fields(), vec!["proposal".to_string()]);
+        adapter.sanitize_metadata().unwrap();
+        assert!(adapter.annotations_fields().is_empty());
+    }
+
+    /// A tagged PDF's structure tree can still point at a removed comment
+    /// (StructElem -> OBJR -> annot); the comment object must still go.
+    #[test]
+    fn a_removed_annotation_referenced_by_the_structure_tree_is_deleted() {
+        let mut adapter = adapter_with_annotation("Text", Some("proposal"));
+        let page_id = PdfAdapter::page_ids(&adapter.document)[0];
+        let Ok(Object::Dictionary(page)) = adapter.document.get_object(page_id) else {
+            panic!("no page");
+        };
+        let Ok(Object::Array(annots)) = page.get(b"Annots") else {
+            panic!("no annots");
+        };
+        let annot_ref = annots[0].clone();
+        let mut objr = lopdf::Dictionary::new();
+        objr.set("Type", Object::Name(b"OBJR".to_vec()));
+        objr.set("Obj", annot_ref);
+        let mut root = lopdf::Dictionary::new();
+        root.set("Type", Object::Name(b"StructTreeRoot".to_vec()));
+        root.set("K", Object::Dictionary(objr));
+        let root_id = adapter.document.add_object(root);
+        let catalog_id = adapter
+            .document
+            .trailer
+            .get(b"Root")
+            .and_then(Object::as_reference)
+            .unwrap();
+        if let Ok(Object::Dictionary(catalog)) = adapter.document.get_object_mut(catalog_id) {
+            catalog.set("StructTreeRoot", Object::Reference(root_id));
+        }
+        adapter.sanitize_metadata().unwrap();
+        let survivors = adapter
+            .document
+            .objects
+            .values()
+            .filter(|o| {
+                matches!(o, Object::Dictionary(d)
+                    if matches!(d.get(b"Contents"), Ok(Object::String(v, _)) if v == b"proposal"))
+            })
+            .count();
+        assert_eq!(survivors, 0, "the comment object is still in the file");
+    }
+
     /// A `/Link` is the one annotation kind that survives sanitisation, so its
     /// text is the only annotation value that can reach the output. It must
     /// still be scanned.
@@ -8551,6 +8654,47 @@ mod tests {
 
         assert!(report.annotations_checked);
         assert_eq!(report.remaining_matches, 0, "{:?}", report.warnings);
+    }
+
+    /// C79 (owner decision, option C): link and bookmark targets are kept,
+    /// but verification reads them, so a matched value fails the check.
+    #[test]
+    fn link_and_bookmark_targets_are_read_for_verification() {
+        let uri = |text: &str| {
+            let mut action = lopdf::Dictionary::new();
+            action.set("S", Object::Name(b"URI".to_vec()));
+            action.set(
+                "URI",
+                Object::String(text.as_bytes().to_vec(), lopdf::StringFormat::Literal),
+            );
+            Object::Dictionary(action)
+        };
+        let mut adapter = adapter_with_annotation("Link", None);
+        let page_id = PdfAdapter::page_ids(&adapter.document)[0];
+        let Ok(Object::Dictionary(page)) = adapter.document.get_object(page_id) else {
+            panic!("no page");
+        };
+        let Ok(Object::Array(annots)) = page.get(b"Annots") else {
+            panic!("no annots");
+        };
+        let annot_id = annots[0].as_reference().unwrap();
+        if let Ok(Object::Dictionary(annot)) = adapter.document.get_object_mut(annot_id) {
+            annot.set("A", uri("mailto:link@x"));
+        }
+        let outlines_id = add_outline(&mut adapter, &["Contact"]);
+        let first = adapter
+            .document
+            .get_dictionary(outlines_id)
+            .unwrap()
+            .get(b"First")
+            .and_then(Object::as_reference)
+            .unwrap();
+        if let Ok(Object::Dictionary(item)) = adapter.document.get_object_mut(first) {
+            item.set("A", uri("mailto:mark@x"));
+        }
+        let fields = adapter.annotations_fields();
+        assert!(fields.contains(&"mailto:link@x".to_string()), "{fields:?}");
+        assert!(fields.contains(&"mailto:mark@x".to_string()), "{fields:?}");
     }
 
     /// Give the adapter's document an outline whose top-level items carry
@@ -9181,7 +9325,9 @@ mod tests {
             let Ok(Object::Dictionary(page)) = adapter.document.get_object(page_id) else {
                 continue;
             };
-            let Some(Object::Array(annots)) = page.get(b"Annots").ok() else {
+            let Some(Object::Array(annots)) =
+                page.get(b"Annots").ok().and_then(|a| adapter.resolve(a))
+            else {
                 continue;
             };
             links += annots

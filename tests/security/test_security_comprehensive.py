@@ -195,6 +195,30 @@ def test_fs_004_zip_bomb_rejected(
     )
     assert result.error, "FAIL: ZIP bomb rejected without an error message"
 
+@pytest.mark.requirement("FS-004")
+@pytest.mark.technique("boundary_value_analysis")
+def test_fs_004_valid_docx_with_oversize_member_rejected(
+    redaction_engine, tmp_path, monkeypatch
+):
+    """FS-004 — a *valid* DOCX with one member past the size cap is refused (N3/N5).
+
+    Arrange: a real DOCX plus one extra member just over a lowered cap.
+    Act: redact it.
+    Assert: refused as CORRUPTED_DOCUMENT before any member is expanded.
+    """
+    docx = pytest.importorskip("docx")
+    from redactify.formats import base
+
+    monkeypatch.setattr(base, "MAX_MEMBER_BYTES", 1024)
+    source = tmp_path / "in.docx"
+    docx.Document().save(str(source))
+    with zipfile.ZipFile(source, "a", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("customXml/big.bin", b"0" * 1025)
+
+    result = redaction_engine.redact(str(source), str(tmp_path / "out.docx"))
+    assert not result.success, "FAIL: oversize member was accepted"
+    assert result.error_code == "CORRUPTED_DOCUMENT", result.error_code
+
 @pytest.mark.requirement("ZIPBOMB-001")
 @pytest.mark.technique("fuzzing")
 def test_zz_001_zip_bomb_rejected(
@@ -893,26 +917,26 @@ def test_rc_003_unbounded_kdf_params_rejected(
     Act: Attempt to derive key with unbounded parameters.
     Assert: KDF rejects unbounded parameters.
     """
-    engine = redaction_engine
+    # The header of a recovery container is untrusted and is parsed before
+    # authentication, so its KDF parameters must be bounded there (N1/N5).
+    from redactify import crypto
+    from redactify.errors import InvalidRecoveryFileError
 
-    # Act & Assert - Test various unbounded KDF parameter scenarios
     unbounded_params = [
-        {"iterations": 0},  # Zero iterations
-        {"iterations": 2**32 + 1},  # Astronomically large
-        {"memory": 2**32},  # Excessive memory
-        {"parallelism": 0},  # Zero parallelism
+        {"time_cost": 0},
+        {"time_cost": 2**32 + 1},
+        {"memory_cost": 2**31},  # about 2 TiB of KiB
+        {"parallelism": 0},
+        {"parallelism": 2**16},
+        {"hash_len": 2**20},
     ]
-
     for params in unbounded_params:
-        try:
-            # Attempt to configure KDF with unbounded parameters
-            # This should raise an exception for invalid parameters
-            engine.configure_kdf(**params)
-            pytest.fail(f"FAIL: Unbounded KDF parameters were accepted: {params}")
-        except (ValueError, RuntimeError, TypeError, AttributeError):
-            # Expected - unbounded parameters should be rejected
-            # AttributeError if configure_kdf doesn't exist (not implemented)
-            pass
+        header = {"name": crypto.KDF_NAME, **params}
+        with pytest.raises(InvalidRecoveryFileError):
+            crypto.KdfParameters.from_dict(header)
+
+    # The defaults still load.
+    assert crypto.KdfParameters.from_dict({"name": crypto.KDF_NAME}) == crypto.KdfParameters()
 
 @pytest.mark.requirement("RC-004")
 @pytest.mark.technique("error_guessing")

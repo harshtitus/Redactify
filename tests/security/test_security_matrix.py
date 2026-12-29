@@ -75,6 +75,7 @@ ASVS_MAPPING = {
             "test_fs_002_path_traversal_rejected",
             "test_fs_003_windows_reserved_names_rejected",
             "test_fs_004_zip_bomb_rejected",
+            "test_fs_004_valid_docx_with_oversize_member_rejected",
             "test_fs_005_symlink_rejected",
             "test_fs_006_path_separator_injection_rejected",
         ],
@@ -182,6 +183,7 @@ ASVS_MAPPING = {
         "description": "Verify that file processing is secure.",
         "tests": [
             "test_fs_004_zip_bomb_rejected",
+            "test_fs_004_valid_docx_with_oversize_member_rejected",
             "test_fe_004_zip_bomb_in_import_rejected",
             "test_fe_007_truncated_zips_rejected",
         ],
@@ -367,6 +369,7 @@ TEST_TO_REQUIREMENT = {
     "test_fs_002_path_traversal_rejected": ["FS-002", "V5.2", "V12.2", "1.3"],
     "test_fs_003_windows_reserved_names_rejected": ["FS-003", "V5.2", "V12.2"],
     "test_fs_004_zip_bomb_rejected": ["FS-004", "V5.2", "V12.3"],
+    "test_fs_004_valid_docx_with_oversize_member_rejected": ["FS-004", "V5.2", "V12.3"],
     "test_fs_005_symlink_rejected": ["FS-005", "V5.2", "V12.2"],
     "test_fs_006_path_separator_injection_rejected": ["FS-006", "V5.2", "V12.2", "1.3"],
 
@@ -431,7 +434,7 @@ REQUIREMENT_TO_TESTS = {
     "FS-001": ["test_fs_001_original_file_protection_unchanged"],
     "FS-002": ["test_fs_002_path_traversal_rejected"],
     "FS-003": ["test_fs_003_windows_reserved_names_rejected"],
-    "FS-004": ["test_fs_004_zip_bomb_rejected"],
+    "FS-004": ["test_fs_004_zip_bomb_rejected", "test_fs_004_valid_docx_with_oversize_member_rejected"],
     "FS-005": ["test_fs_005_symlink_rejected"],
     "FS-006": ["test_fs_006_path_separator_injection_rejected"],
     "RS-001": ["test_rs_001_invalid_pattern_rejected"],

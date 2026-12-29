@@ -66,6 +66,12 @@ pub(crate) fn decode(stream: &Stream, limit: u64) -> Result<Decoded> {
         });
     }
     for (index, filter) in filters.iter().enumerate() {
+        if indirect_parameters(stream, index) {
+            return Ok(Decoded {
+                bytes: data,
+                complete: false,
+            });
+        }
         let (next, complete) = match *filter {
             b"ASCIIHexDecode" | b"AHx" => ascii_hex(&data),
             b"ASCII85Decode" | b"A85" => ascii_85(&data, limit)?,
@@ -128,6 +134,28 @@ fn parameters(stream: &Stream, index: usize) -> Option<&Dictionary> {
         Object::Dictionary(dictionary) => Some(dictionary),
         Object::Array(items) => items.get(index)?.as_dict().ok(),
         _ => None,
+    }
+}
+
+/// Whether filter `index` takes any parameter by indirect reference, which
+/// `decode` cannot follow: such a stream is reported incomplete, not guessed.
+fn indirect_parameters(stream: &Stream, index: usize) -> bool {
+    let Ok(params) = stream.dict.get(b"DecodeParms") else {
+        return false;
+    };
+    let params = match params {
+        Object::Array(items) => match items.get(index) {
+            Some(item) => item,
+            None => return false,
+        },
+        other => other,
+    };
+    match params {
+        Object::Reference(_) => true,
+        Object::Dictionary(dictionary) => dictionary
+            .iter()
+            .any(|(_, value)| matches!(value, Object::Reference(_))),
+        _ => false,
     }
 }
 
@@ -404,6 +432,27 @@ mod tests {
             .dict
             .set("DecodeParms", Object::Dictionary(params));
         assert_eq!(decode(&predicted, LIMIT).unwrap().bytes, [1, 2, 3, 2, 3, 4]);
+    }
+
+    /// `decode` cannot follow a reference, so predictor parameters given
+    /// indirectly must not be skipped while claiming a complete decode.
+    #[test]
+    fn indirect_decode_parameters_are_reported_incomplete() {
+        let data = zlib(&[2, 1, 2, 3, 2, 1, 1, 1]);
+        let mut whole = stream(&["FlateDecode"], data.clone());
+        whole.dict.set("DecodeParms", Object::Reference((12, 0)));
+        assert!(!decode(&whole, LIMIT).unwrap().complete);
+        let mut item = stream(&["FlateDecode"], data.clone());
+        item.dict.set(
+            "DecodeParms",
+            Object::Array(vec![Object::Reference((12, 0))]),
+        );
+        assert!(!decode(&item, LIMIT).unwrap().complete);
+        let mut value = stream(&["FlateDecode"], data);
+        let mut params = Dictionary::new();
+        params.set("Predictor", Object::Reference((12, 0)));
+        value.dict.set("DecodeParms", Object::Dictionary(params));
+        assert!(!decode(&value, LIMIT).unwrap().complete);
     }
 
     #[test]

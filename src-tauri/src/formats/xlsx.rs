@@ -304,6 +304,34 @@ impl DocumentAdapter for XlsxAdapter {
             let text = if position == 0 { escaped.as_str() } else { "" };
             xml.replace_range(*start..*end, text);
         }
+        // C19: a phonetic reading (<rPh>) spells the original out again, so
+        // empty every reading in this string's <si>/<is>. The elements stay so
+        // the part remains schema-valid.
+        let first = string.ranges[0].0;
+        let container = ["<si>", "<si ", "<is>"]
+            .iter()
+            .filter_map(|tag| xml[..first].rfind(tag))
+            .max();
+        let close = ["</si>", "</is>"]
+            .iter()
+            .filter_map(|tag| xml[first..].find(tag))
+            .min();
+        if let (Some(from), Some(len)) = (container, close) {
+            let to = first + len;
+            let mut body = xml[from..to].to_string();
+            let mut cursor = 0;
+            while let Some(at) = body[cursor..].find("<rPh") {
+                let start = cursor + at;
+                let Some(end) = body[start..].find("</rPh>").map(|e| start + e) else {
+                    break;
+                };
+                let mut reading = body[start..end].to_string();
+                super::docx::blank_tag_bodies(&mut reading, "t");
+                body.replace_range(start..end, &reading);
+                cursor = start + reading.len() + "</rPh>".len();
+            }
+            xml.replace_range(from..to, &body);
+        }
         self.record(segment_id, new_content)
     }
 
@@ -406,10 +434,14 @@ impl DocumentAdapter for XlsxAdapter {
         let Ok(mut entry) = archive.by_name("docProps/core.xml") else {
             return Vec::new();
         };
-        let mut buffer = String::new();
-        if entry.read_to_string(&mut buffer).is_err() {
+        // Capped like every other member read (C49): a bomb in core.xml must
+        // not exhaust memory during verification.
+        let Ok(bytes) = super::read_member_bounded(&mut entry) else {
             return Vec::new();
-        }
+        };
+        let Ok(buffer) = String::from_utf8(bytes) else {
+            return Vec::new();
+        };
         super::ooxml_property_values(
             &buffer,
             &[
@@ -487,6 +519,36 @@ mod ooxml_entities {
     //! TRD 31: a cell's text is decoded for matching and encoded once on write.
     use super::*;
     use std::io::Read;
+
+    #[test]
+    fn redacting_a_string_also_empties_its_phonetic_reading() {
+        // C19: <rPh> runs were never searched or rewritten, so a redacted
+        // name's phonetic reading stayed in the workbook.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.xlsx");
+        test_support::write_xlsx(
+            &path,
+            "SYNTH Name</t><rPh sb=\"0\" eb=\"5\"><t>SYNTHKANA</t></rPh><t>",
+        );
+        let mut adapter = XlsxAdapter::new(&path).unwrap();
+        adapter.open().unwrap();
+        let cell = adapter
+            .segments()
+            .into_iter()
+            .find(|s| s.content.contains("SYNTH Name"))
+            .unwrap();
+        adapter
+            .replace_segment(&cell.segment_id, "[RDT-PER-0001]")
+            .unwrap();
+        let out = dir.path().join("b.xlsx");
+        adapter.save(&out).unwrap();
+        let xml = shared(&out);
+        assert!(!xml.contains("SYNTH"), "{xml}");
+        assert!(
+            xml.contains("<rPh sb=\"0\" eb=\"5\"><t></t></rPh>"),
+            "{xml}"
+        );
+    }
 
     fn shared(path: &Path) -> String {
         let mut archive = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();

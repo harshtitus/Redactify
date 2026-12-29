@@ -244,7 +244,7 @@ impl DocumentAdapter for PdfRehydrationAdapter {
         document
             .save_to_file(destination)
             .map_err(|_| RedactifyError::CorruptedDocument)?;
-        Ok(())
+        strip_active_content(destination)
     }
 
     fn unsupported_content(&self) -> Vec<UnsupportedContent> {
@@ -264,6 +264,38 @@ impl DocumentAdapter for PdfRehydrationAdapter {
             ),
         )]
     }
+}
+
+/// C58: the returned PDF is untrusted, and the restored file carries the
+/// originals, so nothing in it may run on open or send data: document
+/// scripts, open and additional actions, and script, launch and submit
+/// actions are removed. Plain links stay.
+fn strip_active_content(path: &Path) -> Result<()> {
+    use lopdf::Object;
+    let mut document =
+        lopdf::Document::load(path).map_err(|_| RedactifyError::CorruptedDocument)?;
+    const ACTIVE: [&[u8]; 4] = [b"JavaScript", b"Launch", b"SubmitForm", b"ImportData"];
+    for object in document.objects.values_mut() {
+        let dictionary = match object {
+            Object::Dictionary(d) => d,
+            Object::Stream(s) => &mut s.dict,
+            _ => continue,
+        };
+        dictionary.remove(b"OpenAction");
+        dictionary.remove(b"AA");
+        dictionary.remove(b"XFA");
+        if let Ok(Object::Dictionary(names)) = dictionary.get_mut(b"Names") {
+            names.remove(b"JavaScript");
+        }
+        if matches!(dictionary.get(b"S"), Ok(Object::Name(n)) if ACTIVE.contains(&n.as_slice())) {
+            dictionary.remove(b"JS");
+            dictionary.remove(b"F");
+            dictionary.set("S", Object::Name(b"GoTo".to_vec()));
+        }
+    }
+    document.prune_objects();
+    document.save(path).map_err(|_| RedactifyError::IoError)?;
+    Ok(())
 }
 
 /// One text object that holds approved tags, with the text it should have.
@@ -440,6 +472,43 @@ fn apply_edits<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// C58: script the AI tool planted must not reach the restored file.
+    #[test]
+    fn active_content_is_stripped_from_the_restored_file() {
+        use lopdf::{dictionary, Document, Object};
+        let mut doc = Document::with_version("1.7");
+        let js = doc.add_object(
+            dictionary! { "S" => "JavaScript", "JS" => Object::string_literal("app.alert(1)") },
+        );
+        let names = doc.add_object(
+            dictionary! { "Names" => vec![Object::string_literal("a"), Object::Reference(js)] },
+        );
+        let link = doc
+            .add_object(dictionary! { "S" => "URI", "URI" => Object::string_literal("https://x") });
+        let catalog = doc.add_object(dictionary! {
+            "Type" => "Catalog",
+            "OpenAction" => Object::Reference(js),
+            "AA" => dictionary! { "WC" => Object::Reference(js) },
+            "Names" => dictionary! { "JavaScript" => Object::Reference(names) },
+            "Link" => Object::Reference(link),
+        });
+        doc.trailer.set("Root", Object::Reference(catalog));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("r.pdf");
+        doc.save(&path).unwrap();
+        strip_active_content(&path).unwrap();
+        let saved = std::fs::read(&path).unwrap();
+        let text = String::from_utf8_lossy(&saved);
+        assert!(!text.contains("app.alert"), "script survived");
+        assert!(!text.contains("/OpenAction"), "OpenAction survived");
+        let reloaded = Document::load(&path).unwrap();
+        let has_uri = reloaded
+            .objects
+            .values()
+            .any(|o| matches!(o, Object::Dictionary(d) if d.get(b"URI").is_ok()));
+        assert!(has_uri, "a plain link must be kept");
+    }
 
     fn pair(tag: &str, original: &str) -> RestorePair {
         RestorePair {

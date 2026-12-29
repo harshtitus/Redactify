@@ -135,8 +135,9 @@ pub(crate) fn sanitised_property_parts<R: std::io::Read + std::io::Seek>(
     // app.xml: application properties a rule can still match, plus one part
     // title per `TitlesOfParts` entry (a heading can be used as a part name).
     if let Some(mut buffer) = read("docProps/app.xml")? {
-        blank_tag_bodies(&mut buffer, "Company");
-        blank_tag_bodies(&mut buffer, "Manager");
+        for tag in ["Company", "Manager", "Template", "HyperlinkBase"] {
+            blank_tag_bodies(&mut buffer, tag);
+        }
         if let Some(body_range) = element_body_range(&buffer, "TitlesOfParts") {
             let mut inner = buffer[body_range.clone()].to_string();
             blank_tag_bodies(&mut inner, "vt:lpstr");
@@ -150,6 +151,31 @@ pub(crate) fn sanitised_property_parts<R: std::io::Read + std::io::Seek>(
         for tag in ["vt:lpwstr", "vt:lpstr", "vt:bstr"] {
             blank_tag_bodies(&mut buffer, tag);
         }
+        // Property names are user text too ("Client", a matter name). They
+        // must stay unique and non-empty, so number them instead of blanking.
+        let mut rebuilt = String::with_capacity(buffer.len());
+        let mut rest = buffer.as_str();
+        let mut number = 0;
+        while let Some(at) = rest.find("<property ") {
+            let tag_end = rest[at..].find('>').map_or(rest.len(), |end| at + end);
+            let (before, tag) = (&rest[..at], &rest[at..tag_end]);
+            rebuilt.push_str(before);
+            match tag.find(" name=\"").and_then(|start| {
+                let value = start + 7;
+                tag[value..].find('"').map(|len| (value, value + len))
+            }) {
+                Some((value_start, value_end)) => {
+                    number += 1;
+                    rebuilt.push_str(&tag[..value_start]);
+                    rebuilt.push_str(&format!("Property{number}"));
+                    rebuilt.push_str(&tag[value_end..]);
+                }
+                None => rebuilt.push_str(tag),
+            }
+            rest = &rest[tag_end..];
+        }
+        rebuilt.push_str(rest);
+        buffer = rebuilt;
         parts.push(("docProps/custom.xml", buffer));
     }
     Ok(parts)
@@ -1454,10 +1480,14 @@ impl DocumentAdapter for DocxAdapter {
         let Ok(mut entry) = archive.by_name("docProps/core.xml") else {
             return Vec::new();
         };
-        let mut buffer = String::new();
-        if entry.read_to_string(&mut buffer).is_err() {
+        // Capped like every other member read (C49): a bomb in core.xml must
+        // not exhaust memory during verification.
+        let Ok(bytes) = super::read_member_bounded(&mut entry) else {
             return Vec::new();
-        }
+        };
+        let Ok(buffer) = String::from_utf8(bytes) else {
+            return Vec::new();
+        };
         super::ooxml_property_values(
             &buffer,
             &[
@@ -3359,6 +3389,35 @@ mod tests {
     /// sanitiser must blank their string values too -- while keeping every tag,
     /// so the parts stay schema-valid, and leaving non-string values (counts,
     /// booleans, dates) alone.
+    #[test]
+    fn sanitising_blanks_template_hyperlink_base_and_custom_property_names() {
+        // C32 (rest): Template, HyperlinkBase and custom property names survived.
+        let app = "<Properties><Template>SYNTH-Client.dotx</Template><HyperlinkBase>\\\\synth-host\\share</HyperlinkBase></Properties>";
+        let custom = "<Properties><property fmtid=\"x\" pid=\"2\" name=\"SYNTH Matter\"><vt:i4>1</vt:i4></property></Properties>";
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.docx");
+        test_support::write_docx(
+            &path,
+            test_support::MINIMAL_DOCUMENT,
+            &[
+                ("docProps/app.xml".to_string(), app.as_bytes().to_vec()),
+                (
+                    "docProps/custom.xml".to_string(),
+                    custom.as_bytes().to_vec(),
+                ),
+            ],
+        );
+        let mut adapter = DocxAdapter::new(&path).unwrap();
+        adapter.sanitize_metadata().unwrap();
+        let output = dir.path().join("out.docx");
+        adapter.save(&output).unwrap();
+        for part in ["docProps/app.xml", "docProps/custom.xml"] {
+            let xml = member(&output, part);
+            assert!(!xml.to_lowercase().contains("synth"), "{part}: {xml}");
+        }
+        assert!(member(&output, "docProps/custom.xml").contains("name=\"Property1\""));
+    }
+
     #[test]
     fn sanitising_blanks_comment_and_people_author_attributes() {
         // C32: w:author / w:initials and word/people.xml kept the author's identity.

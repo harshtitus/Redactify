@@ -75,6 +75,9 @@ DEFAULT_TIME_COST = 2
 DEFAULT_MEMORY_COST = 19_456  # KiB
 DEFAULT_PARALLELISM = 1
 DEFAULT_HASH_LEN = KEY_BYTES
+MAX_TIME_COST = 16
+MAX_PARALLELISM = 16
+MAX_MEMORY_COST = 1_048_576  # KiB (1 GiB)
 
 
 @dataclass(frozen=True)
@@ -107,7 +110,7 @@ class KdfParameters:
                 f"{data.get('name')!r}; this build only supports {KDF_NAME}."
             )
         try:
-            return cls(
+            params = cls(
                 time_cost=int(data.get("time_cost", DEFAULT_TIME_COST)),
                 memory_cost=int(data.get("memory_cost", DEFAULT_MEMORY_COST)),
                 parallelism=int(data.get("parallelism", DEFAULT_PARALLELISM)),
@@ -117,6 +120,19 @@ class KdfParameters:
             raise InvalidRecoveryFileError(
                 "Recovery file header contains malformed KDF parameters."
             ) from exc
+        # The header is read before authentication, so a crafted file could
+        # otherwise make Argon2 allocate terabytes or run for hours. These
+        # ceilings match the Rust engine (src-tauri/src/crypto/mod.rs).
+        if not (
+            1 <= params.time_cost <= MAX_TIME_COST
+            and 1 <= params.parallelism <= MAX_PARALLELISM
+            and 8 * params.parallelism <= params.memory_cost <= MAX_MEMORY_COST
+            and params.hash_len == KEY_BYTES
+        ):
+            raise InvalidRecoveryFileError(
+                "Recovery file header declares out-of-range KDF parameters."
+            )
+        return params
 
 
 def derive_key(password: str, salt: bytes, params: KdfParameters) -> bytes:

@@ -444,8 +444,15 @@ pub(crate) fn extract_run_layout(xml: &str, syntax: RunSyntax) -> RunLayout {
     let mut previous_end: Option<usize> = None;
     for (body_start, body_end, run_text) in bodies {
         if let Some(previous_end) = previous_end {
-            if has_run_boundary(&xml[previous_end..body_start]) {
+            let gap = &xml[previous_end..body_start];
+            if has_run_boundary(gap) {
                 text.push(RUN_BOUNDARY);
+            }
+            // C15: characters Word draws from elements between two text bodies.
+            for tag in gap.split('<').skip(1) {
+                if let Some(character) = drawn_character(tag.split('>').next().unwrap_or("")) {
+                    text.push(character);
+                }
             }
         }
         starts.push(text.len());
@@ -633,6 +640,32 @@ fn enclosing_paragraph_props(
         }
     }
     child_element(xml, cursor, run_open_start, syntax.paragraph_props)
+}
+
+/// The character Word draws for a run-content element (the tag's inner
+/// text, without `<` and `>`): a non-breaking hyphen, a symbol (Symbol-font
+/// codes sit at U+F0xx and draw as U+00xx) or a positional tab.
+fn drawn_character(tag: &str) -> Option<char> {
+    let name = tag.split(|c: char| c.is_whitespace() || c == '/').next()?;
+    match name {
+        "w:noBreakHyphen" => Some('-'),
+        "w:ptab" => Some(' '),
+        "w:sym" => {
+            let value = tag.split("w:char=").nth(1)?;
+            let hex: String = value
+                .trim_start_matches(['"', '\''])
+                .chars()
+                .take_while(char::is_ascii_hexdigit)
+                .collect();
+            let code = u32::from_str_radix(&hex, 16).ok()?;
+            char::from_u32(if (0xF000..=0xF0FF).contains(&code) {
+                code - 0xF000
+            } else {
+                code
+            })
+        }
+        _ => None,
+    }
 }
 
 /// Whether the markup between two runs ends a paragraph, line, text box or
@@ -1302,7 +1335,12 @@ fn push_attribute_values(tag: &str, out: &mut String) {
         .split(|c: char| c.is_whitespace() || c == '/')
         .next()
         .unwrap_or("");
-    let external = tag.contains("TargetMode=\"External\"") || tag.contains("TargetMode='External'");
+    // C71: XML allows spaces around '=' and character references, so any
+    // TargetMode other than a plain Internal counts as external (scanned).
+    let compact: String = tag.chars().filter(|c| !c.is_whitespace()).collect();
+    let external = compact.contains("TargetMode=")
+        && !compact.contains("TargetMode=\"Internal\"")
+        && !compact.contains("TargetMode='Internal'");
     let mut quote: Option<char> = None;
     let mut start = 0usize;
     let mut name_start = 0usize;
@@ -1442,6 +1480,9 @@ pub(crate) fn xml_content_only(xml: &str) -> String {
         // A declaration, doctype or comment carries no content.
         if inner.starts_with('?') || inner.starts_with('!') {
             continue;
+        }
+        if let Some(character) = drawn_character(inner) {
+            out.push(character);
         }
         push_attribute_values(inner, &mut out);
     }
@@ -1892,6 +1933,16 @@ mod fitted_run_restore_tests {
         }
     }
 
+    /// C15: characters Word draws from elements reach both the matcher's
+    /// text and verification's text.
+    #[test]
+    fn drawn_run_characters_are_part_of_the_text() {
+        let xml = r#"<w:p><w:r><w:t>123</w:t><w:noBreakHyphen/><w:t>456</w:t><w:sym w:font="Symbol" w:char="F02D"/><w:t>7</w:t><w:ptab w:alignment="right"/><w:t>8</w:t></w:r></w:p>"#;
+        let layout = extract_run_layout(xml, super::docx::DOCX_SYNTAX);
+        assert_eq!(layout.text, "123-456-7 8");
+        assert!(xml_content_only(xml).contains("123-456"));
+    }
+
     /// TRD 69: real content in attributes is still scanned, so a value that
     /// survived there still fails verification.
     #[test]
@@ -1901,6 +1952,16 @@ mod fitted_run_restore_tests {
             (
                 r#"<Relationship Id="rId1" Type="http://x/hyperlink" Target="https://example.test/the-proposal" TargetMode="External"/>"#,
                 "the-proposal",
+            ),
+            // C71: XML allows spaces around '=' and a character reference;
+            // Office still treats both links as external.
+            (
+                r#"<Relationship Id="rId2" Type="http://x/hyperlink" Target="https://example.test/the-spaced" TargetMode = "External"/>"#,
+                "the-spaced",
+            ),
+            (
+                r#"<Relationship Id="rId3" Type="http://x/hyperlink" Target="https://example.test/the-escaped" TargetMode="&#69;xternal"/>"#,
+                "the-escaped",
             ),
             // Alt text and titles on a picture.
             (

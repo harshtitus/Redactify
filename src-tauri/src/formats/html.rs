@@ -706,6 +706,12 @@ impl DocumentAdapter for HtmlAdapter {
         true
     }
 
+    /// C30: the parser drops a repeated attribute and never yields attribute
+    /// names, so the whole file text is searched as well.
+    fn raw_container_bytes(&self) -> Result<Vec<Vec<u8>>> {
+        Ok(vec![self.text.as_bytes().to_vec()])
+    }
+
     fn save(&self, destination: &Path) -> Result<()> {
         super::ensure_parent_dir(destination)?;
         std::fs::write(destination, &self.text)?;

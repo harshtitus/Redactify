@@ -546,6 +546,21 @@ mod tests {
         assert_eq!(report.remaining_matches, 0);
     }
 
+    /// C30: html5ever keeps only the first of a repeated attribute, so the
+    /// second value is no segment; the raw scan must still find it.
+    #[test]
+    fn a_value_in_a_repeated_html_attribute_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("out.html");
+        std::fs::write(
+            &path,
+            "<html><body><a href=\"/ok\" href=\"/x?t=SECRET\">link</a></body></html>",
+        )
+        .unwrap();
+        let report = verify_output(&path, &[rule("SECRET")], &[]);
+        assert!(!report.passed);
+    }
+
     #[test]
     fn residual_match_fails() {
         let dir = tempfile::tempdir().unwrap();
@@ -1084,6 +1099,78 @@ mod tests {
             report.warnings
         );
         assert!(!report.passed);
+    }
+
+    /// C16: the places DOCX redaction does not reach must still fail
+    /// verification, so a value left there is never reported as clean.
+    #[test]
+    fn values_docx_redaction_does_not_reach_still_fail_verification() {
+        let cases: [(&str, Vec<(String, Vec<u8>)>); 4] = [
+            ("<w:p><w:del><w:r><w:delText>SECRET</w:delText></w:r></w:del></w:p>", vec![]),
+            ("<w:p><w:r><w:drawing><wp:docPr id=\"1\" name=\"p\" descr=\"SECRET\"/></w:drawing></w:r></w:p>", vec![]),
+            ("<w:p><w:r><w:t>&#83;ECRET</w:t></w:r></w:p>", vec![]),
+            (
+                "<w:p><w:r><w:t>hello</w:t></w:r></w:p>",
+                vec![(
+                    "word/glossary/document.xml".to_string(),
+                    b"<w:glossaryDocument><w:p><w:r><w:t>SECRET</w:t></w:r></w:p></w:glossaryDocument>".to_vec(),
+                )],
+            ),
+        ];
+        for (index, (body, extra)) in cases.iter().enumerate() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("out.docx");
+            crate::formats::test_support::write_docx(
+                &path,
+                &format!("<w:document><w:body>{body}</w:body></w:document>"),
+                extra,
+            );
+            let report = verify_output(&path, &[rule("SECRET")], &[]);
+            assert!(!report.passed, "case {index} passed verification");
+        }
+    }
+
+    /// C18: PPTX parts redaction does not reach must still fail verification.
+    #[test]
+    fn values_pptx_redaction_does_not_reach_still_fail_verification() {
+        let slide = "<p:sld><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>hello</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>";
+        let parts = [
+            (
+                "ppt/slideLayouts/slideLayout1.xml",
+                "<p:sldLayout><a:t>SECRET</a:t></p:sldLayout>",
+            ),
+            (
+                "ppt/slideMasters/slideMaster1.xml",
+                "<p:sldMaster><a:t>SECRET</a:t></p:sldMaster>",
+            ),
+            (
+                "ppt/charts/chart1.xml",
+                "<c:chartSpace><c:v>SECRET</c:v></c:chartSpace>",
+            ),
+            (
+                "ppt/diagrams/data1.xml",
+                "<dgm:dataModel><a:t>SECRET</a:t></dgm:dataModel>",
+            ),
+            (
+                "ppt/comments/comment1.xml",
+                "<p:cmLst><p:cm><p:text>SECRET</p:text></p:cm></p:cmLst>",
+            ),
+            (
+                "ppt/slides/slide2.xml",
+                "<p:sld><p:cNvPr id=\"2\" name=\"p\" descr=\"SECRET\"/></p:sld>",
+            ),
+        ];
+        for (name, xml) in parts {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("out.pptx");
+            crate::formats::test_support::write_pptx(
+                &path,
+                slide,
+                &[(name.to_string(), xml.as_bytes().to_vec())],
+            );
+            let report = verify_output(&path, &[rule("SECRET")], &[]);
+            assert!(!report.passed, "{name} passed verification");
+        }
     }
 
     /// A keyword in a field code (`w:instrText`) is caught too. A field code is

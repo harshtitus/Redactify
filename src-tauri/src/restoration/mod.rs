@@ -659,6 +659,9 @@ fn restore_run(
             .any(|occurrence| occurrence.placeholder == placeholder && occurrence.index == index)
     };
     let mut seen_occurrences: HashMap<String, usize> = HashMap::new();
+    // C39 (owner decision, option A): a CSV cell that a spreadsheet would run
+    // as a formula keeps its tags, so a restored value cannot feed it.
+    let mut formula_kept: HashMap<String, usize> = HashMap::new();
 
     // Apply the replacements segment by segment (TRD 1.4 section 46.2).
     //
@@ -697,6 +700,15 @@ fn restore_run(
                 let index = *seen;
                 *seen += 1;
                 if kept_occurrence(&item.placeholder, index) {
+                    continue;
+                }
+                if segment.segment_type == "csv_cell"
+                    && segment
+                        .content
+                        .trim_start()
+                        .starts_with(['=', '+', '-', '@'])
+                {
+                    *formula_kept.entry(item.placeholder.clone()).or_default() += 1;
                     continue;
                 }
                 replacements.push(TaggedReplacement {
@@ -794,7 +806,8 @@ fn restore_run(
             .excluded_occurrences
             .iter()
             .filter(|o| o.placeholder == item.placeholder)
-            .count();
+            .count()
+            + formula_kept.get(&item.placeholder).copied().unwrap_or(0);
         let remaining: usize = restored_segments
             .iter()
             .map(|segment| find_occurrences(&segment.content, &item.token).len())
@@ -858,6 +871,12 @@ fn restore_run(
         .collect();
 
     let mut warnings = reconciliation_report.warnings.clone();
+    if !formula_kept.is_empty() {
+        warnings.push(
+            "A placeholder inside a formula cell was not restored; its tag was left in place."
+                .to_string(),
+        );
+    }
     if nothing_restored {
         warnings
             .push("No placeholder was restored, so no restored document was written.".to_string());
@@ -1131,7 +1150,10 @@ fn find_occurrences(text: &str, token: &str) -> Vec<(usize, usize)> {
     while let Some(position) = text[start..].find(token) {
         let begin = start + position;
         let end = begin + token.len();
-        let before_ok = begin == 0 || !bytes[begin - 1].is_ascii_alphanumeric();
+        // C12: a preceding separator also joins the identifier, as in the
+        // reconciliation's count_token, so both count the same occurrences.
+        let before_ok = begin == 0
+            || !(bytes[begin - 1].is_ascii_alphanumeric() || bytes[begin - 1] == separator_byte);
         let after_ok =
             end == bytes.len() || !(bytes[end].is_ascii_alphanumeric() || separator_continues(end));
         if before_ok && after_ok {
@@ -1151,6 +1173,17 @@ fn unrestored_tag_intact(returned: usize, restored: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// C12: restore must use the reconciliation's boundary rule, so a tag
+    /// glued after a separator (planted, uncounted) is not filled in.
+    #[test]
+    fn a_tag_after_a_separator_is_not_an_occurrence() {
+        assert!(find_occurrences("x-RDT-PERSON-0001", "RDT-PERSON-0001").is_empty());
+        assert_eq!(
+            find_occurrences("x RDT-PERSON-0001", "RDT-PERSON-0001").len(),
+            1
+        );
+    }
     use crate::models::DocumentLocation;
     use crate::placeholder::{
         PlaceholderConfig, PlaceholderEntity, PlaceholderMapping, PlaceholderOccurrence,

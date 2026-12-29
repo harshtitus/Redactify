@@ -17,6 +17,7 @@ from typing import Dict, Iterable, List, Sequence, Tuple
 from ..errors import CorruptedDocumentError, InvalidDocumentError
 from ..matcher import Span, build_replacement
 from .base import DocumentAdapter, Segment
+from .base import check_archive_limits
 
 
 def _require_python_pptx():
@@ -64,6 +65,7 @@ class PptxAdapter(DocumentAdapter):
                 "The file is not a valid PPTX package (missing "
                 "ppt/presentation.xml or not a ZIP container)."
             )
+        check_archive_limits(self.path)
         pptx = _require_python_pptx()
         try:
             self._presentation = pptx.Presentation(str(self.path))

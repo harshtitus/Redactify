@@ -25,6 +25,7 @@ from typing import Dict, Iterable, List, Sequence, Tuple
 from ..errors import CorruptedDocumentError, InvalidDocumentError
 from ..matcher import Span, build_replacement
 from .base import DocumentAdapter, Segment
+from .base import check_archive_limits
 
 # XML parts that may carry text. ``document.xml`` is handled through
 # python-docx; the rest are handled by direct XML editing so that headers,
@@ -82,6 +83,7 @@ class DocxAdapter(DocumentAdapter):
                 "The file is not a valid DOCX package (missing word/document.xml "
                 "or not a ZIP container)."
             )
+        check_archive_limits(self.path)
         docx = _require_python_docx()
         try:
             self._document = docx.Document(str(self.path))

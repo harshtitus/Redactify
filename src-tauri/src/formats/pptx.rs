@@ -744,10 +744,14 @@ impl DocumentAdapter for PptxAdapter {
         let Ok(mut entry) = archive.by_name("docProps/core.xml") else {
             return Vec::new();
         };
-        let mut buffer = String::new();
-        if entry.read_to_string(&mut buffer).is_err() {
+        // Capped like every other member read (C49): a bomb in core.xml must
+        // not exhaust memory during verification.
+        let Ok(bytes) = super::read_member_bounded(&mut entry) else {
             return Vec::new();
-        }
+        };
+        let Ok(buffer) = String::from_utf8(bytes) else {
+            return Vec::new();
+        };
         super::ooxml_property_values(
             &buffer,
             &[

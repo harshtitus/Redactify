@@ -36,6 +36,35 @@ _WINDOWS_RESERVED_STEMS = frozenset(
 )
 
 
+MAX_MEMBER_BYTES = 256 * 1024 * 1024
+MAX_ARCHIVE_MEMBERS = 8_192
+
+
+def check_archive_limits(path) -> None:
+    """Refuse an OOXML package that would expand past the member limits.
+
+    Mirrors the Rust engine (formats/mod.rs). ``zipfile`` never yields more
+    than a member's declared ``file_size`` (it fails the CRC check instead), so
+    checking the declared sizes bounds what python-docx, python-pptx and
+    openpyxl can decompress later.
+    """
+    import zipfile
+
+    from ..errors import CorruptedDocumentError
+
+    try:
+        with zipfile.ZipFile(path) as archive:
+            members = archive.infolist()
+    except (OSError, zipfile.BadZipFile) as exc:
+        raise CorruptedDocumentError("The file is not a readable ZIP container.") from exc
+    if len(members) > MAX_ARCHIVE_MEMBERS or any(
+        member.file_size > MAX_MEMBER_BYTES for member in members
+    ):
+        raise CorruptedDocumentError(
+            "The package exceeds the archive size limits (possible decompression bomb)."
+        )
+
+
 def is_windows_reserved_name(path) -> bool:
     """True when the final path component names a Windows device.
 

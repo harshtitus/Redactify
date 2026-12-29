@@ -18,6 +18,7 @@ from typing import Dict, Iterable, Sequence, Tuple
 from ..errors import CorruptedDocumentError, InvalidDocumentError
 from ..matcher import Span, apply_spans
 from .base import DocumentAdapter, Segment
+from .base import check_archive_limits
 
 
 def _require_openpyxl():
@@ -65,6 +66,7 @@ class XlsxAdapter(DocumentAdapter):
                 "The file is not a valid XLSX package (missing xl/workbook.xml "
                 "or not a ZIP container)."
             )
+        check_archive_limits(self.path)
         openpyxl = _require_openpyxl()
         try:
             self._workbook = openpyxl.load_workbook(

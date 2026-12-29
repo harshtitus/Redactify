@@ -781,6 +781,18 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_cannot_borrow_a_reserved_rule_id() {
+        let _sandbox = ConfigSandbox::new("reserved");
+        let session = Session::default();
+        for id in ["preset:pii:pii-ssn", "candidate-1", "reference:x"] {
+            assert!(
+                save_custom_preset_impl("Mine", vec![rule(id, "total")], &session).is_err(),
+                "{id} was accepted"
+            );
+        }
+    }
+
+    #[test]
     fn a_custom_preset_can_be_deleted() {
         let (session, _sandbox) = a_saved_preset("delete", "Mine");
         delete_custom_preset_impl("Mine", &session).unwrap();
@@ -1073,6 +1085,16 @@ pub fn save_custom_preset_impl(
     // with its value: the user chose to keep it (TRD 54.6).
     let rules = unseal_all(rules, session)?;
     for rule in &rules {
+        // These namespaces belong to built-in presets, candidates and
+        // reference lists; a borrowed ID would replace or drop those rules.
+        if ["preset:", "candidate-", "reference:"]
+            .iter()
+            .any(|p| rule.id.starts_with(p))
+        {
+            return Err(RedactifyError::InvalidRule(
+                "A saved preset cannot use a reserved rule ID.".to_string(),
+            ));
+        }
         compile_rule(rule)?;
         // An empty or whitespace-only label is rejected at validation time
         // (TRD 57), so a saved or imported preset cannot smuggle one into the
