@@ -6,7 +6,7 @@
 //! sheet would otherwise survive sanitisation.
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::error::{RedactifyError, Result};
@@ -52,7 +52,24 @@ impl XlsxAdapter {
     /// (audit 2026-12-22, fault 7).
     fn text_nodes(xml: &str) -> Vec<Option<XlsxString>> {
         let mut raw: Vec<(usize, usize, bool)> = Vec::new();
-        for tag in ["<t>", "<t ", "<v>"] {
+        // `<a:t>` is a drawing's text run, `<text>` a threaded comment's
+        // plain body (F13); a legacy comment's `<text>` holds `<t>` runs and
+        // is read through them instead.
+        for (tag, close) in [
+            ("<t>", "</t>"),
+            ("<t ", "</t>"),
+            ("<v>", "</v>"),
+            ("<a:t>", "</a:t>"),
+            ("<a:t ", "</a:t>"),
+            ("<text>", "</text>"),
+            // Worksheet headers and footers (F14).
+            ("<oddHeader>", "</oddHeader>"),
+            ("<evenHeader>", "</evenHeader>"),
+            ("<firstHeader>", "</firstHeader>"),
+            ("<oddFooter>", "</oddFooter>"),
+            ("<evenFooter>", "</evenFooter>"),
+            ("<firstFooter>", "</firstFooter>"),
+        ] {
             let mut cursor = 0;
             while let Some(open) = xml[cursor..].find(tag) {
                 let open = cursor + open;
@@ -60,20 +77,33 @@ impl XlsxAdapter {
                     break;
                 };
                 let body_start = open + gt + 1;
-                let close = if tag.starts_with("<t") {
-                    "</t>"
-                } else {
-                    "</v>"
-                };
                 let Some(end) = xml[body_start..].find(close) else {
                     break;
                 };
-                raw.push((body_start, body_start + end, tag == "<v>"));
                 cursor = body_start + end;
+                if tag == "<text>" && xml[body_start..body_start + end].contains('<') {
+                    continue;
+                }
+                raw.push((body_start, body_start + end, tag == "<v>"));
             }
         }
         raw.sort_by_key(|(start, _, _)| *start);
 
+        // C63: tag positions found once per part, then looked up by binary
+        // search, instead of a backward search through the part per node.
+        let at =
+            |pattern: &str| -> Vec<usize> { xml.match_indices(pattern).map(|(i, _)| i).collect() };
+        let last = |positions: &[usize], before: usize| {
+            positions[..positions.partition_point(|&p| p < before)]
+                .last()
+                .copied()
+        };
+        let (rph_open, rph_close) = (at("<rPh"), at("</rPh>"));
+        let containers: Vec<Vec<usize>> = ["<si>", "<si ", "<is>", "<text>", "<a:p>", "<a:p "]
+            .iter()
+            .map(|t| at(t))
+            .collect();
+        let (cell_space, cell_bare, cell_close) = (at("<c "), at("<c>"), at("</c>"));
         let mut out: Vec<Option<XlsxString>> = Vec::with_capacity(raw.len());
         // The container of the string being built and its entry index.
         let mut open_string: Option<(usize, usize)> = None;
@@ -81,7 +111,10 @@ impl XlsxAdapter {
             let text = super::unescape_xml_text(&xml[start..end]);
             if is_value {
                 open_string = None;
-                let cell = cell_open_tag(xml, start);
+                let cell = last(&cell_space, start)
+                    .or_else(|| last(&cell_bare, start))
+                    .filter(|&from| last(&cell_close, start).is_none_or(|c| c < from))
+                    .and_then(|from| Some((from, from + xml[from..].find('>')? + 1)));
                 let shared_index =
                     cell.is_some_and(|(from, to)| xml[from..to].contains(" t=\"s\""));
                 out.push((!shared_index).then(|| XlsxString {
@@ -91,14 +124,16 @@ impl XlsxAdapter {
                 }));
                 continue;
             }
-            if inside(xml, start, "<rPh", "</rPh>") {
+            let in_reading = match (last(&rph_open, start), last(&rph_close, start)) {
+                (Some(o), Some(c)) => o > c,
+                (Some(_), None) => true,
+                _ => false,
+            };
+            if in_reading {
                 out.push(None);
                 continue;
             }
-            let container = ["<si>", "<si ", "<is>", "<text>"]
-                .iter()
-                .filter_map(|tag| xml[..start].rfind(tag))
-                .max();
+            let container = containers.iter().filter_map(|p| last(p, start)).max();
             match (container, open_string) {
                 (Some(container), Some((current, entry))) if container == current => {
                     if let Some(Some(string)) = out.get_mut(entry) {
@@ -144,25 +179,6 @@ struct XlsxString {
     value_cell: Option<(usize, usize)>,
 }
 
-/// The opening `<c ...>` tag of the cell a `<v>` body at `at` belongs to.
-fn cell_open_tag(xml: &str, at: usize) -> Option<(usize, usize)> {
-    let from = xml[..at].rfind("<c ").or_else(|| xml[..at].rfind("<c>"))?;
-    if xml[from..at].contains("</c>") {
-        return None;
-    }
-    let to = from + xml[from..].find('>')? + 1;
-    Some((from, to))
-}
-
-/// Whether `at` is inside an `open` ... `close` element.
-fn inside(xml: &str, at: usize, open: &str, close: &str) -> bool {
-    match (xml[..at].rfind(open), xml[..at].rfind(close)) {
-        (Some(o), Some(c)) => o > c,
-        (Some(_), None) => true,
-        _ => false,
-    }
-}
-
 impl DocumentAdapter for XlsxAdapter {
     fn format_name(&self) -> &'static str {
         "xlsx"
@@ -174,7 +190,7 @@ impl DocumentAdapter for XlsxAdapter {
             zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
 
         // A member-count flood is refused before any member is opened.
-        super::check_member_count(archive.len())?;
+        super::check_archive(&mut archive)?;
 
         if archive.by_name("[Content_Types].xml").is_err()
             || archive.by_name("xl/workbook.xml").is_err()
@@ -198,6 +214,8 @@ impl DocumentAdapter for XlsxAdapter {
                     || name == "xl/sharedStrings.xml"
                     || name.starts_with("xl/comments")
                     || name.starts_with("xl/chartsheets/")
+                    || (name.starts_with("xl/drawings/") && name.ends_with(".xml"))
+                    || name.starts_with("xl/threadedComments/")
             })
             .collect();
 
@@ -342,6 +360,24 @@ impl DocumentAdapter for XlsxAdapter {
         for (name, buffer) in super::docx::sanitised_property_parts(&mut archive)? {
             self.parts.insert(name.to_string(), buffer);
         }
+        // F12: the folder the workbook was saved from (`x15ac:absPath url`)
+        // and the user in its sharing settings (`fileSharing userName`).
+        const WORKBOOK: &str = "xl/workbook.xml";
+        let mut workbook = match self.parts.get(WORKBOOK) {
+            Some(text) => text.clone(),
+            None => match archive.by_name(WORKBOOK) {
+                Ok(mut entry) => String::from_utf8(super::read_member_bounded(&mut entry)?)
+                    .map_err(|_| RedactifyError::CorruptedDocument)?,
+                Err(_) => return Ok(()),
+            },
+        };
+        let mut changed = false;
+        for attribute in ["url", "userName"] {
+            changed |= super::docx::blank_attribute_values(&mut workbook, attribute);
+        }
+        if changed {
+            self.parts.insert(WORKBOOK.to_string(), workbook);
+        }
         Ok(())
     }
 
@@ -371,10 +407,8 @@ impl DocumentAdapter for XlsxAdapter {
                 .name()
                 .map_err(|_| RedactifyError::CorruptedDocument)?
                 .to_string();
-            let mut contents = Vec::new();
-            entry
-                .read_to_end(&mut contents)
-                .map_err(|_| RedactifyError::IoError)?;
+            // C62: capped like every other member read; a bomb aborts the save.
+            let mut contents = super::read_member_bounded(&mut entry)?;
             drop(entry);
 
             if let Some(replacement) = self.parts.get(&name) {
@@ -518,7 +552,117 @@ pub(crate) mod test_support {
 mod ooxml_entities {
     //! TRD 31: a cell's text is decoded for matching and encoded once on write.
     use super::*;
+
+    /// C63: text nodes far from any container must not make the scan
+    /// quadratic.
+    #[test]
+    fn many_text_nodes_scan_in_linear_time() {
+        let xml = "<t>x</t><c r=\"A1\"><v>1</v></c>".repeat(15_000);
+        let started = std::time::Instant::now();
+        let nodes = XlsxAdapter::text_nodes(&xml);
+        assert_eq!(nodes.len(), 30_000);
+        assert!(
+            started.elapsed().as_secs() < 3,
+            "took {:?}",
+            started.elapsed()
+        );
+    }
     use std::io::Read;
+
+    /// F13: text in a drawing's text box and in a threaded comment is
+    /// matched, a value split across drawing runs included.
+    #[test]
+    fn drawing_and_threaded_comment_text_is_matched() {
+        use std::io::Write as _;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.xlsx");
+        {
+            let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            let options = zip::write::SimpleFileOptions::default();
+            for (name, body) in [
+                ("[Content_Types].xml", "<Types/>"),
+                ("xl/workbook.xml", "<workbook/>"),
+                ("xl/sharedStrings.xml", "<sst><si><t>x</t></si></sst>"),
+                ("xl/worksheets/sheet1.xml", "<worksheet><sheetData/></worksheet>"),
+                (
+                    "xl/drawings/drawing1.xml",
+                    "<xdr:wsDr><xdr:sp><xdr:txBody><a:p><a:r><a:t>Ana </a:t></a:r><a:r><a:t>Lima</a:t></a:r></a:p></xdr:txBody></xdr:sp></xdr:wsDr>",
+                ),
+                (
+                    "xl/threadedComments/threadedComment1.xml",
+                    "<ThreadedComments><threadedComment ref=\"A1\"><text>Ana Lima</text></threadedComment></ThreadedComments>",
+                ),
+            ] {
+                writer.start_file(name, options).unwrap();
+                writer.write_all(body.as_bytes()).unwrap();
+            }
+            writer.finish().unwrap();
+        }
+        let mut adapter = XlsxAdapter::new(&path).unwrap();
+        adapter.open().unwrap();
+        let found = adapter
+            .segments()
+            .iter()
+            .filter(|s| s.content == "Ana Lima")
+            .count();
+        assert_eq!(found, 2);
+    }
+
+    /// F14: a worksheet header or footer is matched.
+    #[test]
+    fn header_and_footer_text_is_matched() {
+        let nodes = XlsxAdapter::text_nodes(
+            "<worksheet><headerFooter><oddHeader>&amp;LAna Lima</oddHeader><oddFooter>&amp;RPage &amp;P</oddFooter></headerFooter></worksheet>",
+        );
+        let texts: Vec<String> = nodes.into_iter().flatten().map(|s| s.text).collect();
+        assert!(texts.iter().any(|t| t.contains("Ana Lima")), "{texts:?}");
+    }
+
+    /// F12: the folder the workbook was saved from and the user named in its
+    /// sharing settings do not reach the output.
+    #[test]
+    fn the_saved_path_and_sharing_user_are_removed() {
+        use std::io::Write as _;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.xlsx");
+        {
+            let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            let options = zip::write::SimpleFileOptions::default();
+            for (name, body) in [
+                ("[Content_Types].xml", "<Types/>"),
+                (
+                    "xl/workbook.xml",
+                    r#"<workbook><fileSharing userName="SYNTH Person" readOnlyRecommended="1"/><mc:AlternateContent><mc:Choice><x15ac:absPath url="C:\Users\SYNTHuser\Docs\"/></mc:Choice></mc:AlternateContent><sheets/></workbook>"#,
+                ),
+                ("xl/sharedStrings.xml", "<sst><si><t>x</t></si></sst>"),
+                (
+                    "xl/worksheets/sheet1.xml",
+                    "<worksheet><sheetData/></worksheet>",
+                ),
+            ] {
+                writer.start_file(name, options).unwrap();
+                writer.write_all(body.as_bytes()).unwrap();
+            }
+            writer.finish().unwrap();
+        }
+        let mut adapter = XlsxAdapter::new(&path).unwrap();
+        adapter.open().unwrap();
+        adapter.sanitize_metadata().unwrap();
+        let out = dir.path().join("out.xlsx");
+        adapter.save(&out).unwrap();
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+        let mut workbook = String::new();
+        archive
+            .by_name("xl/workbook.xml")
+            .unwrap()
+            .read_to_string(&mut workbook)
+            .unwrap();
+        assert!(
+            !workbook.contains("SYNTHuser") && !workbook.contains("SYNTH Person"),
+            "{workbook}"
+        );
+        assert!(workbook.contains("<sheets/>"));
+    }
 
     #[test]
     fn redacting_a_string_also_empties_its_phonetic_reading() {

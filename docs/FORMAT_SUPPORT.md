@@ -13,7 +13,7 @@ extension before choosing an adapter.
 | JSON | `.json` | `json_format::JsonAdapter` | None required | Invalid JSON is rejected; property names are searched only when `json_keys` is enabled |
 | Markdown | `.md`, `.markdown` | `markdown::MarkdownAdapter` | None required | Code, URLs and front matter are opt-in via `FormatOptions` |
 | HTML | `.html`, `.htm` | `html::HtmlAdapter` | None required | Parsed with `html5ever` (a real parser, never regex); script/comment sanitisation is opt-in |
-| PDF | `.pdf` | `pdf::PdfAdapter` | `%PDF-` | Text, scanned and mixed PDFs are distinguished; matched bytes are rewritten in place. Text is read through each font's own codes, literal or hex, simple or composite (D-168; see "PDF text" below). Drawn regions (D-143): text and image pixels under a box are removed, then a black rectangle is drawn; vector drawings are covered, not removed |
+| PDF | `.pdf` | `pdf::PdfAdapter` | `%PDF-` | Text, scanned and mixed PDFs are distinguished; matched bytes are rewritten in place. Text is read through each font's own codes, literal or hex, simple or composite (D-168; see "PDF text" below). Drawn regions (D-143): text and image pixels under a box are removed and a black rectangle is drawn; then every page with a box is replaced by a 200 dpi picture of itself, so drawings and images under a box are gone from the file and the page's text can no longer be selected or searched (D-181). PDFium is required; without it the job fails. The visible area is the crop box (by reference or reversed too) clipped to the media box (F7, F44) |
 | DOCX | `.docx` | `docx::DocxAdapter` | `PK\x03\x04` + `word/document.xml` | OOXML ZIP is validated by `[Content_Types].xml` before parsing |
 | XLSX | `.xlsx` | `xlsx::XlsxAdapter` | `PK\x03\x04` + `xl/workbook.xml` | Same OOXML validation |
 | PPTX | `.pptx` | `pptx::PptxAdapter` | `PK\x03\x04` + `ppt/presentation.xml` | Same OOXML validation |
@@ -44,8 +44,9 @@ Not read, and what the user sees:
 | A composite font with no `/ToUnicode` map | The report names the pages; no rule was applied to those characters |
 | A composite font whose codes are not two bytes wide | Codes are read as pairs, so its text is unreadable or wrong |
 | A form XObject (a drawing the page places with `Do`) that cannot be read or draws itself | The report names the pages. Other forms are searched like page text (D-170) |
+| Text inside an image on an ordinary text page (a logo, stamp or picture covering under half the page) | Not read unless **PDF: run OCR on every page** is on in Settings; a warning names the pages, and verification still passes (D-180) |
 | Text in a tiling pattern | Not searched |
-| `/ActualText` alternatives in marked content | Not searched or changed |
+| `/ActualText`, `/Alt` and `/E` strings in marked content and property lists | Removed on save (D-182); not searched |
 
 ## Extension/content cross-check rules
 
@@ -110,7 +111,7 @@ Image decode → pre-processing (rotation/scale/contrast/noise) → OCR
 → text + bounding boxes → rule matching → pixel-level image redaction
 ```
 
-**Status (TRD 1.4 §34, §35):** pre-processing (rotation/scale/contrast/noise) is not implemented (DEF-7); the image is only scaled down for the text detector (long side 1280 pixels). Pages tilted by about 5 degrees or more are read poorly. Confidence bands (High ≥ 0.90, Medium ≥ 0.75, Low < 0.75) are implemented: the vendored, patched `ocrs` reports per-word scores (D-41).
+**Status (TRD 1.4 §34, §35):** pre-processing (rotation/scale/contrast/noise) is not implemented (DEF-7); the image is only scaled down for the text detector (long side 1280 pixels). Pages tilted by about 5 degrees or more are read poorly. A transparent image is composited onto white before it is read, as a viewer shows it (F29). Confidence bands (High ≥ 0.90, Medium ≥ 0.75, Low < 0.75) are implemented: the vendored, patched `ocrs` reports per-word scores (D-41).
 
 ## Rehydration support (TRD 1.4 §37.5)
 

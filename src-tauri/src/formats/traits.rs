@@ -248,6 +248,15 @@ pub trait DocumentAdapter {
         Vec::new()
     }
 
+    /// Segments whose pieces are kept apart, read with the pieces joined, by
+    /// segment id (F38, D-184). Rules run over both readings. Empty for a
+    /// format that never keeps pieces apart.
+    fn joined_views(
+        &self,
+    ) -> std::collections::HashMap<String, crate::engine::matcher::JoinedView> {
+        Default::default()
+    }
+
     /// The decoded bytes of every object, stream or archive member, for
     /// verification.
     ///

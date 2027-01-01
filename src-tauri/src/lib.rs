@@ -24,8 +24,9 @@
 //!   hand-rolled (PRD SEC-012).
 //! * Matched values never reach a log, an error message or the frontend.
 //! * Every path arriving over IPC is checked for `..` and NUL bytes before it is
-//!   opened (PRD SEC-029). It is not confined to a folder yet: nothing here sets
-//!   `Session::allowed_root`.
+//!   opened (PRD SEC-029), and must lie in the folder the user chose through
+//!   the native picker (`choose_work_folder`, D-179). With no folder chosen,
+//!   every path is refused.
 
 #[cfg(test)]
 mod ai_assisted_e2e;
@@ -83,6 +84,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::document::open_document,
+            commands::document::choose_work_folder,
+            commands::document::get_work_folder,
             commands::document::close_document,
             commands::document::analyse_document,
             commands::document::get_document_preview,

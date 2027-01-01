@@ -153,6 +153,22 @@ pub fn analyse(
     unsupported: &[UnsupportedContent],
     payload: &RecoveryPayload,
 ) -> Result<ReconciliationReport> {
+    analyse_cancellable(
+        returned_segments,
+        unsupported,
+        payload,
+        &crate::engine::pipeline::CancelToken::new(),
+    )
+}
+
+/// [`analyse`], stopping with the job's cancel request between segments
+/// (C67), so a crafted returned file cannot hold a job that was cancelled.
+pub fn analyse_cancellable(
+    returned_segments: &[ContentSegment],
+    unsupported: &[UnsupportedContent],
+    payload: &RecoveryPayload,
+    cancel: &crate::engine::pipeline::CancelToken,
+) -> Result<ReconciliationReport> {
     let mapping = payload
         .placeholder_mapping
         .as_ref()
@@ -170,9 +186,11 @@ pub fn analyse(
     // occurrence count comes from a boundary-aware scan per token: a
     // placeholder that appears three times must count three times
     // (TRD 1.4 section 45.7).
-    let mut unique_tokens: Vec<String> = returned_segments
+    // C67: each segment's tokens are kept, so a token is counted only in
+    // the segments that hold it, not across tags x segments.
+    let segment_tokens: Vec<Vec<String>> = returned_segments
         .iter()
-        .flat_map(|segment| {
+        .map(|segment| {
             collision::identifier_tokens(
                 &segment.content,
                 &config.prefix,
@@ -181,6 +199,7 @@ pub fn analyse(
             )
         })
         .collect();
+    let mut unique_tokens: Vec<String> = segment_tokens.iter().flatten().cloned().collect();
     // TRD 1.4 section 54.8 (DEV-25): a returned document full of
     // tag-shaped tokens cannot drive unbounded work.
     if unique_tokens.len() > MAX_RETURNED_TOKENS {
@@ -190,8 +209,12 @@ pub fn analyse(
     unique_tokens.dedup();
     let mut token_counts: HashMap<String, usize> = HashMap::new();
     let mut token_locations: HashMap<String, Vec<DocumentLocation>> = HashMap::new();
-    for token in &unique_tokens {
-        for segment in returned_segments {
+    for (segment, tokens) in returned_segments.iter().zip(&segment_tokens) {
+        cancel.check()?;
+        let mut tokens: Vec<&String> = tokens.iter().collect();
+        tokens.sort();
+        tokens.dedup();
+        for token in tokens {
             let count = count_token(&segment.content, token, &config.separator);
             if count > 0 {
                 *token_counts.entry(token.clone()).or_insert(0) += count;
@@ -700,6 +723,33 @@ mod tests {
             vec![entity(placeholder, value, occurrences)],
             PlaceholderConfig::default(),
         )
+    }
+
+    /// C67: reconciliation honours the job's cancel request.
+    #[test]
+    fn a_cancelled_reconciliation_stops() {
+        let payload = one_entity_payload("RDT-PERSON-0001", "Jane", 1);
+        let segments = vec![segment("s1", "A RDT-PERSON-0001.")];
+        let cancel = crate::engine::pipeline::CancelToken::new();
+        cancel.cancel();
+        assert!(analyse_cancellable(&segments, &[], &payload, &cancel).is_err());
+    }
+
+    /// C67: many distinct tags across many segments must not cost
+    /// tags x segments scans.
+    #[test]
+    fn many_unique_tags_reconcile_in_linear_time() {
+        let payload = one_entity_payload("RDT-PERSON-0001", "Jane", 1);
+        let segments: Vec<ContentSegment> = (0..12_000)
+            .map(|n| segment(&format!("s{n}"), &format!("x RDT-PERSON-{n:05} y")))
+            .collect();
+        let started = std::time::Instant::now();
+        let _ = analyse(&segments, &[], &payload);
+        assert!(
+            started.elapsed().as_secs() < 3,
+            "took {:?}",
+            started.elapsed()
+        );
     }
 
     /// TRD 1.4 section 45.3: an exact match is identified as such.

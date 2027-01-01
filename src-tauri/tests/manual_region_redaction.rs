@@ -157,7 +157,7 @@ fn an_invalid_region_is_refused_and_stores_nothing() {
     let png = dir.path().join("a.png");
     blocks_png(&png);
     let id = png.to_string_lossy().to_string();
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
 
     let bad = [
         region(1, f64::NAN, 0.1, 0.1, 0.1),
@@ -211,7 +211,7 @@ fn an_invalid_region_is_refused_and_stores_nothing() {
 #[test]
 fn a_page_preview_is_a_png_of_the_requested_page() {
     let dir = tempfile::tempdir().expect("dir");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
 
     // An image: 400x200, asked for 100 wide, which is clamped up to 200.
     let png = dir.path().join("wide.png");
@@ -260,7 +260,7 @@ fn regions_do_not_follow_another_document() {
     let (a, b) = (dir.path().join("a.png"), dir.path().join("b.png"));
     blocks_png(&a);
     blocks_png(&b);
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_manual_regions(
         &a.to_string_lossy(),
         vec![region(1, 0.15, 0.15, 0.3, 0.3)],
@@ -296,7 +296,7 @@ fn an_image_region_is_painted_black_and_the_rest_is_kept() {
     let dir = tempfile::tempdir().expect("dir");
     let (input, output) = (dir.path().join("in.png"), dir.path().join("out.png"));
     blocks_png(&input);
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     // Pixels 15..45 on both axes: covers the red block, not the green one.
     set_manual_regions(
         &input.to_string_lossy(),
@@ -339,7 +339,7 @@ fn a_reversible_job_with_regions_is_refused() {
     blocks_png(&png);
     build_pdf(&pdf, 1);
     for input in [&png, &pdf] {
-        let session = Session::default();
+        let session = Session::with_folder(std::env::temp_dir());
         set_manual_regions(
             &input.to_string_lossy(),
             vec![region(1, 0.1, 0.1, 0.2, 0.2)],
@@ -377,7 +377,7 @@ fn a_reversible_job_with_regions_is_refused() {
 #[test]
 fn a_region_on_another_format_is_refused() {
     let dir = tempfile::tempdir().expect("dir");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     for (name, body) in [
         ("a.txt", "hello"),
         ("a.csv", "a,b\n1,2\n"),
@@ -400,7 +400,7 @@ fn a_region_on_another_format_is_refused() {
     let txt = dir.path().join("b.txt");
     std::fs::write(&txt, "a secret here").expect("file");
     let out = dir.path().join("b-out.txt");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     redactify_lib::service::set_rules(vec![literal_rule("secret")], &session).expect("rules");
     apply_redactions(
         request(&txt, &out, RedactionMode::Irreversible),
@@ -429,7 +429,7 @@ fn a_pdf_region_removes_the_text_under_it_and_keeps_the_rest() {
         "red image is where the test expects it"
     );
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_manual_regions(
         &input.to_string_lossy(),
         vec![
@@ -456,9 +456,12 @@ fn a_pdf_region_removes_the_text_under_it_and_keeps_the_rest() {
         "text under the region is gone"
     );
     assert!(!after.contains("SECRET"), "no fragment of it is left");
+    // D-181: the boxed page is now a picture, so its text layer is empty, but
+    // PUBLICWORD (x 50.., baseline 400) is still drawn.
+    assert!(after.trim().is_empty(), "a boxed page has no text layer");
     assert!(
-        after.contains("PUBLICWORD"),
-        "text outside the region is kept"
+        any_dark(&picture, (50, 380, 150, 393)),
+        "text outside the region is still visible"
     );
     let inside = picture.get_pixel(325, 242).0;
     assert!(
@@ -484,7 +487,7 @@ fn a_region_on_page_two_leaves_page_one_alone() {
     let dir = tempfile::tempdir().expect("dir");
     let (input, output) = (dir.path().join("in.pdf"), dir.path().join("out.pdf"));
     build_pdf(&input, 2);
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_manual_regions(
         &input.to_string_lossy(),
         vec![region(
@@ -531,7 +534,7 @@ fn a_region_on_a_rotated_page_removes_what_is_displayed_under_it() {
 
     // Rotated 90 degrees clockwise, TOPSECRETWORD (user x 50.., y 700) is shown
     // at displayed x = 700/792 = 0.884 and y = 50/612 = 0.082 downward.
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_manual_regions(
         &input.to_string_lossy(),
         vec![region(1, 0.86, 0.05, 0.06, 0.25)],
@@ -545,12 +548,20 @@ fn a_region_on_a_rotated_page_removes_what_is_displayed_under_it() {
     )
     .expect("runs");
     assert_eq!(response.verification.as_ref().map(|v| v.passed), Some(true));
-    let (after, _) = read_pdf_page(&output, 0);
+    let (after, picture) = read_pdf_page(&output, 0);
     assert!(
         !after.contains("SECRET"),
         "the text displayed under the box is gone"
     );
-    assert!(after.contains("PUBLICWORD"), "text elsewhere is kept");
+    // D-181: the page is a picture; the box (displayed x 0.86..0.92, y 0.05..0.30)
+    // is black in it.
+    assert!(after.trim().is_empty(), "a boxed page has no text layer");
+    let (w, h) = (picture.width() as f64, picture.height() as f64);
+    let inside = picture.get_pixel((0.89 * w) as u32, (0.15 * h) as u32).0;
+    assert!(
+        inside[0] < 40 && inside[1] < 40 && inside[2] < 40,
+        "{inside:?}"
+    );
 }
 
 // MR-7 (regression: replacing a removed letter with one narrow space slid the
@@ -608,7 +619,7 @@ fn text_after_a_removed_word_stays_where_it_was() {
     let before = left_of_b(&input);
     assert_eq!(before.len(), 4);
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     // SECRET sits at about x 91.3..148.1 pt (next B at 152), baseline 600 (top-down y 192).
     set_manual_regions(
         &input.to_string_lossy(),
@@ -629,17 +640,136 @@ fn text_after_a_removed_word_stays_where_it_was() {
     )
     .expect("runs");
 
-    let (text, _) = read_pdf_page(&output, 0);
+    // D-181: the page is a picture, so there are no text positions to compare.
+    // The box is black and BBBB (x 152.., baseline 600) is still drawn.
+    let (text, picture) = read_pdf_page(&output, 0);
+    assert!(!text.contains("SECRET"), "{text:?}");
+    let inside = picture.get_pixel(120, 187).0;
     assert!(
-        !text.contains("SECRET") && text.contains("AAAA") && text.contains("BBBB"),
-        "{text:?}"
+        inside[0] < 40 && inside[1] < 40 && inside[2] < 40,
+        "{inside:?}"
     );
-    let after = left_of_b(&output);
-    assert_eq!(after.len(), 4);
-    for (b, a) in before.iter().zip(&after) {
-        assert!(
-            (b - a).abs() < 4.0,
-            "a letter after the box moved from {b} to {a}"
-        );
-    }
+    assert!(
+        any_dark(&picture, (153, 180, 200, 193)),
+        "BBBB is still drawn"
+    );
+}
+
+/// Whether any pixel in `(x0, y0, x1, y1)` is dark.
+fn any_dark(picture: &image::RgbaImage, (x0, y0, x1, y1): (u32, u32, u32, u32)) -> bool {
+    (y0..y1).any(|y| (x0..x1).any(|x| picture.get_pixel(x, y).0[..3].iter().all(|&c| c < 100)))
+}
+
+/// F44: the output check reads a drawn box in the displayed (crop) box, the
+/// same space the preview and the removal use. Text drawn black on a black
+/// bar passes the pixel check, so only the text check can catch it.
+#[test]
+fn the_output_check_finds_text_under_a_box_on_a_cropped_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cropped.pdf");
+    let mut doc = Document::with_version("1.7");
+    let pages_id = doc.new_object_id();
+    let font = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+    });
+    let body = "0 g 100 100 300 400 re f BT /F1 14 Tf 1 0 0 1 110 470 Tm (HIDDENWORD) Tj ET";
+    let content = doc.add_object(Stream::new(dictionary! {}, body.as_bytes().to_vec()));
+    let page = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => pages_id,
+        "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        "CropBox" => vec![100.into(), 100.into(), 400.into(), 500.into()],
+        "Contents" => content,
+        "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+    });
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(
+            dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
+        ),
+    );
+    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", catalog);
+    doc.save(&path).expect("pdf");
+
+    let check =
+        redactify_lib::formats::regions::check_output(&path, &[region(1, 0.0, 0.0, 0.5, 0.1)])
+            .expect("check runs");
+    assert_eq!(check.unchecked, None, "PDFium must be available");
+    assert_eq!(
+        check.failed,
+        vec![1],
+        "the text under the box must be found"
+    );
+}
+
+/// F31 (D-181): a page with a drawn box ships as a picture of itself, so a
+/// vector drawing or an inline image under the box is gone from the file, not
+/// only covered. Read back with lopdf and PDFium.
+#[test]
+fn a_boxed_pdf_page_keeps_no_drawing_or_inline_image_under_the_box() {
+    let dir = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let input = dir.path().join("drawn.pdf");
+    let output = dir.path().join("drawn-out.pdf");
+    let mut doc = Document::with_version("1.7");
+    let pages_id = doc.new_object_id();
+    let body: &[u8] = b"1 0 0 rg 100 600 200 100 re f \
+                q 50 0 0 50 400 100 cm BI /W 1 /H 1 /CS /RGB /BPC 8 ID \x00\xff\x00 EI Q";
+    let content = doc.add_object(Stream::new(dictionary! {}, body.to_vec()));
+    let page = doc.add_object(dictionary! {
+        "Type" => "Page", "Parent" => pages_id,
+        "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        "Contents" => content,
+    });
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(
+            dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
+        ),
+    );
+    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", catalog);
+    doc.save(&input).expect("pdf");
+
+    let session = Session::with_folder(std::env::temp_dir());
+    // Over the red drawing (x 100..300, top-down y 92..192) only.
+    set_manual_regions(
+        &input.to_string_lossy(),
+        vec![region(
+            1,
+            100.0 / 612.0,
+            92.0 / 792.0,
+            200.0 / 612.0,
+            100.0 / 792.0,
+        )],
+        &session,
+    )
+    .expect("set");
+    let response = apply_redactions(
+        request(&input, &output, RedactionMode::Irreversible),
+        "j",
+        &session,
+    )
+    .expect("runs");
+    assert_eq!(response.verification.as_ref().map(|v| v.passed), Some(true));
+
+    let written = Document::load(&output).expect("opens");
+    let page_id = *written.get_pages().get(&1).expect("page 1");
+    let stream = written.get_page_content(page_id);
+    let stream = String::from_utf8_lossy(&stream);
+    assert!(
+        !stream.contains(" re") && !stream.contains("BI"),
+        "{stream}"
+    );
+
+    let (_, picture) = read_pdf_page(&output, 0);
+    let under = picture.get_pixel(200, 140).0;
+    assert!(
+        under[0] < 40 && under[1] < 40,
+        "the box is black: {under:?}"
+    );
+    let image = picture.get_pixel(425, 667).0;
+    assert!(
+        image[1] > 200 && image[0] < 60,
+        "the inline image outside is kept: {image:?}"
+    );
 }

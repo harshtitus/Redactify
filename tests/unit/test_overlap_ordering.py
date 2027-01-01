@@ -77,22 +77,22 @@ OVERLAP_CASES = [
     pytest.param(
         "START MIDDLE END",
         [("rule1", "START MIDDLE", {}), ("rule2", "MIDDLE END", {})],
-        f"{B * 12} END",
-        [("rule1", 0, 12)],
+        B * 16,
+        [("rule1", 0, 16)],
         id="partial_overlap_longer_match_wins",
     ),
     pytest.param(
         "AAA BBB CCC DDD",
         [("rule1", "AAA BBB", {}), ("rule2", "BBB CCC", {}), ("rule3", "CCC DDD", {})],
-        f"{B * 7} {B * 7}",
-        [("rule1", 0, 7), ("rule3", 8, 15)],
+        B * 15,
+        [("rule1", 0, 8), ("rule3", 8, 15)],
         id="equal_length_chain_earlier_start_wins",
     ),
     pytest.param(
         "AAA BBB CCC",
         [("z-early", "AAA BBB", {}), ("a-late", "BBB CCC", {})],
-        f"{B * 7} CCC",
-        [("z-early", 0, 7)],
+        B * 11,
+        [("z-early", 0, 11)],
         id="equal_length_pair_start_position_beats_rule_id",
     ),
     pytest.param(
@@ -151,8 +151,8 @@ def test_higher_explicit_priority_beats_a_longer_match(redaction_engine, tmp_pat
     result, output = _run(redaction_engine, tmp_path, "John Smith", specs)
 
     # Assert
-    assert output == f"{B * 4} Smith"
-    assert _spans(result) == [("a", 0, 4)]
+    assert output == B * 10
+    assert _spans(result) == [("a", 0, 10)]
 
 
 # ---------------------------------------------------------------------------

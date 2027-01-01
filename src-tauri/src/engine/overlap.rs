@@ -18,7 +18,46 @@ fn type_specificity(match_type: MatchType) -> u8 {
 }
 
 /// Return a deterministic, non-overlapping selection, ordered by position.
-pub fn resolve_overlaps(mut spans: Vec<MatchSpan>) -> Vec<MatchSpan> {
+///
+/// F8 (D-185): a span that lost is not dropped. Each winner it overlaps grows
+/// over the part of it no winner covers, up to the next winner, so nothing a
+/// rule matched is left in the output.
+pub fn resolve_overlaps(spans: Vec<MatchSpan>, text: &str) -> Vec<MatchSpan> {
+    let (mut selected, losers) = select(spans);
+    for loser in &losers {
+        // Winners never overlap, so their ends are sorted as well.
+        let first = selected.partition_point(|span| span.end <= loser.start);
+        let last = selected[first..].partition_point(|span| span.start < loser.end) + first;
+        if first == last {
+            continue;
+        }
+        let floor = if first > 0 {
+            selected[first - 1].end
+        } else {
+            0
+        };
+        selected[first].start = selected[first].start.min(loser.start.max(floor));
+        for index in first..last - 1 {
+            selected[index].end = selected[index + 1].start;
+        }
+        let ceiling = selected.get(last).map_or(loser.end, |next| next.start);
+        let end = selected[last - 1].end.max(loser.end.min(ceiling));
+        selected[last - 1].end = end;
+    }
+    if !losers.is_empty() {
+        for span in &mut selected {
+            span.text = text[span.start..span.end].to_string();
+            span.location = crate::models::DocumentLocation::TextOffset {
+                start: span.start,
+                end: span.end,
+            };
+        }
+    }
+    selected
+}
+
+/// The winners, ordered by position, and the spans that lost to them.
+fn select(mut spans: Vec<MatchSpan>) -> (Vec<MatchSpan>, Vec<MatchSpan>) {
     spans.sort_by(|a, b| {
         b.priority
             .cmp(&a.priority)
@@ -29,6 +68,7 @@ pub fn resolve_overlaps(mut spans: Vec<MatchSpan>) -> Vec<MatchSpan> {
     });
 
     let mut selected: Vec<MatchSpan> = Vec::new();
+    let mut losers: Vec<MatchSpan> = Vec::new();
     // Start to end of every selected span. They never overlap each other, so
     // only the last one starting before the candidate ends can reach into it;
     // comparing with all of them made a text with many matches quadratic.
@@ -42,16 +82,23 @@ pub fn resolve_overlaps(mut spans: Vec<MatchSpan>) -> Vec<MatchSpan> {
             let end = taken.entry(candidate.start).or_insert(candidate.end);
             *end = candidate.end.max(*end);
             selected.push(candidate);
+        } else {
+            losers.push(candidate);
         }
     }
 
     selected.sort_by_key(|span| (span.start, span.end));
-    selected
+    (selected, losers)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const FILLER: &str = concat!(
+        "0123456789012345678901234567890123456789012345678901234567890123456789",
+        "0123456789012345678901234567890123456789012345678901234567890123456789"
+    );
 
     fn span(id: &str, start: usize, end: usize, priority: u32) -> MatchSpan {
         MatchSpan {
@@ -68,20 +115,49 @@ mod tests {
 
     #[test]
     fn longer_match_wins_on_equal_priority() {
-        let resolved = resolve_overlaps(vec![span("short", 0, 6, 0), span("long", 0, 9, 0)]);
+        let resolved =
+            resolve_overlaps(vec![span("short", 0, 6, 0), span("long", 0, 9, 0)], FILLER);
         assert_eq!(resolved.len(), 1);
         assert_eq!(resolved[0].rule_id, "long");
     }
 
     #[test]
     fn explicit_priority_beats_length() {
-        let resolved = resolve_overlaps(vec![span("short", 0, 6, 10), span("long", 0, 9, 0)]);
+        let resolved =
+            resolve_overlaps(vec![span("short", 0, 6, 10), span("long", 0, 9, 0)], FILLER);
         assert_eq!(resolved[0].rule_id, "short");
+    }
+
+    /// F8 (D-185): a loser's uncovered part grows the winner, up to the next one.
+    #[test]
+    fn a_partly_overlapping_loser_extends_the_winner() {
+        let text = "x ab-cd-ef y";
+        let resolved = resolve_overlaps(vec![span("win", 2, 7, 10), span("lose", 5, 10, 0)], text);
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(
+            (resolved[0].rule_id.as_str(), resolved[0].text.as_str()),
+            ("win", "ab-cd-ef")
+        );
+
+        let text = "ab-cd-ef";
+        let resolved = resolve_overlaps(
+            vec![
+                span("a", 0, 2, 10),
+                span("b", 6, 8, 10),
+                span("lose", 1, 7, 0),
+            ],
+            text,
+        );
+        let got: Vec<(&str, &str)> = resolved
+            .iter()
+            .map(|s| (s.rule_id.as_str(), s.text.as_str()))
+            .collect();
+        assert_eq!(got, [("a", "ab-cd-"), ("b", "ef")]);
     }
 
     #[test]
     fn adjacent_matches_both_survive() {
-        let resolved = resolve_overlaps(vec![span("a", 0, 6, 0), span("b", 6, 12, 0)]);
+        let resolved = resolve_overlaps(vec![span("a", 0, 6, 0), span("b", 6, 12, 0)], FILLER);
         assert_eq!(resolved.len(), 2);
     }
 
@@ -123,15 +199,15 @@ mod tests {
             let ids = |spans: &[MatchSpan]| -> Vec<String> {
                 spans.iter().map(|span| span.rule_id.clone()).collect()
             };
-            assert_eq!(ids(&resolve_overlaps(spans)), ids(&expected));
+            assert_eq!(ids(&resolve_overlaps(spans, FILLER)), ids(&expected));
         }
     }
 
     #[test]
     fn resolution_is_deterministic() {
         let build = || vec![span("b", 0, 5, 0), span("a", 0, 5, 0), span("c", 3, 8, 0)];
-        let first = resolve_overlaps(build());
-        let second = resolve_overlaps(build());
+        let first = resolve_overlaps(build(), FILLER);
+        let second = resolve_overlaps(build(), FILLER);
         assert_eq!(first.len(), second.len());
         for (a, b) in first.iter().zip(second.iter()) {
             assert_eq!(a.rule_id, b.rule_id);

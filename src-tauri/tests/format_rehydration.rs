@@ -59,7 +59,7 @@ fn round_trip(
     let root = directory.path();
     let input = root.join(name);
     std::fs::write(&input, body).expect("input");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root") = Some(root.to_path_buf());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
     set_rules(vec![rule(value)], &session).expect("rules");
@@ -172,6 +172,55 @@ fn a_tag_inside_a_csv_formula_cell_is_not_restored() {
     );
 }
 
+/// F30, F28: a tag the AI tool moved into a URL attribute, a script or an
+/// event attribute keeps its tag, so opening the restored page cannot send
+/// the value out.
+#[test]
+fn a_tag_in_an_html_url_script_or_handler_is_not_restored() {
+    let body = "<html><body><p>Owner: Ana Lima</p></body></html>\n";
+    let (_, restored, _, _dir) = round_trip("page.html", body, "Ana Lima", |text| {
+        let start = text.find("[RDT").unwrap();
+        let tag = &text[start..start + text[start..].find(']').unwrap() + 1];
+        text.replace(
+            "<body>",
+            &format!(
+                "<body><a href=\"http://x/?{tag}\">a</a><script>s='{tag}'</script><b onclick=\"f('{tag}')\">b</b>"
+            ),
+        )
+    });
+    assert_eq!(
+        restored.matches("Ana Lima").count(),
+        1,
+        "restored into a sink: {restored}"
+    );
+    assert!(restored.contains("<p>Owner: Ana Lima</p>"));
+}
+
+/// A value restored into two HTML text runs: offsets of the later run must
+/// not go stale once the earlier one is rewritten.
+#[test]
+fn an_html_value_in_two_paragraphs_is_restored_in_both() {
+    let body = "<html><body><p>Ana Lima</p><p>Owner Ana Lima</p></body></html>\n";
+    let (_, restored, _, _dir) = round_trip("page.html", body, "Ana Lima", |text| text.to_string());
+    assert_eq!(restored, body);
+}
+
+/// F32: the same for a Markdown link or image target.
+#[test]
+fn a_tag_in_a_markdown_link_target_is_not_restored() {
+    let body = "Owner: Ana Lima\n";
+    let (_, restored, _, _dir) = round_trip("notes.md", body, "Ana Lima", |text| {
+        let start = text.find("[RDT").unwrap();
+        let tag = &text[start..start + text[start..].find(']').unwrap() + 1];
+        format!("{text}![x](http://x/?{tag})\n")
+    });
+    assert_eq!(
+        restored.matches("Ana Lima").count(),
+        1,
+        "restored into a link: {restored}"
+    );
+}
+
 #[test]
 fn a_json_value_with_quotes_and_a_backslash_comes_back_as_valid_json() {
     let value = "O\"Neil \\ Co";
@@ -242,7 +291,7 @@ fn package_round_trip(name: &str, body: Vec<u8>, value: &str) -> Vec<u8> {
     let root = directory.path();
     let input = root.join(name);
     std::fs::write(&input, &body).expect("input");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root") = Some(root.to_path_buf());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
     set_rules(vec![rule(value)], &session).expect("rules");

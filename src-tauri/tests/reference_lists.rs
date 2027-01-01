@@ -17,7 +17,7 @@ fn a_job_redacts_the_values_of_an_imported_list_with_its_label() {
     let list = root.join("staff.txt");
     std::fs::write(&list, "Ana Lima\nOmar Haddad\n").expect("list");
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root") = Some(root.to_path_buf());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
     import_reference_list_impl(

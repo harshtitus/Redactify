@@ -31,8 +31,15 @@ export function WordPage({ base64, zoom }: Props): JSX.Element {
     }).then(
       () => {
         // The preview is offline: a link in the document must not go anywhere.
-        if (wanted)
-          element.querySelectorAll("[href]").forEach((link) => link.removeAttribute("href"));
+        if (!wanted) return;
+        element.querySelectorAll("[href]").forEach((link) => link.removeAttribute("href"));
+        // F57: embedded HTML (altChunk) gets no script, origin or top
+        // navigation; setting srcdoc again reloads it under the sandbox.
+        element.querySelectorAll("iframe").forEach((frame) => {
+          const html = frame.srcdoc;
+          frame.setAttribute("sandbox", "");
+          frame.srcdoc = html;
+        });
       },
       () => {
         if (wanted) setProblem("This Word document could not be drawn.");

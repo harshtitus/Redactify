@@ -27,10 +27,11 @@ Security notes
 
 from __future__ import annotations
 
+import bisect
 import re
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Iterable, Iterator, List, Optional, Sequence, Tuple, Union
 
 import regex
@@ -174,6 +175,10 @@ def compile_rule(rule: RedactionRule) -> Optional[CompiledPattern]:
     "rejected or safely ignored, no crash, no infinite loop"). A regex rule
     whose pattern is empty is a validation error because ``re.compile('')``
     matches everywhere.
+
+    Patterns the shape check judges safe run on ``re`` with no timeout. This
+    is accepted for the Python reference/CLI engine (D-176, audit N2); the
+    shipped GUI uses the Rust engine, which has a hard backtrack limit.
 
     A syntactically invalid pattern raises ``RegexError``, which is what
     RED-REGEX-002 asserts on. A syntactically valid but backtracking-prone
@@ -445,27 +450,54 @@ def _sort_key(span: Span) -> Tuple[int, int, int, int, str]:
     )
 
 
-def resolve_overlaps(spans: Iterable[Span]) -> List[Span]:
+def resolve_overlaps(spans: Iterable[Span], text: Optional[str] = None) -> List[Span]:
     """Return a deterministic, non-overlapping selection of spans.
 
     Selection is greedy in priority order: the highest-priority span is taken,
     then the next highest that does not overlap anything already taken. The
     result is sorted by position so the caller can apply replacements in one
     left-to-right pass.
+
+    With ``text`` (F8, D-185), a span that lost is not dropped: each winner it
+    overlaps grows over the part of it no winner covers, up to the next winner.
     """
     ordered = sorted(spans, key=_sort_key)
     selected: List[Span] = []
+    losers: List[Span] = []
 
     for candidate in ordered:
         if any(
             candidate.start < taken.end and taken.start < candidate.end
             for taken in selected
         ):
+            losers.append(candidate)
             continue
         selected.append(candidate)
 
     selected.sort(key=lambda s: (s.start, s.end))
-    return selected
+    if text is None or not losers:
+        return selected
+    bounds = [[s.start, s.end] for s in selected]
+    for loser in losers:
+        # Winners never overlap, so their ends are sorted as well.
+        i = bisect.bisect_right(bounds, loser.start, key=lambda b: b[1])
+        hit = []
+        while i < len(bounds) and bounds[i][0] < loser.end:
+            hit.append(i)
+            i += 1
+        if not hit:
+            continue
+        first, last = hit[0], hit[-1]
+        floor = bounds[first - 1][1] if first > 0 else 0
+        bounds[first][0] = min(bounds[first][0], max(loser.start, floor))
+        for i in hit[:-1]:
+            bounds[i][1] = bounds[i + 1][0]
+        ceiling = bounds[last + 1][0] if last + 1 < len(bounds) else loser.end
+        bounds[last][1] = max(bounds[last][1], min(loser.end, ceiling))
+    return [
+        replace(span, start=s, end=e, text=text[s:e])
+        for span, (s, e) in zip(selected, bounds)
+    ]
 
 
 # ---------------------------------------------------------------------------

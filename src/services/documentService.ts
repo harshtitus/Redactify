@@ -23,9 +23,15 @@ import type { PagePreview } from "./regionService";
  * before anything is opened (PRD SEC-029).
  */
 export async function pickDocument(): Promise<string | null> {
+  // D-179: every path must lie in a folder the user chose, and none is
+  // accepted until one is. Rust shows the folder picker itself, so the
+  // interface cannot name a folder of its own.
+  const folder = (await getWorkFolder()) ?? (await chooseWorkFolder());
+  if (folder === null) return null;
   const selected = await openDialog({
     multiple: false,
     directory: false,
+    defaultPath: folder,
     title: "Open a document to redact",
     filters: [
       { name: FILE_FILTER_NAME, extensions: FILE_FILTER_EXTENSIONS },
@@ -35,6 +41,19 @@ export async function pickDocument(): Promise<string | null> {
 
   if (selected === null) return null;
   return Array.isArray(selected) ? (selected[0] ?? null) : selected;
+}
+
+/** The folder the user chose this session (D-179), or `null`. */
+export async function getWorkFolder(): Promise<string | null> {
+  return call<string | null>("get_work_folder");
+}
+
+/**
+ * Ask the user to choose the folder every file must lie in (D-179). Returns
+ * the folder, or `null` if they cancelled, which keeps the previous choice.
+ */
+export async function chooseWorkFolder(): Promise<string | null> {
+  return call<string | null>("choose_work_folder");
 }
 
 /**

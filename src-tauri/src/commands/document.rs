@@ -57,6 +57,9 @@ pub struct Session {
     /// Boxes the user drew (TRD 80), keyed by the document's validated path.
     /// In memory only; cleared when a document opens or closes.
     pub manual_regions: Mutex<std::collections::HashMap<String, Vec<crate::models::Region>>>,
+    /// The boxes each job applied, keyed by the absolute path of its output,
+    /// so "Verify Redaction" re-runs the same box check (F34).
+    pub written_regions: Mutex<std::collections::HashMap<String, Vec<crate::models::Region>>>,
     /// The redacted result the user is viewing (D-150): its extension and
     /// bytes. In memory only; cleared when a document opens or closes.
     pub redacted_preview: Mutex<Option<(u64, String, Vec<u8>)>>,
@@ -170,6 +173,68 @@ pub fn open_document_impl(path: &str, session: &Session) -> Result<OpenDocument>
 ///
 /// Recovery files are not deleted: the requirement says they are not removed
 /// automatically.
+impl Session {
+    /// A session whose folder is already chosen (D-179), for callers that
+    /// run in-process rather than over IPC: the examples and the tests.
+    pub fn with_folder(folder: PathBuf) -> Self {
+        let session = Self::default();
+        if let Ok(mut root) = session.allowed_root.lock() {
+            *root = Some(folder);
+        }
+        session
+    }
+
+    /// A session whose chosen folder is the system temp folder, where every
+    /// test's files live.
+    #[cfg(test)]
+    pub fn in_temp() -> Self {
+        Self::with_folder(std::env::temp_dir())
+    }
+}
+
+/// Tauri command: let the user choose the folder every path must lie in
+/// (D-179). The native dialog runs here, not in the webview, so the webview
+/// cannot name a folder of its own. Returns the folder, or `None` when the
+/// user cancels, which leaves the previous choice in place.
+#[tauri::command]
+pub async fn choose_work_folder(
+    app: tauri::AppHandle,
+    session: State<'_, Session>,
+) -> std::result::Result<Option<String>, crate::error::ErrorPayload> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let folder = picked
+        .into_path()
+        .map_err(|_| crate::error::ErrorPayload::from(RedactifyError::PathNotPermitted))?;
+    set_work_folder_impl(&folder, &session).map_err(Into::into)
+}
+
+/// Record the chosen folder, resolved.
+pub fn set_work_folder_impl(folder: &std::path::Path, session: &Session) -> Result<Option<String>> {
+    let folder = dunce::canonicalize(folder).map_err(|_| RedactifyError::PathNotPermitted)?;
+    if !folder.is_dir() {
+        return Err(RedactifyError::PathNotPermitted);
+    }
+    *session
+        .allowed_root
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)? = Some(folder.clone());
+    Ok(Some(folder.to_string_lossy().into_owned()))
+}
+
+/// Tauri command: the folder chosen this session, if any (D-179).
+#[tauri::command]
+pub fn get_work_folder(
+    session: State<'_, Session>,
+) -> std::result::Result<Option<String>, crate::error::ErrorPayload> {
+    Ok(
+        crate::commands::session_root(&session)?
+            .map(|folder| folder.to_string_lossy().into_owned()),
+    )
+}
+
 #[tauri::command]
 pub fn close_document(
     session: State<'_, Session>,
@@ -420,7 +485,7 @@ mod dev28_masked_preview {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let path = directory.path().join("note.txt");
         std::fs::write(&path, body).expect("written");
-        let session = Session::default();
+        let session = Session::in_temp();
         open_document_impl(&path.to_string_lossy(), &session).expect("opens");
         (session, directory, path)
     }
@@ -515,7 +580,7 @@ mod dev28_masked_preview {
             crate::formats::test_support::MINIMAL_DOCUMENT,
             &[],
         );
-        let session = Session::default();
+        let session = Session::in_temp();
         open_document_impl(&path.to_string_lossy(), &session).expect("opens");
         use base64::Engine;
         let sent = base64::engine::general_purpose::STANDARD
@@ -526,7 +591,7 @@ mod dev28_masked_preview {
 
     #[test]
     fn original_docx_refuses_other_formats_and_no_document() {
-        assert!(read_original_docx_impl(&Session::default()).is_err());
+        assert!(read_original_docx_impl(&Session::in_temp()).is_err());
         let (session, _dir, _) = open(BODY);
         assert!(matches!(
             read_original_docx_impl(&session),

@@ -71,6 +71,16 @@ pub fn verify_redaction_impl(
         true,
         &cancel,
     )?;
+    let mut report = report;
+    // F34: the boxes the job that wrote this output applied, checked again.
+    let regions = session
+        .written_regions
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?
+        .get(&resolved.to_string_lossy().to_string())
+        .cloned()
+        .unwrap_or_default();
+    crate::formats::regions::add_output_check(&mut report, &resolved, &regions)?;
     job.complete();
     Ok(report)
 }
@@ -106,6 +116,39 @@ mod tests {
         let report = crate::verification::verify_output(&path, &[rule], &[]).expect("verify");
         assert!(!report.passed);
         assert_eq!(report.remaining_matches, 1);
+    }
+
+    /// F34: re-verifying an output re-runs the drawn-box check the job ran,
+    /// so a box that still holds content cannot turn into a pass.
+    #[test]
+    fn re_verifying_keeps_the_drawn_box_check() {
+        let dir = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+        let path = dir.path().join("out.png");
+        image::RgbImage::from_pixel(20, 20, image::Rgb([255, 255, 255]))
+            .save(&path)
+            .unwrap();
+        let session = Session::in_temp();
+        let key =
+            crate::commands::validate_path(&path.to_string_lossy(), Some(&std::env::temp_dir()))
+                .unwrap()
+                .to_string_lossy()
+                .to_string();
+        let region = crate::models::Region {
+            page: 1,
+            x: 0.0,
+            y: 0.0,
+            width: 0.5,
+            height: 0.5,
+        };
+        session
+            .written_regions
+            .lock()
+            .unwrap()
+            .insert(key, vec![region]);
+
+        let report = verify_redaction_impl(&path.to_string_lossy(), "job-f34", &session)
+            .expect("verify runs");
+        assert!(!report.passed, "{report:?}");
     }
 
     fn rule(pattern: &str) -> RedactionRule {

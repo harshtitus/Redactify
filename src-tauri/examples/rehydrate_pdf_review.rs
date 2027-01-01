@@ -56,7 +56,13 @@ fn main() {
     let returned = out_dir.join("returned.pdf");
     let restored = out_dir.join("restored.pdf");
 
-    let session = Session::default();
+    // D-179: the repository root is the chosen folder (inputs and out_review/).
+    let session = Session::with_folder(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("the repository root")
+            .to_path_buf(),
+    );
     set_rules(
         vec![rule("rule-1", "total"), rule("rule-2", "proposal")],
         &session,

@@ -94,7 +94,7 @@ flowchart TB
         CmdL["commands/*<br/>thin wrappers over *_impl fns<br/>path + permission validation, ErrorPayload mapping"]
         Sess[("Session (in memory)<br/>open document · active rules · custom presets<br/>cancel tokens · job registry")]
         SvcL["service.rs<br/>re-exports *_impl under command names<br/>(same entry point for tests and examples)"]
-        Pipe["engine::pipeline::run_pipeline<br/>load → detect type → adapter → extract → match →<br/>resolve overlaps → apply → sanitise metadata → write → verify"]
+        Pipe["engine::pipeline::run_pipeline<br/>load → detect type → adapter → extract → match →<br/>resolve overlaps → apply → sanitise metadata → write →<br/>rasterise PDF pages with a drawn box (D-181) → verify"]
         Eng["engine/<br/>matcher · normalize · overlap · replacement<br/>candidates · labelling · residual · semantic"]
         Fmt["formats/ adapters<br/>pdf · docx · xlsx · pptx · text · csv · json<br/>markdown · html · image"]
         OCR["formats/ocr.rs, ocr_detect.rs<br/>PP-OCRv6 tiny + ocrs on rten, bundled models<br/>(Cargo feature ocr, default on)"]
@@ -192,6 +192,7 @@ service function correspond one to one.
 | Operation (`commands::<module>::<name>_impl`; re-exported by `service::` where marked *) | Tauri command | TRD 1.4 |
 |---|---|---|
 | `open_document`*, `close_document`*, `analyse_document`*, `get_document_preview`* | same | 8, 12, 61 |
+| `choose_work_folder`, `get_work_folder` | same | 61, D-179 |
 | `scan_candidates` | same | 3.3.1, 17 |
 | `add_rule`*, `validate_rule`*, `set_rules`*, `list_rules`*, `suggest_label` | same | 13, 13.1 |
 | `load_presets`*, `open_presets_folder`, `save_custom_preset`*, `list_custom_presets`*, `delete_custom_preset`, `rename_custom_preset`, `import_custom_preset`, `export_custom_preset` | same | 57, 59, 60 |
@@ -206,7 +207,7 @@ service function correspond one to one.
 | `read_original_docx`*, `build_redacted_preview`*, `render_redacted_page`* | same | D-150 (IPC_SPEC) |
 | `set_manual_regions`*, `clear_manual_regions`*, `render_page_preview`* | same | D-143 (IPC_SPEC) |
 
-These 49 commands are the whole IPC surface (TRD 1.4 §8, `lib.rs` `generate_handler!`). The 1.3 conceptual
+These 51 commands are the whole IPC surface (TRD 1.4 §8, `lib.rs` `generate_handler!`). The 1.3 conceptual
 commands (`generate_placeholders`, `import_ai_modified_document`,
 `restore_ai_modified_document` and the rest) were never registered; TRD 1.4 §10
 maps them to the shipped commands.

@@ -32,7 +32,13 @@ fn main() {
     let rcpt = env("REDACTIFY_RCPT");
     let password = env("REDACTIFY_PASSWORD");
     let output = env("REDACTIFY_OUT");
-    let session = Session::default();
+    // D-179: the repository root is the chosen folder (inputs and out_review/).
+    let session = Session::with_folder(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("the repository root")
+            .to_path_buf(),
+    );
 
     match restore_document(
         RestoreRequest {

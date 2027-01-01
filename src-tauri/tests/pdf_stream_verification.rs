@@ -90,7 +90,7 @@ fn verify(filters: &[&str], content: Vec<u8>) -> VerificationReport {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("in.pdf");
     build(&input, filters, content);
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().unwrap() = Some(dir.path().to_path_buf());
     open_document(input.to_str().unwrap(), &session).unwrap();
     set_rules(

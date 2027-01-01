@@ -11,7 +11,8 @@ import { WordPage } from "./WordPage";
 
 vi.mock("docx-preview", () => ({
   renderAsync: vi.fn(async (_data: unknown, element: HTMLElement) => {
-    element.innerHTML = '<p><a href="https://example.invalid/x">link</a></p>';
+    element.innerHTML =
+      '<p><a href="https://example.invalid/x">link</a></p><iframe srcdoc="<a href=x>y</a>"></iframe>';
   }),
 }));
 
@@ -20,5 +21,13 @@ describe("WordPage", () => {
     render(<WordPage base64="AA==" zoom={1} />);
     await act(async () => {});
     expect(screen.getByText("link")).not.toHaveAttribute("href");
+  });
+
+  // F57: embedded HTML (altChunk) runs with no script, origin or top navigation.
+  it("sandboxes every embedded HTML frame", async () => {
+    const { container } = render(<WordPage base64="AA==" zoom={1} />);
+    await act(async () => {});
+    const frame = container.querySelector("iframe");
+    expect(frame).toHaveAttribute("sandbox", "");
   });
 });

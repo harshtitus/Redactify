@@ -40,6 +40,10 @@ pub struct HtmlAdapter {
     text: String,
     sanitize_scripts: bool,
     sanitize_comments: bool,
+    /// `(original start, length change)` of every run rewritten since open.
+    /// A segment id is a start offset in the text as opened, so a later run
+    /// is found by adding the changes made before it.
+    shifts: Vec<(usize, isize)>,
 }
 
 impl HtmlAdapter {
@@ -50,6 +54,7 @@ impl HtmlAdapter {
             text: String::new(),
             sanitize_scripts: false,
             sanitize_comments: false,
+            shifts: Vec::new(),
         })
     }
 
@@ -277,9 +282,11 @@ impl TokenSink for SpanSink<'_> {
                 let start = self.position();
                 let bytes = self.source.as_bytes();
                 let body_start = start + 4;
-                let body_end = body_start + comment.len();
+                // F27: the body ends where its closing marker is, not after its
+                // decoded length, which CRLF shortens.
+                let (body_end, close) = comment_close(self.source, start);
 
-                if body_end <= bytes.len() {
+                if body_start <= body_end && body_end <= bytes.len() {
                     let content = comment.to_string();
                     if !content.trim().is_empty() {
                         self.push(Run {
@@ -291,11 +298,6 @@ impl TokenSink for SpanSink<'_> {
                     }
                 }
 
-                // Skip past the closing `-->`.
-                let close = self.source[start..]
-                    .find("-->")
-                    .map(|offset| start + offset + 3)
-                    .unwrap_or(bytes.len());
                 self.advance_to(close);
             }
 
@@ -566,6 +568,7 @@ impl DocumentAdapter for HtmlAdapter {
 
     fn open(&mut self) -> Result<()> {
         self.text = std::fs::read_to_string(&self.path)?;
+        self.shifts.clear();
         let lower = self.text.to_ascii_lowercase();
         if !lower.contains("<html") && !lower.contains("<!doctype") && !lower.contains("<body") {
             return Err(RedactifyError::CorruptedDocument);
@@ -598,6 +601,16 @@ impl DocumentAdapter for HtmlAdapter {
             .strip_prefix('h')
             .and_then(|value| value.parse().ok())
             .ok_or(RedactifyError::InvalidDocument)?;
+        let original = start;
+        let moved: isize = self
+            .shifts
+            .iter()
+            .filter(|(at, _)| *at < original)
+            .map(|(_, delta)| delta)
+            .sum();
+        let start = start
+            .checked_add_signed(moved)
+            .ok_or(RedactifyError::InvalidDocument)?;
 
         // Re-locate the run by its start offset. The end offset is taken from
         // the freshly parsed document rather than from a stored length, so a
@@ -623,18 +636,17 @@ impl DocumentAdapter for HtmlAdapter {
         rebuilt.push_str(&self.text[..run.start]);
         rebuilt.push_str(&encoded);
         rebuilt.push_str(&self.text[run.end..]);
+        self.shifts.push((
+            original,
+            encoded.len() as isize - (run.end - run.start) as isize,
+        ));
         self.text = rebuilt;
         Ok(())
     }
 
     fn sanitize_metadata(&mut self) -> Result<()> {
         if self.sanitize_comments {
-            while let (Some(open), Some(close)) = (self.text.find("<!--"), self.text.find("-->")) {
-                if close < open {
-                    break;
-                }
-                self.text.replace_range(open..close + 3, "");
-            }
+            self.text = remove_comments(&self.text);
         }
         if self.sanitize_scripts {
             for tag in ["script", "style"] {
@@ -728,6 +740,43 @@ impl DocumentAdapter for HtmlAdapter {
         }
         warnings
     }
+}
+
+/// Where the comment opened by the `<!--` at `open` ends: the start of its
+/// closing `-->` or `--!>`, and the byte after it. `<!-->` and `<!--->` close
+/// at once, and an unclosed comment runs to the end (WHATWG HTML §13.2.5.43).
+fn comment_close(text: &str, open: usize) -> (usize, usize) {
+    let body = open + 4;
+    if text[body.min(text.len())..].starts_with('>') {
+        return (body, body + 1);
+    }
+    if text[body.min(text.len())..].starts_with("->") {
+        return (body, body + 2);
+    }
+    let rest = &text[body.min(text.len())..];
+    let plain = rest.find("-->").map(|at| (at, 3));
+    let bang = rest.find("--!>").map(|at| (at, 4));
+    match (plain, bang) {
+        (Some(a), Some(b)) => {
+            let (at, len) = if a.0 <= b.0 { a } else { b };
+            (body + at, body + at + len)
+        }
+        (Some((at, len)), None) | (None, Some((at, len))) => (body + at, body + at + len),
+        (None, None) => (text.len(), text.len()),
+    }
+}
+
+/// `text` without its comments. A `-->` outside a comment is prose and stays.
+fn remove_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut from = 0;
+    while let Some(offset) = text[from..].find("<!--") {
+        let open = from + offset;
+        out.push_str(&text[from..open]);
+        from = comment_close(text, open).1;
+    }
+    out.push_str(&text[from..]);
+    out
 }
 
 #[cfg(test)]
@@ -962,6 +1011,27 @@ mod tests {
         let content = content_of(html);
 
         assert!(content.contains("123-45-6789"));
+    }
+
+    /// F27: in a CRLF file the span must cover the whole comment body, not its
+    /// shorter decoded length.
+    #[test]
+    fn a_crlf_comment_span_covers_the_whole_body() {
+        let html = "<html><body><!-- a\r\nb\r\nSSN 123-45-6789 --><p>x</p></body></html>";
+        let runs = HtmlAdapter::collect(html);
+        let run = runs
+            .iter()
+            .find(|run| run.kind == "comment")
+            .expect("comment run");
+        assert_eq!(&html[run.start..run.end], " a\r\nb\r\nSSN 123-45-6789 ");
+    }
+
+    /// F10: every comment goes, even after a stray `-->` in prose or one that
+    /// ends with `--!>`.
+    #[test]
+    fn every_comment_is_removed() {
+        let html = "<p>a --> b</p><!-- one --><p>c</p><!-- two --!><p>d</p><!-->e";
+        assert_eq!(remove_comments(html), "<p>a --> b</p><p>c</p><p>d</p>e");
     }
 
     #[test]

@@ -37,7 +37,7 @@ fn reversible_job() -> (tempfile::TempDir, std::path::PathBuf, Session) {
     let input = root.join("notes.txt");
     std::fs::write(&input, "The access key is hunter2 today.\n").expect("write the input");
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root mutex") = Some(root.clone());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
     set_rules(vec![rule("hunter2")], &session).expect("set rules");

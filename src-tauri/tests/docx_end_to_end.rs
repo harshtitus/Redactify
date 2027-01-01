@@ -65,7 +65,12 @@ fn reference_docx() -> PathBuf {
         "{} is not the reference document",
         path.display()
     );
-    path
+    // D-179: test sessions choose the temp folder, so run on a verified copy.
+    let folder = std::env::temp_dir().join(format!("redactify-docx-e2e-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a temp folder");
+    let copy = folder.join(format!("test-{:?}.docx", std::thread::current().id()));
+    std::fs::write(&copy, &bytes).expect("a copy of test.docx");
+    copy
 }
 fn members(path: &Path) -> Vec<(String, Vec<u8>)> {
     let file = std::fs::File::open(path).expect("the package opens");
@@ -232,7 +237,7 @@ fn an_empty_label_prefix_yields_the_short_tag_in_a_docx_job() {
         "<w:document><w:body><w:p><w:r><w:t>proposal total</w:t></w:r></w:p></w:body></w:document>",
     );
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_rules(
         vec![rule("rule-1", "proposal"), rule("rule-2", "total")],
         &session,
@@ -366,7 +371,7 @@ fn declared_size(props: &str) -> Option<u32> {
 /// rules (`total`, `proposal`), `Labelled { prefix: "RDT" }`, reversible,
 /// and write the output to `output`.
 fn run_labelled_job(input: &Path, output: &Path) -> redactify_lib::service::RedactionResponse {
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_rules(
         vec![rule("rule-1", "total"), rule("rule-2", "proposal")],
         &session,
@@ -577,7 +582,7 @@ fn a_labelled_reversible_docx_job_is_well_formed_and_round_trips() {
     let container = output.with_extension("docx.rcpt");
     assert!(container.is_file(), "expected {}", container.display());
     let restored = directory.path().join("restored.docx");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     restore_document(
         RestoreRequest {
             redacted_path: output.to_string_lossy().to_string(),

@@ -15,7 +15,7 @@
 //! marker is not an error. A marker that names a different job blocks the
 //! rehydration. A restore removes the marker from its output.
 
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
 use crate::error::{RedactifyError, Result};
@@ -157,10 +157,9 @@ fn members(path: &Path) -> Result<Vec<(String, Vec<u8>)>> {
             .name()
             .map_err(|_| RedactifyError::CorruptedDocument)?
             .to_string();
-        let mut bytes = Vec::new();
-        entry
-            .read_to_end(&mut bytes)
-            .map_err(|_| RedactifyError::CorruptedDocument)?;
+        // Bounded (F56): every member is decompressed here, so a bomb must
+        // stop at the limit instead of exhausting memory.
+        let bytes = crate::formats::read_member_bounded(&mut entry)?;
         out.push((name, bytes));
     }
     Ok(out)

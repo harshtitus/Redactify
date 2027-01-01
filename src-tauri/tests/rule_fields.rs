@@ -43,7 +43,7 @@ fn malformed_optional_fields_are_refused_on_every_path() {
     ];
     for bad in cases {
         assert!(!validate_rule_impl(&bad).valid, "{}", bad.id);
-        let session = Session::default();
+        let session = Session::with_folder(std::env::temp_dir());
         assert!(add_rule_impl(bad.clone(), &session).is_err(), "{}", bad.id);
         assert!(
             set_rules_impl(vec![bad.clone()], &session).is_err(),
@@ -70,7 +70,7 @@ fn a_custom_rules_validator_sets_the_match_confidence() {
         "Card 4111 1111 1111 1111 and 4111 1111 1111 1112.\n",
     )
     .expect("input");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root") = Some(directory.path().to_path_buf());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
     set_rules_impl(

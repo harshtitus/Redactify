@@ -104,7 +104,7 @@ fn member_text(path: &Path, name: &str) -> String {
 /// Redact `input` into `output` with `rules`, reversibly and labelled, and
 /// return the recovery container the job wrote beside it.
 fn redact_reversibly(input: &Path, output: &Path, rules: Vec<RedactionRule>) -> std::path::PathBuf {
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_rules(rules, &session).expect("the rules are accepted");
 
     let response = apply_redactions(
@@ -134,7 +134,7 @@ fn redact_reversibly(input: &Path, output: &Path, rules: Vec<RedactionRule>) -> 
 
 /// Restore `redacted` from `container` into `restored`.
 fn restore(redacted: &Path, container: &Path, restored: &Path) -> usize {
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     restore_document(
         RestoreRequest {
             redacted_path: redacted.to_string_lossy().to_string(),

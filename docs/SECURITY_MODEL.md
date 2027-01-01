@@ -32,7 +32,7 @@ operations (spec §3.2). All sensitive processing occurs in Rust.
 | Control | Implementation | Verified by |
 |---|---|---|
 | Least-privilege capability | `capabilities/default.json` grants `core:default`, window set-title/close and the dialog plugin only. No shell, http, process or filesystem permission is granted. | Python source_review capability review; `tauri build` schema validation |
-| Exposed command surface | Only the 49 commands listed in `src-tauri/src/lib.rs::run()` (`generate_handler!`; TRD 1.4 §8). | `lib.rs` review |
+| Exposed command surface | Only the 51 commands listed in `src-tauri/src/lib.rs::run()` (`generate_handler!`; TRD 1.4 §8). | `lib.rs` review |
 | Frontend input re-validated in Rust | Every command re-validates paths and payloads; `validate_path` runs again on each call. | `commands::tests::rejects_traversal`, `rejects_nul_byte`, `rejects_path_outside_root` |
 | No arbitrary shell execution | The backend starts one program: the system's file manager, by its full path, with the presets folder as its only argument (`open_presets_folder`, D-172). React sends no path or argument, and no shell is used. | `commands::rules::presets_folder` test; the line carries a `source-review: justified` marker the owner approved (2026-12-22) |
 | Restrictive CSP | `tauri.conf.json` sets `default-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'`. Prototype pollution is mitigated by `freezePrototype: true`. No `dangerousDisableAssetCspModification`. | Source review; config review |
@@ -42,7 +42,7 @@ operations (spec §3.2). All sensitive processing occurs in Rust.
 
 | Control | Implementation | Verified by |
 |---|---|---|
-| Path validation | `commands::validate_path` / `validate_output_path` reject `..` traversal components and NUL bytes. They also reject paths outside `session.allowed_root` when one is set, but only tests set it: **the shipped app does not confine paths to a folder** (STATUS "Known faults", 9). | `commands::tests` |
+| Path validation | `commands::validate_path` / `validate_output_path` reject `..` traversal components and NUL bytes. They also refuse every path outside the folder the user chose in the native picker (`choose_work_folder`, held in `session.allowed_root`), and every path at all until one is chosen (D-179). Reference list import, preset import and export go through the same check. | `commands::tests`, `commands::rules`, `commands::reference` |
 | No unintended overwrite | Output paths are validated separately; writing over the open input document is refused. | `engine::pipeline::tests::writing_over_the_input_is_refused` |
 | Temporary files | Created through `tempfile`; the storage layer removes them on drop. | `storage::tests::temp_file_is_removed_on_drop` |
 | File signature validation | Detection uses leading-byte signatures, not extensions alone (PRD 5.2). | `formats::text::tests::rejects_binary_content`; registry tests |
@@ -187,7 +187,7 @@ the commands in `README.md`.
 
 The complete attack surface is:
 
-- 49 Tauri commands (`src-tauri/src/lib.rs`);
+- 51 Tauri commands (`src-tauri/src/lib.rs`);
 - the document parsers for TXT, CSV, JSON, Markdown, HTML, PDF, DOCX, XLSX,
   PPTX, TIFF, JPEG, PNG;
 - the `.rcpt` recovery container parser;

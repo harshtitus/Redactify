@@ -26,9 +26,10 @@ before you share a file.
 
 - **Redaction finds what the rules match.** Verification confirms no rule still
   matches the output. It cannot find sensitive data no rule describes.
-- **Drawn boxes** work for PDF and images, in irreversible jobs only. Vector
-  drawings under a box stay in the file, covered. Text touching a box edge may
-  be removed with it. Boxes are not saved between sessions.
+- **Drawn boxes** work for PDF and images, in irreversible jobs only. A PDF
+  page with a box is saved as a picture of itself, so its text can no longer be
+  selected or searched. Text touching a box edge may be removed with it. Boxes
+  are not saved between sessions.
 - **Images** can only be redacted irreversibly. A reversible job that paints a
   value out of a scanned PDF page keeps an encrypted copy of the whole original
   page in the recovery file, so that file can be large; a job whose recovery

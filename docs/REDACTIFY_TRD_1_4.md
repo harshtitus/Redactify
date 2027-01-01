@@ -1024,13 +1024,15 @@ update_application_settings
 ```
 
 **Registered commands (normative).** The application registers exactly the
-following 49 commands (`src-tauri/src/lib.rs`, `generate_handler!`). No other
+following 51 commands (`src-tauri/src/lib.rs`, `generate_handler!`). No other
 command is reachable from the frontend. `docs/IPC_SPEC.md` gives the request and
 response shapes.
 
 | Module (`commands::`) | Command | Purpose | Section |
 |---|---|---|---|
-| `document` | `open_document` | Validate and open the user-selected document. It shall set the authorised root; it does not yet (STATUS "Known faults", 9) | 61 |
+| `document` | `open_document` | Validate and open the user-selected document. Its path must lie in the work folder the user chose (D-179) | 61 |
+| `document` | `choose_work_folder` | Show the native folder picker and set the chosen folder as the authorised root; every path is refused until one is chosen (D-179) | 61 |
+| `document` | `get_work_folder` | The chosen work folder, or none (D-179) | 61 |
 | `document` | `close_document` | Close the document and clear session state | 7 |
 | `document` | `analyse_document` | Report format, size and inspectable content | 11, 37.4 |
 | `document` | `get_document_preview` | Segment text for the preview. For the open source document every match of the active rules and every scanned candidate value is masked with `•` (D-87); undetected text is plain. Other paths (redacted outputs) are shown as written | 12 |
@@ -1455,6 +1457,8 @@ The engine shall support:
 
 The matching engine must operate on normalized content while retaining mappings to original document coordinates.
 
+Normalisation is NFC. In addition, soft hyphens (U+00AD), zero-width characters (U+200B to U+200D, U+2060, U+FEFF) are ignored, and no-break and fixed-width spaces (U+00A0, U+2000 to U+200A, U+202F, U+205F, U+3000) are read as a space, so none of them can hide a value from a rule. A match still maps to the original bytes (`engine/normalize.rs`, F23).
+
 **Current behaviour** (`engine/matcher.rs`). A job compiles its rules once, as a `CompiledRules` set, and reuses them for every segment, every verification input and every residual-risk check; each rule is compiled on first use, in rule order, so an invalid rule fails at the same point as before. The set belongs to the job and is dropped with it: there is no process-wide cache, because compiled literals hold rule values, including reference-list values (59.6). A literal or phrase rule that is case-sensitive, not whole-word, has no value group and is at most `MAX_PATTERN_LEN` bytes, which includes every reference-list rule, is found by one Aho-Corasick automaton (`aho-corasick` 1.1, contiguous NFA, standard match kind, overlapping search) in a single pass over the segment. Each such rule then keeps its own leftmost non-overlapping occurrences, which is what its escaped regex would have found, and widens them to whole words as before. Spans are produced in rule order, so overlap resolution (18) receives the same input as before. Every other rule runs as its own regex. Case-insensitive literals stay on the regex path because the automaton folds ASCII case only, while the rule engine folds Unicode case. Measured on `test.docx` (235 segments, 35 preset rules) by `examples/bench_matching.rs`, matching takes 6.0 s with no reference list when every rule is recompiled for every segment, and 0.11 s with the compiled set. With 100 000 reference values it takes 714 s with per-segment compiling, 6.6 s with the compiled set alone, and 1.35 s with the automaton. The output is identical on every path.
 
 # 17. Match Result Model
@@ -1540,6 +1544,8 @@ Selected:
 John Smith
 ```
 The engine shall not apply multiple replacement operations to the same region.
+
+A match that loses to a partly overlapping winner is not dropped: the winner is extended over the part of it no other winner covers, up to the next winner, and keeps its own rule (D-185). Nothing a rule matched is left in the output.
 
 # 19. Regular Expression Security
 User-provided regular expressions can cause resource exhaustion.
@@ -2062,6 +2068,13 @@ documents. The decoded image is otherwise not altered: the preprocessing stage (
 adjustment, noise reduction) is deferred (DEF-7). OCR honours the job's
 `CancelToken` (`recognise_with_cancel`). The single switch is `Settings.ocr_enabled`
 (56).
+
+A transparent image is composited onto white before it is read, as a viewer
+shows it (F29). On a PDF page that is not treated as a scan (29), placed images
+are not read by default; a `GENERAL` warning names those pages, and verification
+still passes. The format option `pdf_ocr_all_pages` (Settings, **PDF: run OCR on
+every page**, off by default) sends every page that places an image to OCR
+(D-180).
 
 **Current behaviour (D-122).** No preprocessing step runs. Deskew and upscaling were built and measured on the generated OCR word image (`formats::ocr::test_support`): the engine already reads the clean word, the word at a quarter size and the word rotated up to 12 degrees, while the preprocessing found nothing more and lost the word in three cases. The code was removed; preprocessing stays deferred (DEF-7) until a real scanned sample shows a read the engine misses.
 
@@ -4949,8 +4962,12 @@ same way.
 5. PDF: every text-showing operation whose glyph box intersects a region is
    removed from the page content as `blank` mode does; the pixels of every raster
    image inside a region are painted black and the image re-encoded; an opaque
-   black rectangle is then drawn over the region. Vector drawings under a region
-   are covered by the rectangle but not removed.
+   black rectangle is then drawn over the region. After the output is written,
+   every page that has a region is replaced by a picture of itself, drawn by
+   PDFium at 200 dpi, and the page's text, annotations and old content are
+   removed, so vector drawings, inline images and images inside forms under a
+   region do not survive (D-181). Text on such a page can no longer be selected
+   or searched. Without PDFium the job fails.
 6. Standalone image: every pixel inside a region is painted black and the image
    re-encoded in its own format with embedded metadata dropped, as an image job
    does.
@@ -4972,14 +4989,19 @@ After writing, the output is read again (69).
   raster pixel inside a region is black. A failure is `VerificationFailed`.
 - Image: every pixel inside a region is black.
 - The report carries a `NOTICE` for every PDF page that has a region, naming the
-  page and saying that a drawing under the region is covered but not removed. The
-  notice never repeats content.
+  page and saying that the page was replaced by a picture of itself, so its text
+  can no longer be selected or searched (D-181). The notice never repeats content.
+- A region is placed in the page as displayed: the crop box (direct, by
+  reference or with reversed corners) clipped to the media box. Removal and this
+  check use the same box (F7, F44).
+- **Verify Redaction** on an output the session wrote with regions runs this
+  check again, so re-verifying cannot drop it (F34).
 - Verification cannot find sensitive content outside the regions and outside the
   rules, as for every job.
 
 ## 80.7. Out of scope
 
-Reversible regions, regions in DOCX, PPTX or XLSX, vector-path removal, undo
+Reversible regions, regions in DOCX, PPTX or XLSX, undo
 history kept on disk, saving a region set between sessions, and drawing by
 keyboard.
 

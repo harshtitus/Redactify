@@ -80,7 +80,13 @@ fn main() {
         })
         .collect();
 
-    let session = Session::default();
+    // D-179: the repository root is the chosen folder (inputs and out_review/).
+    let session = Session::with_folder(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("the repository root")
+            .to_path_buf(),
+    );
     set_rules(rules, &session).expect("the rules are accepted");
 
     // The request App.tsx builds for an explicit labelled mode. The

@@ -32,7 +32,6 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::io::Read as _;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -140,6 +139,9 @@ struct FontCodes {
     text: BTreeMap<u32, String>,
     /// The code that draws a piece of text, for writing it back.
     code: BTreeMap<String, u32>,
+    /// F37: codes the font names a glyph with no known character; they read
+    /// as U+FFFD, not Latin-1.
+    unread: std::collections::BTreeSet<u32>,
 }
 
 impl FontCodes {
@@ -154,8 +156,17 @@ impl FontCodes {
             let mut one = lopdf::Dictionary::new();
             one.set("Type", "Font");
             one.set("Encoding", encoding.clone());
+            let named = difference_codes(document, encoding);
             if let Ok(encoding) = one.get_font_encoding_with_limit(document, limit as usize) {
                 for byte in 0..=u8::MAX {
+                    // F37: lopdf drops a glyph name it does not know, so the
+                    // code would fall back to the base encoding's letter.
+                    let known = matches!(&encoding,
+                        lopdf::Encoding::Differences(d) if d.map.contains_key(&byte));
+                    if named.contains(&byte) && !known {
+                        codes.unread.insert(byte.into());
+                        continue;
+                    }
                     // A base encoding differs from ASCII only in its quote
                     // marks; a rule is written with the ASCII ones.
                     let renamed = match &encoding {
@@ -165,6 +176,9 @@ impl FontCodes {
                     if renamed || !byte.is_ascii() {
                         let text = encoding.bytes_to_string(&[byte]).unwrap_or_default();
                         codes.insert(byte.into(), &text);
+                        if renamed && !codes.text.contains_key(&byte.into()) {
+                            codes.unread.insert(byte.into());
+                        }
                     }
                 }
             }
@@ -178,6 +192,11 @@ impl FontCodes {
                 let highest = if codes.composite { 0xFFFF } else { 0xFF };
                 for (code, text) in read_unicode_map(&decoded.bytes, highest) {
                     codes.insert(code, &text);
+                    if codes.text.contains_key(&code) {
+                        codes.unread.remove(&code);
+                    } else if text.contains('\u{FFFD}') {
+                        codes.unread.insert(code);
+                    }
                 }
             }
         }
@@ -251,6 +270,34 @@ impl FontCodes {
     }
 }
 
+/// The codes a font's `/Encoding` `/Differences` array gives a glyph name.
+fn difference_codes(document: &Document, encoding: &Object) -> std::collections::BTreeSet<u8> {
+    let mut codes = std::collections::BTreeSet::new();
+    let Ok((_, Object::Dictionary(dictionary))) = document.dereference(encoding) else {
+        return codes;
+    };
+    let Ok(differences) = dictionary.get(b"Differences") else {
+        return codes;
+    };
+    let Ok((_, Object::Array(items))) = document.dereference(differences) else {
+        return codes;
+    };
+    let mut next: Option<i64> = None;
+    for item in items {
+        match document.dereference(item).map(|(_, object)| object) {
+            Ok(Object::Integer(code)) => next = Some(*code),
+            Ok(Object::Name(_)) => {
+                if let Some(code) = next.filter(|code| (0..=255).contains(code)) {
+                    codes.insert(code as u8);
+                }
+                next = next.map(|code| code + 1);
+            }
+            _ => {}
+        }
+    }
+    codes
+}
+
 /// The entries of a `/ToUnicode` map for codes up to `highest` (ISO 32000-1,
 /// 9.10.3).
 ///
@@ -259,7 +306,9 @@ impl FontCodes {
 fn read_unicode_map(data: &[u8], highest: u32) -> Vec<(u32, String)> {
     let text_of = |units: &[u16]| String::from_utf16_lossy(units);
     let value = |bytes: &[u8]| bytes.iter().fold(0u32, |all, b| (all << 8) | u32::from(*b));
-    let mut entries = Vec::new();
+    // F45: one entry per code, the last one read, so repeated ranges cannot
+    // grow the map past the number of codes.
+    let mut entries: BTreeMap<u32, String> = BTreeMap::new();
     // The strings of the entry being read, how many codes begin one (one in
     // `bfchar`, two in `bfrange`, none outside both), and how many targets of
     // an array were taken.
@@ -288,18 +337,23 @@ fn read_unicode_map(data: &[u8], highest: u32) -> Vec<(u32, String)> {
                 if leading == 0 {
                     continue;
                 }
-                let mut units: Vec<u16> = bytes.chunks(2).map(|pair| value(pair) as u16).collect();
+                // A destination is at most 512 bytes (ISO 32000-1, 9.10.3).
+                let mut units: Vec<u16> = bytes
+                    .chunks(2)
+                    .take(256)
+                    .map(|pair| value(pair) as u16)
+                    .collect();
                 let first = value(&pending[0]);
                 let last = value(&pending[leading - 1]).min(highest);
                 if in_array {
                     if first.saturating_add(taken) <= last {
-                        entries.push((first + taken, text_of(&units)));
+                        entries.insert(first + taken, text_of(&units));
                     }
                     taken += 1;
                     continue;
                 }
                 for code in first..=last {
-                    entries.push((code, text_of(&units)));
+                    entries.insert(code, text_of(&units));
                     if let Some(unit) = units.last_mut() {
                         *unit = unit.wrapping_add(1);
                     }
@@ -332,7 +386,7 @@ fn read_unicode_map(data: &[u8], highest: u32) -> Vec<(u32, String)> {
             _ => index += 1,
         }
     }
-    entries
+    entries.into_iter().collect()
 }
 
 /// Each font of a page by its resource name.
@@ -891,13 +945,27 @@ pub struct PdfAdapter {
     /// Pages whose placed images were all read by the OCR engine. A page in
     /// this set no longer appears in `unsupported_content`.
     ocr_read_pages: std::collections::BTreeSet<u32>,
+    /// D-180: OCR every page that places an image, not only scans.
+    ocr_all_pages: bool,
     cancel_token: Option<crate::engine::pipeline::CancelToken>,
 }
 
 impl PdfAdapter {
+    /// D-180: also OCR the images on text pages.
+    pub fn with_ocr_all_pages(mut self, on: bool) -> Self {
+        self.ocr_all_pages = on;
+        self
+    }
+
+    /// Whether a page's images go to the OCR engine.
+    fn wants_ocr(&self, assessment: &OcrAssessment) -> bool {
+        assessment.requires_ocr || (self.ocr_all_pages && assessment.image_coverage > 0.0)
+    }
+
     /// Build an adapter for `path`.
     pub fn new(path: &Path) -> Result<Self> {
-        let document = Document::load(path).map_err(|_| RedactifyError::CorruptedDocument)?;
+        let mut document = Document::load(path).map_err(|_| RedactifyError::CorruptedDocument)?;
+        normalise_info(&mut document);
         Ok(Self {
             document,
             needs_ocr: Vec::new(),
@@ -915,6 +983,7 @@ impl PdfAdapter {
             ocr_words: BTreeMap::new(),
             scanned_images: BTreeMap::new(),
             ocr_read_pages: std::collections::BTreeSet::new(),
+            ocr_all_pages: false,
             cancel_token: None,
         })
     }
@@ -1157,6 +1226,8 @@ impl PdfAdapter {
         // The node that holds `/Resources`: the page, or the nearest ancestor
         // that defines it. With none, the page gets its own.
         let mut holder = page_id;
+        // C40: a /Parent loop in a malformed file must not hang.
+        let mut hops = 0usize;
         loop {
             let node = self
                 .document
@@ -1166,8 +1237,11 @@ impl PdfAdapter {
                 break;
             }
             match node.get(b"Parent").and_then(Object::as_reference) {
-                Ok(parent) => holder = parent,
-                Err(_) => {
+                Ok(parent) if hops < 64 => {
+                    hops += 1;
+                    holder = parent;
+                }
+                _ => {
                     holder = page_id;
                     break;
                 }
@@ -1243,12 +1317,26 @@ impl PdfAdapter {
     /// comparison. Each box is inherited independently from the nearest
     /// ancestor that defines it; with neither, US Letter is assumed.
     fn page_box(&self, page_id: ObjectId) -> [f32; 4] {
-        for key in [b"CropBox".as_slice(), b"MediaBox".as_slice()] {
-            if let Some(bounds) = self.inherited_box(page_id, key) {
-                return bounds;
+        // F7: as PDFium shows it, the crop box clipped to the media box.
+        let media = self
+            .inherited_box(page_id, b"MediaBox")
+            .unwrap_or([0.0, 0.0, 612.0, 792.0]);
+        match self.inherited_box(page_id, b"CropBox") {
+            Some(crop) => {
+                let clipped = [
+                    crop[0].max(media[0]),
+                    crop[1].max(media[1]),
+                    crop[2].min(media[2]),
+                    crop[3].min(media[3]),
+                ];
+                if clipped[0] < clipped[2] && clipped[1] < clipped[3] {
+                    clipped
+                } else {
+                    media
+                }
             }
+            None => media,
         }
-        [0.0, 0.0, 612.0, 792.0]
     }
 
     /// The nearest `key` box in the page's ancestor chain, as four numbers.
@@ -1259,23 +1347,39 @@ impl PdfAdapter {
     /// the ancestor's box.
     fn inherited_box(&self, page_id: ObjectId, key: &[u8]) -> Option<[f32; 4]> {
         let mut current = page_id;
+        // C40: a /Parent loop in a malformed file must not hang.
+        let mut hops = 0usize;
         while let Ok(Object::Dictionary(page)) = self.document.get_object(current) {
-            if let Ok(Object::Array(box_array)) = page.get(key) {
+            // F7: the box and its numbers may be indirect.
+            let found = page
+                .get(key)
+                .and_then(|object| self.document.dereference(object));
+            if let Ok((_, Object::Array(box_array))) = found {
                 let values: Vec<f32> = box_array
                     .iter()
-                    .filter_map(|object| match object {
+                    .filter_map(|object| self.document.dereference(object).ok())
+                    .filter_map(|(_, object)| match object {
                         Object::Real(value) => Some(*value),
                         Object::Integer(value) => Some(*value as f32),
                         _ => None,
                     })
                     .collect();
                 if values.len() == 4 {
-                    return Some([values[0], values[1], values[2], values[3]]);
+                    // F7: a reversed box names the same rectangle.
+                    return Some([
+                        values[0].min(values[2]),
+                        values[1].min(values[3]),
+                        values[0].max(values[2]),
+                        values[1].max(values[3]),
+                    ]);
                 }
             }
             match page.get(b"Parent").and_then(Object::as_reference) {
-                Ok(parent) => current = parent,
-                Err(_) => return None,
+                Ok(parent) if hops < 64 => {
+                    hops += 1;
+                    current = parent;
+                }
+                _ => return None,
             }
         }
         None
@@ -1353,18 +1457,27 @@ impl PdfAdapter {
             .and_then(array)
             .unwrap_or_default();
         let mut index = 0usize;
+        // C78: 65,536 codes is the whole two-byte code space; a /W array
+        // that claims more is crafted, and the rest is ignored.
+        let mut budget = 0x1_0000usize;
         while let Some(first) = entries.get(index).and_then(number) {
+            if budget == 0 {
+                break;
+            }
             let first = first as u32;
             if let Some(widths) = entries.get(index + 1).and_then(array) {
-                for (code, width) in (first..).zip(widths.iter()) {
+                let take = widths.len().min(budget);
+                budget -= take;
+                for (code, width) in (first..).zip(widths.iter().take(take)) {
                     by_code.insert(code, number(width).unwrap_or(default));
                 }
                 index += 2;
             } else {
                 let last = entries.get(index + 1).and_then(number).unwrap_or(0.0) as u32;
                 let width = entries.get(index + 2).and_then(number).unwrap_or(default);
-                for code in first..=last.min(0xFFFF) {
+                for code in (first..=last.min(0xFFFF)).take(budget) {
                     by_code.insert(code, width);
+                    budget -= 1;
                 }
                 index += 3;
             }
@@ -1472,6 +1585,8 @@ impl PdfAdapter {
     fn page_image_names(&self, page_id: ObjectId) -> BTreeMap<String, bool> {
         let mut names: BTreeMap<String, bool> = BTreeMap::new();
         let mut current = page_id;
+        // C40: a /Parent loop in a malformed file must not hang.
+        let mut hops = 0usize;
         while let Ok(Object::Dictionary(node)) = self.document.get_object(current) {
             let resources_obj = node
                 .get(b"Resources")
@@ -1505,8 +1620,11 @@ impl PdfAdapter {
                 }
             }
             match node.get(b"Parent").and_then(Object::as_reference) {
-                Ok(parent) => current = parent,
-                Err(_) => break,
+                Ok(parent) if hops < 64 => {
+                    hops += 1;
+                    current = parent;
+                }
+                _ => break,
             }
         }
         names
@@ -1573,8 +1691,9 @@ impl PdfAdapter {
                 );
             }
             // A page with no placed image is a blank page: the engine read
-            // everything there was to read.
-            if all_read || images.is_empty() {
+            // everything there was to read. A form XObject or an inline image
+            // OCR did not read is not blank (F5).
+            if all_read && !draws_unread_images(content, images.len()) {
                 self.ocr_read_pages.insert(page_number);
             }
         }
@@ -1588,6 +1707,8 @@ impl PdfAdapter {
     /// uninspected.
     fn page_image_object(&self, page_id: ObjectId, wanted: &str) -> Option<(ObjectId, ())> {
         let mut current = page_id;
+        // C40: a /Parent loop in a malformed file must not hang.
+        let mut hops = 0usize;
         while let Ok(Object::Dictionary(node)) = self.document.get_object(current) {
             let resources_obj = node
                 .get(b"Resources")
@@ -1620,8 +1741,11 @@ impl PdfAdapter {
                 }
             }
             match node.get(b"Parent").and_then(Object::as_reference) {
-                Ok(parent) => current = parent,
-                Err(_) => return None,
+                Ok(parent) if hops < 64 => {
+                    hops += 1;
+                    current = parent;
+                }
+                _ => return None,
             }
         }
         None
@@ -1651,14 +1775,34 @@ impl PdfAdapter {
         // Raw 8-bit samples: flate-compressed or, as PDF allows, stored with
         // no filter at all. The colourspace decides the component layout.
         if let Some(components) = self.image_components(object_id) {
-            let samples = if filters.iter().any(|name| name == "FlateDecode") {
-                inflate_bytes(&raw)?
-            } else if filters.is_empty() {
-                raw
-            } else {
+            if !filters.iter().all(|name| name == "FlateDecode") {
                 // A filter this code does not decode: refuse rather than
                 // misread the sample layout.
                 return None;
+            }
+            // Through the shared filter chain, so a PNG or TIFF predictor is
+            // undone (F15); an incomplete read is refused, not guessed at.
+            let decoded =
+                super::pdf_filters::decode(stream, crate::formats::MAX_MEMBER_BYTES).ok()?;
+            if !decoded.complete {
+                return None;
+            }
+            // A /Decode array remaps sample values; refuse rather than
+            // misread them (F33).
+            if stream.dict.has(b"Decode") {
+                return None;
+            }
+            let samples = match dict_integer(&stream.dict, b"BitsPerComponent").unwrap_or(8) {
+                8 => decoded.bytes,
+                // 16-bit samples are big-endian: keep the high byte (F33).
+                16 => decoded
+                    .bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| pair[0])
+                    .collect(),
+                _ => return None,
             };
             return rgb_from_samples(&samples, width, height, components);
         }
@@ -1819,11 +1963,31 @@ impl PdfAdapter {
     /// shipping the original pixels silently would report a redaction that
     /// did not happen.
     fn write_redacted_images(&self, document: &mut Document) -> Result<()> {
+        // One image stream can be drawn on several pages, each painting its own
+        // copy. Paint is black, so the per-pixel minimum keeps every page's
+        // paint (F3) instead of letting the last page's copy win.
+        let mut merged: BTreeMap<ObjectId, image::RgbImage> = BTreeMap::new();
         for ((_, object_id), entry) in &self.scanned_images {
             if !entry.dirty {
                 continue;
             }
-            let Ok(Object::Stream(stream)) = document.get_object_mut(*object_id) else {
+            let pixels = entry.image.to_rgb8();
+            match merged.get_mut(object_id) {
+                Some(kept) if kept.dimensions() == pixels.dimensions() => {
+                    for (a, b) in kept.pixels_mut().zip(pixels.pixels()) {
+                        for channel in 0..3 {
+                            a[channel] = a[channel].min(b[channel]);
+                        }
+                    }
+                }
+                Some(_) => return Err(RedactifyError::CorruptedDocument),
+                None => {
+                    merged.insert(*object_id, pixels);
+                }
+            }
+        }
+        for (object_id, pixels) in merged {
+            let Ok(Object::Stream(stream)) = document.get_object_mut(object_id) else {
                 return Err(RedactifyError::CorruptedDocument);
             };
             stream
@@ -1837,7 +2001,7 @@ impl PdfAdapter {
             stream.dict.remove(b"Decode");
             stream.dict.remove(b"SMask");
             stream.dict.remove(b"Mask");
-            stream.set_content(deflate_bytes(&entry.image.to_rgb8().into_raw()));
+            stream.set_content(deflate_bytes(&pixels.into_raw()));
         }
         Ok(())
     }
@@ -1947,13 +2111,22 @@ fn rgb_from_samples(
     }
 }
 
-/// Inflate a zlib stream.
-fn inflate_bytes(data: &[u8]) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
-    flate2::read::ZlibDecoder::new(std::io::Cursor::new(data))
-        .read_to_end(&mut out)
-        .ok()?;
-    Some(out)
+/// True when `content` draws more than the `read` images OCR decoded: an
+/// inline image, or more `Do` operators than images (a form XObject).
+///
+/// shortcut: counts operator tokens without parsing strings, so a `Do` or `BI`
+/// inside a string reads as drawn; that only marks a page unread, never read.
+fn draws_unread_images(content: &[u8], read: usize) -> bool {
+    let delimiter = |b: &u8| b.is_ascii_whitespace() || b"()<>[]{}/%".contains(b);
+    let mut draws = 0usize;
+    for token in content.split(delimiter) {
+        match token {
+            b"BI" => return true,
+            b"Do" => draws += 1,
+            _ => {}
+        }
+    }
+    draws > read
 }
 
 /// Deflate bytes into a zlib stream.
@@ -2061,6 +2234,39 @@ fn action_strings(adapter: &PdfAdapter, action: &Object, values: &mut Vec<String
 }
 
 const ANNOTATION_TEXT_KEYS: [&str; 4] = ["Contents", "T", "Subj", "RC"];
+
+/// F17/F59: give the information dictionary the one shape the reader, the
+/// write-back and verification handle: its own object, with every entry held
+/// directly. A trailer `/Info` written inline, or an entry stored as a separate
+/// object, would otherwise be skipped and reach the output unredacted.
+fn normalise_info(document: &mut Document) {
+    let info_id = match document.trailer.get(b"Info") {
+        Ok(Object::Reference(id)) => *id,
+        Ok(Object::Dictionary(dictionary)) => {
+            let id = document.add_object(dictionary.clone());
+            document.trailer.set("Info", id);
+            id
+        }
+        _ => return,
+    };
+    let Ok(dictionary) = document.get_dictionary(info_id) else {
+        return;
+    };
+    let resolved: Vec<(Vec<u8>, Object)> = dictionary
+        .iter()
+        .filter_map(|(key, value)| {
+            let Object::Reference(id) = value else {
+                return None;
+            };
+            Some((key.clone(), document.get_object(*id).ok()?.clone()))
+        })
+        .collect();
+    if let Ok(dictionary) = document.get_dictionary_mut(info_id) {
+        for (key, value) in resolved {
+            dictionary.set(key, value);
+        }
+    }
+}
 
 /// The document information dictionary's entries as text, by key.
 ///
@@ -2544,7 +2750,12 @@ fn decode_operand(raw: &[u8], codes: Option<&FontCodes>) -> (String, Vec<usize>,
             .filter(|_| code.len() == step);
         let one = match known {
             Some(known) => known.clone(),
-            None if composite || (codes.is_none() && raw[0] == b'<') => '\u{FFFD}'.to_string(),
+            None if composite
+                || (codes.is_none() && raw[0] == b'<')
+                || codes.is_some_and(|codes| codes.unread.contains(&value)) =>
+            {
+                '\u{FFFD}'.to_string()
+            }
             None => (value as u8 as char).to_string(),
         };
         for ch in one.chars() {
@@ -2716,6 +2927,142 @@ fn escape_pdf_bytes(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The property-list keys whose string is alternate text no rule reads.
+const ALTERNATE_TEXT_KEYS: [&[u8]; 3] = [b"ActualText", b"Alt", b"E"];
+
+/// F53 (owner decision 2027-01-01): remove `/ActualText`, `/Alt` and `/E`
+/// strings, which are never redacted, from every object and from the property
+/// lists written inline in page and form content streams.
+fn strip_alternate_text(document: &mut Document) {
+    fn strip(object: &mut Object) {
+        match object {
+            Object::Dictionary(dictionary) => strip_dictionary(dictionary),
+            Object::Stream(stream) => strip_dictionary(&mut stream.dict),
+            Object::Array(items) => items.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    fn strip_dictionary(dictionary: &mut lopdf::Dictionary) {
+        for key in ALTERNATE_TEXT_KEYS {
+            if matches!(dictionary.get(key), Ok(Object::String(..))) {
+                dictionary.remove(key);
+            }
+        }
+        dictionary.iter_mut().for_each(|(_, value)| strip(value));
+    }
+
+    let mut content_ids: Vec<ObjectId> = document
+        .get_pages()
+        .values()
+        .flat_map(|page| document.get_page_contents(*page))
+        .collect();
+    for object in document.objects.values_mut() {
+        strip(object);
+    }
+    content_ids.extend(document.objects.iter().filter_map(|(id, object)| {
+        let Object::Stream(stream) = object else {
+            return None;
+        };
+        matches!(
+            stream.dict.get(b"Subtype").and_then(Object::as_name),
+            Ok(b"Form")
+        )
+        .then_some(*id)
+    }));
+    for id in content_ids {
+        let Ok(Object::Stream(stream)) = document.get_object_mut(id) else {
+            continue;
+        };
+        let Ok(decoded) = crate::formats::pdf_filters::decode(stream, super::MAX_MEMBER_BYTES)
+        else {
+            continue;
+        };
+        if !decoded.complete {
+            continue;
+        }
+        let stripped = strip_inline_alternate_text(&decoded.bytes);
+        if stripped != decoded.bytes {
+            stream.set_content(stripped);
+            stream.dict.remove(b"Filter");
+            stream.dict.remove(b"DecodeParms");
+        }
+    }
+}
+
+/// `stream` without the alternate-text strings of its inline property lists
+/// (`/Span <</ActualText (x)>> BDC`). Strings, comments and inline image
+/// data are copied whole, so their bytes are never read as syntax.
+fn strip_inline_alternate_text(stream: &[u8]) -> Vec<u8> {
+    let is_delimiter = |byte: u8| byte.is_ascii_whitespace() || b"()<>[]{}/%".contains(&byte);
+    let mut out = Vec::with_capacity(stream.len());
+    let (mut index, mut depth, mut inline_image) = (0usize, 0usize, false);
+    while index < stream.len() {
+        let rest = &stream[index..];
+        let copy_to = match rest[0] {
+            b'%' => rest
+                .iter()
+                .position(|&b| b == b'\n' || b == b'\r')
+                .map_or(stream.len(), |offset| index + offset),
+            b'<' if rest.get(1) == Some(&b'<') => {
+                depth += 1;
+                index + 2
+            }
+            b'>' if rest.get(1) == Some(&b'>') => {
+                depth = depth.saturating_sub(1);
+                index + 2
+            }
+            b'(' | b'<' => string_end(stream, index).unwrap_or(index + 1),
+            b'/' if depth > 0 => {
+                let end = index
+                    + 1
+                    + rest[1..]
+                        .iter()
+                        .position(|&b| is_delimiter(b))
+                        .unwrap_or(rest.len() - 1);
+                let value = end
+                    + stream[end..]
+                        .iter()
+                        .take_while(|b| b.is_ascii_whitespace())
+                        .count();
+                let is_string = matches!(stream.get(value), Some(b'('))
+                    || (stream.get(value) == Some(&b'<') && stream.get(value + 1) != Some(&b'<'));
+                if ALTERNATE_TEXT_KEYS.contains(&&stream[index + 1..end]) && is_string {
+                    if let Some(after) = string_end(stream, value) {
+                        index = after;
+                        continue;
+                    }
+                }
+                end
+            }
+            b'B' if rest.starts_with(b"BI")
+                && (index == 0 || stream[index - 1].is_ascii_whitespace())
+                && rest.get(2).is_some_and(u8::is_ascii_whitespace) =>
+            {
+                inline_image = true;
+                index + 2
+            }
+            b'I' if inline_image
+                && depth == 0
+                && rest.starts_with(b"ID")
+                && stream[index - 1].is_ascii_whitespace() =>
+            {
+                inline_image = false;
+                rest.windows(4)
+                    .position(|w| {
+                        w[0].is_ascii_whitespace()
+                            && &w[1..3] == b"EI"
+                            && w[3].is_ascii_whitespace()
+                    })
+                    .map_or(stream.len(), |offset| index + offset + 3)
+            }
+            _ => index + 1,
+        };
+        out.extend_from_slice(&stream[index..copy_to]);
+        index = copy_to;
+    }
+    out
+}
+
 /// Every string operand that contributes visible page text, plus every image
 /// XObject the stream places.
 ///
@@ -2782,6 +3129,8 @@ fn scan_content(
     let mut array_from = 0usize;
     let mut dictionaries = 0usize;
     let mut last_string_end = 0usize;
+    // C50: an operator's operands follow the previous operator.
+    let mut last_operator_end = 0usize;
     let mut inline_image = false;
 
     while index < stream.len() {
@@ -2809,6 +3158,14 @@ fn scan_content(
                 index = end;
                 continue;
             }
+            // F16: a comment runs to the end of its line (ISO 32000-1 §7.2.3).
+            b'%' if !inline_image => {
+                index = stream[index..]
+                    .iter()
+                    .position(|&byte| byte == b'\n' || byte == b'\r')
+                    .map_or(stream.len(), |offset| index + offset);
+                continue;
+            }
             b'[' => array_from = strings.len(),
             // The pixels of an inline image (`BI ... ID <bytes> EI`) are not
             // operators or strings.
@@ -2828,10 +3185,10 @@ fn scan_content(
                         && &window[1..3] == b"EI"
                         && window[3].is_ascii_whitespace()
                 });
-                if let Some(offset) = end {
-                    index += offset + 3;
-                    continue;
-                }
+                // C52: with no `EI`, the rest of the stream is image data;
+                // searching again from every later byte was quadratic.
+                index = end.map_or(stream.len(), |offset| index + offset + 3);
+                continue;
             }
             _ => {}
         }
@@ -2875,8 +3232,12 @@ fn scan_content(
 
         let operator = &stream[index..after];
         // The operands sit after the last string, never before it.
-        let prefix_start = index.saturating_sub(8192).max(last_string_end);
+        let prefix_start = index
+            .saturating_sub(8192)
+            .max(last_string_end)
+            .max(last_operator_end);
         let prefix = &stream[prefix_start..index];
+        last_operator_end = after;
 
         // Only the text-showing operators carry page text. The positioning
         // operators (`Tm`, `Td`, `TD`, `T*`, `TL`, `Tf`, `BT`) carry no text
@@ -4775,7 +5136,9 @@ fn rect_before(ctm: [f32; 6], rect: [f32; 4]) -> [f32; 4] {
 ///
 /// Unlinking is not removal: the writer saves every object in the document,
 /// referenced or not, so an unlinked attachment stayed in the file. This drops
-/// every link to attached files and XMP (`/EF`, `/AF`, `/Metadata`) wherever it
+/// every link to attached files, XMP and private app data (`/EF`, `/AF`,
+/// `/Metadata`, `/PieceInfo`), page thumbnails (`/Thumb`) and alternate images
+/// (`/Alternates`), copies of the original pixels (F18, F36), wherever it
 /// appears, deletes those objects, and then deletes everything the trailer no
 /// longer reaches, which includes removed annotations, form fields and the
 /// source's old object streams.
@@ -4789,7 +5152,14 @@ fn remove_unreachable_content(document: &mut Document) {
         }
     }
     fn unlink_dictionary(dictionary: &mut lopdf::Dictionary) {
-        for key in [b"EF".as_slice(), b"AF", b"Metadata"] {
+        for key in [
+            b"EF".as_slice(),
+            b"AF",
+            b"Metadata",
+            b"PieceInfo",
+            b"Thumb",
+            b"Alternates",
+        ] {
             dictionary.remove(key);
         }
         dictionary.iter_mut().for_each(|(_, value)| unlink(value));
@@ -5060,13 +5430,18 @@ impl PdfAdapter {
     /// The page's `/Rotate`, inherited, as degrees.
     fn page_rotation(&self, page_id: ObjectId) -> i32 {
         let mut current = page_id;
+        // C40: a /Parent loop in a malformed file must not hang.
+        let mut hops = 0usize;
         while let Ok(Object::Dictionary(node)) = self.document.get_object(current) {
             if let Ok(Object::Integer(value)) = node.get(b"Rotate") {
                 return *value as i32;
             }
             match node.get(b"Parent").and_then(Object::as_reference) {
-                Ok(parent) => current = parent,
-                Err(_) => break,
+                Ok(parent) if hops < 64 => {
+                    hops += 1;
+                    current = parent;
+                }
+                _ => break,
             }
         }
         0
@@ -5250,7 +5625,7 @@ impl DocumentAdapter for PdfAdapter {
                 }
                 self.page_fonts.insert(page_number, fonts);
                 let assessment = assess_page(page_number, &runs, &images, self.page_box(*page_id));
-                if assessment.requires_ocr {
+                if self.wants_ocr(&assessment) {
                     self.needs_ocr.push(page_number);
                 }
                 self.ocr_assessments.insert(page_number, assessment);
@@ -5669,6 +6044,9 @@ impl DocumentAdapter for PdfAdapter {
             *taken += 1;
 
             let run = &runs[run_index];
+            // F38: the value of pieces redacted as one keeps the break the
+            // segment put between them; the pieces come back as one.
+            let original = pair.original.replace('\n', "");
             let (operand_start, operand_end) = run.operand_span;
             // Remove the font switch immediately before the operand, or the
             // value would be drawn in the standard font at the tag's size.
@@ -5727,7 +6105,7 @@ impl DocumentAdapter for PdfAdapter {
                     Some(&metrics),
                 );
                 let value_width = text_width_pt(
-                    &pair.original,
+                    &original,
                     Some(original_font.as_str()),
                     Some(original_size),
                     Some(&metrics),
@@ -5753,15 +6131,15 @@ impl DocumentAdapter for PdfAdapter {
             // spell it leaves the tag's font in charge of it.
             let fonts = self.page_fonts.get(&page_number);
             let operand = |font: &str| match fonts.and_then(|fonts| fonts.get(font)) {
-                Some(codes) => codes.encode(&pair.original).map(|bytes| {
-                    let plain = !codes.composite && codes.draws(&pair.original);
+                Some(codes) => codes.encode(&original).map(|bytes| {
+                    let plain = !codes.composite && codes.draws(&original);
                     if plain && pair.original.is_ascii() {
-                        format!("({})", escape_pdf_string(&pair.original))
+                        format!("({})", escape_pdf_string(&original))
                     } else {
                         format!("<{}>", hex_digits(&bytes))
                     }
                 }),
-                None => Some(format!("({})", escape_pdf_string(&pair.original))),
+                None => Some(format!("({})", escape_pdf_string(&original))),
             };
             let (from, restored) = match operand(&original_font) {
                 Some(restored) => (from, restored),
@@ -5893,8 +6271,14 @@ impl DocumentAdapter for PdfAdapter {
         {
             if let Ok(Object::Dictionary(catalog)) = self.document.get_object_mut(catalog_id) {
                 catalog.remove(b"AcroForm");
+                // C54 (D-178, option A): the structure tree holds alt text and
+                // ActualText that is never redacted, so it goes; the output
+                // loses its accessibility tagging.
+                catalog.remove(b"StructTreeRoot");
+                catalog.remove(b"MarkInfo");
             }
         }
+        strip_alternate_text(&mut self.document);
         remove_unreachable_content(&mut self.document);
         Ok(())
     }
@@ -6066,6 +6450,47 @@ impl DocumentAdapter for PdfAdapter {
     /// non-`/Link` annotation, so what remains is a link's tooltip text; a
     /// value that reached the output through an annotation is caught here
     /// rather than in the extracted text, which never reads annotations.
+    /// Each page whose text objects are kept apart, read with them joined: a
+    /// value drawn as `(SEC) Tj (RET) Tj` is found only this way (F38).
+    fn joined_views(
+        &self,
+    ) -> std::collections::HashMap<String, crate::engine::matcher::JoinedView> {
+        let mut views = std::collections::HashMap::new();
+        for (page_number, content) in &self.page_streams {
+            let runs = self.text_runs(*page_number, content);
+            // The segment's own text, built alongside so the map is exact.
+            let (mut apart, mut text, mut map) = (String::new(), String::new(), Vec::new());
+            for (index, run) in runs.iter().enumerate() {
+                if index > 0 && !runs_are_contiguous(&runs[index - 1], run) {
+                    apart.push('\n');
+                    // Only where the pen never moved: a positioned run keeps
+                    // its break.
+                    // `T*` moves to the next line without counting as
+                    // positioning, so the baseline must match as well.
+                    let previous = &runs[index - 1];
+                    let same_line = previous.ctm == run.ctm
+                        && matches!((previous.matrix, run.matrix),
+                            (Some(a), Some(b)) if (a[5] - b[5]).abs() <= 0.5);
+                    if run.positioned_before || !same_line {
+                        text.push('\n');
+                        map.push(apart.len() - 1);
+                    }
+                }
+                map.extend((0..run.text.len()).map(|offset| apart.len() + offset));
+                apart.push_str(&run.text);
+                text.push_str(&run.text);
+            }
+            if text != apart {
+                map.push(apart.len());
+                views.insert(
+                    format!("page{page_number}"),
+                    crate::engine::matcher::JoinedView { text, map },
+                );
+            }
+        }
+        views
+    }
+
     fn annotations_fields(&self) -> Vec<String> {
         let mut values = Vec::new();
         for page_id in Self::page_ids(&self.document) {
@@ -6148,7 +6573,29 @@ impl DocumentAdapter for PdfAdapter {
     }
 
     fn verification_warnings(&self) -> Vec<crate::models::VerificationWarning> {
-        self.verification_warnings.clone()
+        let mut warnings = self.verification_warnings.clone();
+        // F24 (D-180): a text page's own images are not OCR'd by default. This
+        // warns without failing verification, as a page with a logo is common.
+        let unread: Vec<u32> = self
+            .ocr_assessments
+            .values()
+            .filter(|a| !a.requires_ocr && a.image_coverage > 0.0)
+            .filter(|a| !self.ocr_read_pages.contains(&a.page))
+            .map(|a| a.page)
+            .collect();
+        if !unread.is_empty() {
+            warnings.push(crate::models::VerificationWarning::new(
+                crate::models::verification_warning_code::GENERAL,
+                unread.len(),
+                format!(
+                    "{} page(s) hold images whose text was not read, so no rule was applied to \
+                     it; turn on \"PDF: run OCR on every page\" to read them: {:?}",
+                    unread.len(),
+                    unread
+                ),
+            ));
+        }
+        warnings
     }
 }
 
@@ -6163,6 +6610,7 @@ impl PdfAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read as _;
 
     /// A stream that draws `fragments` as one `TJ` array, the way a generator
     /// splits a word for kerning.
@@ -6218,6 +6666,107 @@ mod tests {
         let runs = collect_text_runs(&stream);
 
         assert_eq!(concat_runs(&runs), "Guidelines");
+    }
+
+    /// F16: a `%` comment runs to the end of its line, so a `<<`, `(` or `BI`
+    /// written in one must not hide the text that follows.
+    #[test]
+    fn a_comment_does_not_hide_the_text_after_it() {
+        for comment in ["% <<", "% (", "% <", "% BI x ID"] {
+            let stream = format!("{comment}\nBT /F1 12 Tf 10 10 Td (SECRET) Tj ET").into_bytes();
+            let runs = collect_text_runs(&stream);
+            assert_eq!(concat_runs(&runs), "SECRET", "after {comment:?}");
+        }
+        // A `%` in a string is text, not a comment.
+        let runs = collect_text_runs(b"BT (50% off) Tj ET");
+        assert_eq!(concat_runs(&runs), "50% off");
+    }
+
+    /// F17/F59: an `/Info` dictionary written straight into the trailer, or an
+    /// entry stored as its own object, is read like any other.
+    #[test]
+    fn a_direct_info_dictionary_and_indirect_entries_are_read() {
+        use lopdf::dictionary;
+        let mut direct = Document::with_version("1.7");
+        direct.trailer.set(
+            "Info",
+            dictionary! { "Title" => Object::string_literal("Ana Lima report") },
+        );
+        normalise_info(&mut direct);
+        assert_eq!(
+            read_info_entries(&direct),
+            vec![("Title".to_string(), "Ana Lima report".to_string())]
+        );
+
+        let mut indirect = Document::with_version("1.7");
+        let author = indirect.add_object(Object::string_literal("Ana Lima"));
+        let info = indirect.add_object(dictionary! { "Author" => author });
+        indirect.trailer.set("Info", info);
+        normalise_info(&mut indirect);
+        assert_eq!(
+            read_info_entries(&indirect),
+            vec![("Author".to_string(), "Ana Lima".to_string())]
+        );
+    }
+
+    /// F45: repeated full ranges keep one entry per code, the last one.
+    #[test]
+    fn a_unicode_map_holds_at_most_one_entry_per_code() {
+        let mut map = String::from("100 beginbfrange\n");
+        for n in 0..100u16 {
+            map.push_str(&format!("<0000> <FFFF> <{n:04X}>\n"));
+        }
+        map.push_str("endbfrange");
+        let entries = read_unicode_map(map.as_bytes(), 0xFFFF);
+        assert_eq!(entries.len(), 0x1_0000);
+        assert_eq!(entries[0], (0, "\u{63}".to_string()));
+    }
+
+    /// F37: a code the font renames to a glyph with no known character reads
+    /// as U+FFFD, not as the Latin-1 letter it is not; a plain code still
+    /// reads as Latin-1.
+    #[test]
+    fn a_renamed_code_with_no_known_character_is_unread() {
+        use lopdf::dictionary;
+        let document = Document::with_version("1.7");
+        let font = dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "Encoding" => dictionary! {
+                "Type" => "Encoding",
+                "Differences" => vec![65.into(), Object::Name(b"g12".to_vec())],
+            },
+        };
+        let codes = FontCodes::new(&document, &font);
+        assert_eq!(decode_operand(b"(AB)", Some(&codes)).0, "\u{FFFD}B");
+    }
+
+    /// F53: alternate text in a property list is never redacted, so it is
+    /// removed; the drawn text, other entries and inline image data stay.
+    #[test]
+    fn alternate_text_is_removed_from_property_lists() {
+        use lopdf::dictionary;
+        let stream = b"/Span <</Lang (en) /ActualText (SECRET) /Alt <FEFF0041> /E(X)>> BDC \
+                       BT (shown) Tj ET EMC % /Alt (kept comment)\n\
+                       BI /W 1 /H 1 ID /Alt (px) EI Q";
+        let out = strip_inline_alternate_text(stream);
+        assert_eq!(
+            out,
+            b"/Span <</Lang (en)   >> BDC \
+              BT (shown) Tj ET EMC % /Alt (kept comment)\n\
+              BI /W 1 /H 1 ID /Alt (px) EI Q"
+                .to_vec()
+        );
+
+        let mut document = Document::with_version("1.7");
+        let id = document.add_object(lopdf::dictionary! {
+            "MC0" => lopdf::dictionary! { "ActualText" => Object::string_literal("SECRET"), "E" => 3 },
+        });
+        strip_alternate_text(&mut document);
+        let outer = document.get_dictionary(id).unwrap();
+        let inner = outer.get(b"MC0").unwrap().as_dict().unwrap();
+        assert!(inner.get(b"ActualText").is_err());
+        assert!(inner.get(b"E").is_ok(), "a number under /E is not text");
     }
 
     #[test]
@@ -8280,6 +8829,7 @@ mod tests {
             ocr_words: BTreeMap::new(),
             scanned_images: BTreeMap::new(),
             ocr_read_pages: std::collections::BTreeSet::new(),
+            ocr_all_pages: false,
             cancel_token: None,
         }
     }
@@ -8329,6 +8879,23 @@ mod tests {
 
         let adapter = adapter_for(document);
         assert_eq!(adapter.page_box(page_id), [0.0, 0.0, 595.0, 842.0]);
+    }
+
+    /// F7: a crop box stored by reference, or written with its corners
+    /// reversed, is still the visible box, as PDFium shows it; it is also
+    /// clipped to the media box.
+    #[test]
+    fn an_indirect_or_reversed_crop_box_is_used() {
+        let mut document = Document::with_version("1.7");
+        let crop_id = document.add_object(box_object(500, 700, 10, 20));
+        let mut page = lopdf::Dictionary::new();
+        page.set("Type", Object::Name(b"Page".to_vec()));
+        page.set("MediaBox", box_object(0, 0, 400, 792));
+        page.set("CropBox", Object::Reference(crop_id));
+        let page_id = document.add_object(page);
+
+        let adapter = adapter_for(document);
+        assert_eq!(adapter.page_box(page_id), [10.0, 20.0, 400.0, 700.0]);
     }
 
     /// The two boxes are inherited independently: a page that sets only a media
@@ -8529,6 +9096,115 @@ mod tests {
         assert_eq!(adapter.annotations_fields(), vec!["proposal".to_string()]);
     }
 
+    /// Triage F6: image inflation stops at the limit instead of decompressing
+    /// a bomb in full.
+    #[test]
+    fn image_inflation_is_capped() {
+        use lopdf::dictionary;
+        // Images now inflate through the shared filter chain (F15), which
+        // stops at its limit.
+        let bomb = lopdf::Stream::new(
+            dictionary! { "Filter" => "FlateDecode" },
+            deflate_bytes(&vec![0u8; 1 << 20]),
+        );
+        let capped = super::super::pdf_filters::decode(&bomb, 1024);
+        assert!(
+            !matches!(capped, Ok(ref d) if d.complete),
+            "a bomb was inflated in full"
+        );
+        let whole = super::super::pdf_filters::decode(&bomb, 1 << 20).unwrap();
+        assert!(whole.complete && whole.bytes.len() == 1 << 20);
+    }
+
+    /// Inflate a zlib stream, for reading the bytes a test wrote.
+    fn inflate_bytes(data: &[u8]) -> Option<Vec<u8>> {
+        let mut out = Vec::new();
+        flate2::read::ZlibDecoder::new(data)
+            .read_to_end(&mut out)
+            .ok()?;
+        Some(out)
+    }
+
+    /// C78: a small `/W` array of full-size ranges must not expand into
+    /// hundreds of millions of width entries.
+    #[test]
+    fn a_huge_w_array_is_capped() {
+        use lopdf::dictionary;
+        let adapter = adapter_with_page(b"BT ET", BTreeMap::new());
+        let mut w = Vec::new();
+        for _ in 0..4_000 {
+            w.extend([
+                Object::Integer(0),
+                Object::Integer(0xFFFF),
+                Object::Integer(500),
+            ]);
+        }
+        let descendant = dictionary! { "W" => Object::Array(w) };
+        let font = dictionary! {
+            "Subtype" => "Type0",
+            "DescendantFonts" => Object::Array(vec![Object::Dictionary(descendant)]),
+        };
+        let codes = FontCodes::default();
+        let started = std::time::Instant::now();
+        let _ = adapter.composite_widths(&font, &codes);
+        assert!(
+            started.elapsed().as_secs() < 3,
+            "took {:?}",
+            started.elapsed()
+        );
+    }
+
+    /// C50: operands are read since the previous operator, not from a fixed
+    /// 8 KB window behind every operator.
+    #[test]
+    fn many_operators_scan_in_linear_time() {
+        let stream = b"1 0 0 1 0 0 Tm ".repeat(150_000);
+        let started = std::time::Instant::now();
+        let _ = scan_content(&stream, &BTreeMap::new(), &PageFonts::new());
+        assert!(
+            started.elapsed().as_secs() < 3,
+            "took {:?}",
+            started.elapsed()
+        );
+    }
+
+    /// C52: an inline image with no `EI` must not make the scan quadratic.
+    #[test]
+    fn unterminated_inline_images_scan_in_linear_time() {
+        let stream = b" BI ID x".repeat(40_000);
+        let started = std::time::Instant::now();
+        let _ = scan_content(&stream, &BTreeMap::new(), &PageFonts::new());
+        assert!(
+            started.elapsed().as_secs() < 3,
+            "took {:?}",
+            started.elapsed()
+        );
+    }
+
+    /// C40: a page that names itself as its parent must not hang a walk.
+    #[test]
+    fn a_parent_loop_does_not_hang() {
+        let mut adapter = adapter_with_page(b"BT ET", BTreeMap::new());
+        let page_id = PdfAdapter::page_ids(&adapter.document)[0];
+        if let Ok(Object::Dictionary(page)) = adapter.document.get_object_mut(page_id) {
+            page.remove(b"Rotate");
+            page.remove(b"MediaBox");
+            page.remove(b"Resources");
+            page.set("Parent", Object::Reference(page_id));
+        }
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = adapter.page_rotation(page_id);
+            let _ = sender.send(());
+        });
+        assert!(
+            receiver
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .is_ok(),
+            "the /Parent walk hung"
+        );
+    }
+
     /// `/Annots 12 0 R` is as legal as a direct array: the comment must be
     /// both seen by verification and removed by sanitising.
     #[test]
@@ -8546,6 +9222,219 @@ mod tests {
         assert_eq!(adapter.annotations_fields(), vec!["proposal".to_string()]);
         adapter.sanitize_metadata().unwrap();
         assert!(adapter.annotations_fields().is_empty());
+    }
+
+    /// C54 (D-178, option A): the structure tree, and the alt text and
+    /// ActualText it holds, is removed on save.
+    #[test]
+    fn the_structure_tree_is_removed() {
+        use lopdf::dictionary;
+        let mut adapter = adapter_with_page(b"BT ET", BTreeMap::new());
+        let element = adapter.document.add_object(dictionary! {
+            "Type" => "StructElem",
+            "Alt" => Object::string_literal("Passport proposal"),
+        });
+        let root = adapter.document.add_object(dictionary! {
+            "Type" => "StructTreeRoot",
+            "K" => Object::Reference(element),
+        });
+        let catalog_id = adapter
+            .document
+            .trailer
+            .get(b"Root")
+            .and_then(Object::as_reference)
+            .unwrap();
+        if let Ok(Object::Dictionary(catalog)) = adapter.document.get_object_mut(catalog_id) {
+            catalog.set("StructTreeRoot", Object::Reference(root));
+            catalog.set("MarkInfo", dictionary! { "Marked" => true });
+        }
+        adapter.sanitize_metadata().unwrap();
+        let alt = adapter
+            .document
+            .objects
+            .values()
+            .any(|o| matches!(o, Object::Dictionary(d) if d.get(b"Alt").is_ok()));
+        assert!(!alt, "alt text survived");
+        let catalog = adapter.document.get_dictionary(catalog_id).unwrap();
+        assert!(!catalog.has(b"StructTreeRoot") && !catalog.has(b"MarkInfo"));
+    }
+
+    /// F3: an image shared by two pages keeps the paint of both, not just the
+    /// last page's copy.
+    #[test]
+    fn a_shared_image_keeps_every_pages_paint() {
+        use lopdf::dictionary;
+        let mut adapter = adapter_with_page(b"BT ET", BTreeMap::new());
+        let id = adapter
+            .document
+            .add_object(Object::Stream(lopdf::Stream::new(
+                dictionary! { "Subtype" => "Image", "Width" => 2, "Height" => 1 },
+                vec![255; 6],
+            )));
+        for (page, x) in [(1u32, 0u32), (2, 1)] {
+            let mut image = image::RgbImage::from_pixel(2, 1, image::Rgb([255, 255, 255]));
+            image.put_pixel(x, 0, image::Rgb([0, 0, 0]));
+            adapter.scanned_images.insert(
+                (page, id),
+                ScannedImage {
+                    image: DynamicImage::ImageRgb8(image),
+                    width: 2,
+                    height: 1,
+                    dirty: true,
+                },
+            );
+        }
+        let mut copy = adapter.document.clone();
+        adapter.write_redacted_images(&mut copy).unwrap();
+        let Ok(Object::Stream(stream)) = copy.get_object(id) else {
+            panic!("no image");
+        };
+        let pixels = inflate_bytes(&stream.content).unwrap();
+        assert_eq!(pixels, vec![0; 6], "a page's paint was lost");
+    }
+
+    /// F5: a page that draws a form XObject or an inline image beyond the
+    /// images OCR read is not "everything read".
+    #[test]
+    fn forms_and_inline_images_are_not_counted_as_read() {
+        assert!(draws_unread_images(b"q /Fm1 Do Q", 0));
+        assert!(draws_unread_images(b"BI /W 1 /H 1 ID \x00 EI", 0));
+        assert!(draws_unread_images(b"/Im1 Do /Fm1 Do", 1));
+        assert!(!draws_unread_images(b"q 10 0 0 10 0 0 cm /Im1 Do Q", 1));
+        assert!(!draws_unread_images(b"0 0 m 1 1 l S", 0));
+    }
+
+    /// F24 (D-180): a text page that places an image OCR did not read is
+    /// reported, and the "OCR every page" option sends that page to OCR.
+    #[test]
+    fn images_on_text_pages_are_reported_or_read_when_asked() {
+        let mut adapter = adapter_with_page(b"BT ET", BTreeMap::new());
+        let logo = OcrAssessment {
+            page: 1,
+            text_chars: 40,
+            image_coverage: 0.1,
+            invisible_text: false,
+            requires_ocr: false,
+        };
+        assert!(!adapter.wants_ocr(&logo));
+        adapter.ocr_assessments.insert(1, logo.clone());
+        let warned = adapter.verification_warnings();
+        assert!(
+            warned
+                .iter()
+                .any(|w| w.code == "GENERAL" && w.message.contains("[1]")),
+            "{warned:?}"
+        );
+        assert!(
+            adapter.unsupported_content().is_empty(),
+            "a warning, not a failure"
+        );
+        adapter.ocr_read_pages.insert(1);
+        assert!(adapter.verification_warnings().is_empty());
+
+        adapter.ocr_all_pages = true;
+        assert!(adapter.wants_ocr(&logo));
+        assert!(!adapter.wants_ocr(&OcrAssessment {
+            image_coverage: 0.0,
+            ..logo
+        }));
+    }
+
+    /// F15, F33: scan images with a PNG predictor or 16-bit samples decode to
+    /// their real pixels, not a shifted or doubled reading of the bytes.
+    #[test]
+    fn predicted_and_sixteen_bit_images_decode_correctly() {
+        use lopdf::dictionary;
+        let mut adapter = adapter_with_page(b"BT ET", BTreeMap::new());
+        let predicted = adapter
+            .document
+            .add_object(Object::Stream(lopdf::Stream::new(
+                dictionary! {
+                    "Subtype" => "Image", "Width" => 2, "Height" => 1,
+                    "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+                    "Filter" => "FlateDecode",
+                    "DecodeParms" => dictionary! { "Predictor" => 12, "Columns" => 2 },
+                },
+                deflate_bytes(&[0, 10, 200]),
+            )));
+        let deep = adapter
+            .document
+            .add_object(Object::Stream(lopdf::Stream::new(
+                dictionary! {
+                    "Subtype" => "Image", "Width" => 2, "Height" => 1,
+                    "ColorSpace" => "DeviceGray", "BitsPerComponent" => 16,
+                },
+                vec![10, 0, 200, 0],
+            )));
+        for id in [predicted, deep] {
+            let image = adapter.decode_image_object(id).expect("decodes").to_rgb8();
+            assert_eq!(
+                (image.get_pixel(0, 0)[0], image.get_pixel(1, 0)[0]),
+                (10, 200),
+                "{id:?}"
+            );
+        }
+    }
+
+    /// F18, F36: a page thumbnail and an image's alternates are copies of the
+    /// original pixels; neither may reach the output.
+    #[test]
+    fn thumbnails_and_alternate_images_are_removed() {
+        use lopdf::dictionary;
+        let mut adapter = adapter_with_page(b"BT ET", BTreeMap::new());
+        let image = |doc: &mut Document, marker: &str| {
+            doc.add_object(Object::Stream(lopdf::Stream::new(
+                dictionary! { "Subtype" => "Image", "Marker" => Object::string_literal(marker) },
+                vec![0; 3],
+            )))
+        };
+        let thumb = image(&mut adapter.document, "thumb");
+        let alternate = image(&mut adapter.document, "alternate");
+        let main = adapter.document.add_object(Object::Stream(lopdf::Stream::new(
+            dictionary! {
+                "Subtype" => "Image",
+                "Alternates" => vec![Object::Dictionary(dictionary! { "Image" => Object::Reference(alternate) })],
+            },
+            vec![0; 3],
+        )));
+        let page_id = PdfAdapter::page_ids(&adapter.document)[0];
+        if let Ok(Object::Dictionary(page)) = adapter.document.get_object_mut(page_id) {
+            page.set("Thumb", Object::Reference(thumb));
+            page.set(
+                "Resources",
+                dictionary! { "XObject" => dictionary! { "Im1" => Object::Reference(main) } },
+            );
+        }
+        adapter.sanitize_metadata().unwrap();
+        let left = adapter.document.objects.values().any(|o| match o {
+            Object::Stream(s) => s.dict.has(b"Marker") || s.dict.has(b"Alternates"),
+            Object::Dictionary(d) => d.has(b"Thumb"),
+            _ => false,
+        });
+        assert!(!left, "a thumbnail or alternate image survived");
+    }
+
+    /// F1: a page's /PieceInfo holds application-private data the rules never
+    /// see; it must not reach the output.
+    #[test]
+    fn page_piece_info_is_removed() {
+        use lopdf::dictionary;
+        let mut adapter = adapter_with_page(b"BT ET", BTreeMap::new());
+        let private = adapter.document.add_object(dictionary! {
+            "Private" => Object::string_literal("Passport proposal"),
+        });
+        let page_id = PdfAdapter::page_ids(&adapter.document)[0];
+        if let Ok(Object::Dictionary(page)) = adapter.document.get_object_mut(page_id) {
+            page.set(
+                "PieceInfo",
+                dictionary! { "App" => dictionary! { "Private" => Object::Reference(private) } },
+            );
+        }
+        adapter.sanitize_metadata().unwrap();
+        let left = adapter.document.objects.values().any(
+            |o| matches!(o, Object::Dictionary(d) if d.has(b"PieceInfo") || d.has(b"Private")),
+        );
+        assert!(!left, "PieceInfo data survived");
     }
 
     /// A tagged PDF's structure tree can still point at a removed comment

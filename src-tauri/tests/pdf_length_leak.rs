@@ -67,7 +67,7 @@ fn run(
     let password = (kind == RedactionMode::Reversible).then_some("correct-horse-battery");
     write_pdf(&path("in.pdf"), content, font);
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     let rule = RedactionRule {
         id: "r".into(),
         name: "secret".into(),

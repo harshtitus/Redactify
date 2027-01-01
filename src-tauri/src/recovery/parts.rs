@@ -132,7 +132,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 fn members(path: &Path) -> Result<Vec<(String, Vec<u8>)>> {
     let file = std::fs::File::open(path)?;
     let mut archive = zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
-    crate::formats::check_member_count(archive.len())?;
+    crate::formats::check_archive(&mut archive)?;
     let mut out = Vec::with_capacity(archive.len());
     for index in 0..archive.len() {
         let mut entry = archive

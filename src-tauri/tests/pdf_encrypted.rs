@@ -35,7 +35,7 @@ fn encrypted_copy(destination: &Path, user_password: &str) {
 }
 
 fn redact(input: &Path, output: &Path) -> redactify_lib::error::Result<usize> {
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_rules(
         vec![RedactionRule {
             id: "r".to_string(),

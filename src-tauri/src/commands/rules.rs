@@ -376,6 +376,37 @@ pub fn list_rules_impl(session: &Session) -> Result<Vec<RedactionRule>> {
 
 #[cfg(test)]
 mod tests {
+    /// D-179: with a folder chosen, preset files outside it are refused.
+    #[test]
+    fn preset_paths_outside_the_chosen_folder_are_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let file = outside.path().join("p.json");
+        std::fs::write(&file, r#"{"schema":1,"name":"P","rules":[]}"#).unwrap();
+        let path = file.to_str().unwrap();
+        let session = Session::in_temp();
+        *session.allowed_root.lock().unwrap() = Some(root.path().to_path_buf());
+        let refused = |r: Result<()>| matches!(r, Err(RedactifyError::PathNotPermitted));
+        assert!(refused(
+            inspect_preset_file_impl(path, &session).map(|_| ())
+        ));
+        assert!(refused(
+            import_custom_preset_impl(path, &session).map(|_| ())
+        ));
+        session
+            .custom_presets
+            .lock()
+            .unwrap()
+            .insert("Mine".to_string(), Vec::new());
+        let out = outside.path().join("out.json");
+        assert!(refused(export_custom_preset_impl(
+            "Mine",
+            out.to_str().unwrap(),
+            &session
+        )));
+        assert!(!out.exists());
+    }
+
     use super::*;
     use crate::models::{MatchType, RuleCategory};
 
@@ -508,7 +539,7 @@ mod tests {
     /// add_rule_impl refuses a rule with an empty label and leaves the session unchanged.
     #[test]
     fn add_rule_refuses_an_empty_label() {
-        let session = Session::default();
+        let session = Session::in_temp();
         let rule = RedactionRule {
             id: "r1".to_string(),
             name: "test".to_string(),
@@ -533,7 +564,7 @@ mod tests {
     /// set_rules_impl refuses a rule set containing an empty label and leaves existing rules unchanged.
     #[test]
     fn set_rules_refuses_an_empty_label() {
-        let session = Session::default();
+        let session = Session::in_temp();
         // First add a valid rule
         let valid_rule = RedactionRule {
             id: "r1".to_string(),
@@ -775,7 +806,7 @@ mod tests {
 
     fn a_saved_preset(tag: &str, name: &str) -> (Session, ConfigSandbox) {
         let sandbox = ConfigSandbox::new(tag);
-        let session = Session::default();
+        let session = Session::in_temp();
         save_custom_preset_impl(name, vec![rule("r1", "total")], &session).unwrap();
         (session, sandbox)
     }
@@ -783,7 +814,7 @@ mod tests {
     #[test]
     fn a_preset_cannot_borrow_a_reserved_rule_id() {
         let _sandbox = ConfigSandbox::new("reserved");
-        let session = Session::default();
+        let session = Session::in_temp();
         for id in ["preset:pii:pii-ssn", "candidate-1", "reference:x"] {
             assert!(
                 save_custom_preset_impl("Mine", vec![rule(id, "total")], &session).is_err(),
@@ -800,7 +831,7 @@ mod tests {
             .unwrap()
             .contains(&"Mine".to_string()));
         // The deletion reached the disk too: a fresh session must not see it.
-        let cold = Session::default();
+        let cold = Session::in_temp();
         assert!(!list_custom_presets_impl(&cold)
             .unwrap()
             .contains(&"Mine".to_string()));
@@ -812,7 +843,7 @@ mod tests {
     #[test]
     fn saved_presets_and_their_settings_survive_a_restart() {
         let (_first_run, _sandbox) = a_saved_preset("restart", "A");
-        let restarted = Session::default();
+        let restarted = Session::in_temp();
         let shown = load_presets_impl(&restarted).unwrap();
         let a = shown["presets"]
             .as_array()
@@ -828,7 +859,7 @@ mod tests {
         save_custom_preset_impl("B", vec![rule("r2", "proposal")], &restarted).unwrap();
         let on_disk = crate::storage::load_custom_presets();
         assert!(on_disk.contains_key("A") && on_disk.contains_key("B"));
-        delete_custom_preset_impl("B", &Session::default()).unwrap();
+        delete_custom_preset_impl("B", &Session::in_temp()).unwrap();
         assert!(crate::storage::load_custom_presets().contains_key("A"));
     }
 
@@ -844,7 +875,7 @@ mod tests {
 
     #[test]
     fn a_built_in_preset_cannot_be_deleted() {
-        let session = Session::default();
+        let session = Session::in_temp();
         assert!(delete_custom_preset_impl("pii", &session).is_err());
     }
 
@@ -856,7 +887,7 @@ mod tests {
         assert!(names.contains(&"New name".to_string()));
         assert!(!names.contains(&"Old name".to_string()));
         // The rules travelled with the name.
-        let cold = Session::default();
+        let cold = Session::in_temp();
         let presets = crate::storage::load_custom_presets();
         assert!(presets.contains_key("New name"));
         assert_eq!(presets["New name"].len(), 1);
@@ -889,7 +920,7 @@ mod tests {
         export_custom_preset_impl("Travelling", &file.to_string_lossy(), &session).unwrap();
 
         // A different session imports the file under its recorded name.
-        let fresh = Session::default();
+        let fresh = Session::in_temp();
         let imported = import_custom_preset_impl(&file.to_string_lossy(), &fresh).unwrap();
         assert_eq!(imported, "Travelling");
         assert!(list_custom_presets_impl(&fresh)
@@ -1217,9 +1248,10 @@ pub struct PresetFileInfo {
     pub trusted: bool,
 }
 
-fn preset_file_sha256(path: &str) -> Result<String> {
+fn preset_file_sha256(path: &str, session: &Session) -> Result<String> {
     use sha2::{Digest, Sha256};
     let file = preset_import_path(path)?;
+    super::within_root(&file, super::session_root(session)?.as_deref())?;
     let size = std::fs::metadata(&file)
         .map_err(|_| RedactifyError::IoError)?
         .len();
@@ -1234,8 +1266,8 @@ fn preset_file_sha256(path: &str) -> Result<String> {
 }
 
 /// Hash a preset file and look it up in the trust pins.
-pub fn inspect_preset_file_impl(path: &str) -> Result<PresetFileInfo> {
-    let sha256 = preset_file_sha256(path)?;
+pub fn inspect_preset_file_impl(path: &str, session: &Session) -> Result<PresetFileInfo> {
+    let sha256 = preset_file_sha256(path, session)?;
     let trusted = crate::storage::load_settings()
         .trusted_preset_hashes
         .contains(&sha256);
@@ -1243,8 +1275,8 @@ pub fn inspect_preset_file_impl(path: &str) -> Result<PresetFileInfo> {
 }
 
 /// Pin a preset file's current SHA-256.
-pub fn trust_preset_file_impl(path: &str) -> Result<PresetFileInfo> {
-    let sha256 = preset_file_sha256(path)?;
+pub fn trust_preset_file_impl(path: &str, session: &Session) -> Result<PresetFileInfo> {
+    let sha256 = preset_file_sha256(path, session)?;
     let mut settings = crate::storage::load_settings();
     if !settings.trusted_preset_hashes.contains(&sha256) {
         if settings.trusted_preset_hashes.len() >= crate::commands::settings::MAX_TRUSTED_PRESETS {
@@ -1275,8 +1307,9 @@ pub fn untrust_preset_hash_impl(sha256: &str) -> Result<()> {
 #[tauri::command]
 pub fn inspect_preset_file(
     path: String,
+    session: tauri::State<'_, Session>,
 ) -> std::result::Result<PresetFileInfo, crate::error::ErrorPayload> {
-    inspect_preset_file_impl(&path).map_err(Into::into)
+    inspect_preset_file_impl(&path, &session).map_err(Into::into)
 }
 
 /// Tauri command: show the folder of the user's words files in the system's file
@@ -1316,8 +1349,9 @@ fn file_manager(folder: &std::path::Path) -> std::process::Command {
 #[tauri::command]
 pub fn trust_preset_file(
     path: String,
+    session: tauri::State<'_, Session>,
 ) -> std::result::Result<PresetFileInfo, crate::error::ErrorPayload> {
-    trust_preset_file_impl(&path).map_err(Into::into)
+    trust_preset_file_impl(&path, &session).map_err(Into::into)
 }
 
 /// Tauri command: remove a trusted preset pin (TRD 59.6).
@@ -1330,6 +1364,7 @@ pub fn untrust_preset_hash(sha256: String) -> std::result::Result<(), crate::err
 /// Returns the preset's id.
 pub fn import_custom_preset_impl(path: &str, session: &Session) -> Result<String> {
     let file = preset_import_path(path)?;
+    super::within_root(&file, super::session_root(session)?.as_deref())?;
     // DEV-8 (TRD 57): bounded before it is read, so an oversized file is never
     // loaded into memory.
     let size = std::fs::metadata(&file)
@@ -1439,6 +1474,7 @@ pub fn export_custom_preset_impl(name: &str, path: &str, session: &Session) -> R
     if file.is_dir() {
         return Err(RedactifyError::PathNotPermitted);
     }
+    super::validate_output_path(path, super::session_root(session)?.as_deref())?;
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent).map_err(|_| RedactifyError::IoError)?;
     }
@@ -1479,7 +1515,7 @@ mod dev1_sealed_rules {
     }
 
     fn session_with(id: &str, value: &str) -> Session {
-        let session = Session::default();
+        let session = Session::in_temp();
         session
             .candidate_values
             .lock()
@@ -1504,7 +1540,7 @@ mod dev1_sealed_rules {
 
     #[test]
     fn an_unknown_sealed_id_is_refused() {
-        let session = Session::default();
+        let session = Session::in_temp();
         let error = set_rules_impl(vec![sealed("candidate-7-3", None)], &session)
             .expect_err("nothing to fill in");
         assert_eq!(error.code(), "INVALID_RULE");
@@ -1539,7 +1575,7 @@ mod dev8_import_limits {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("pack.json");
         std::fs::write(&path, body).unwrap();
-        let session = Session::default();
+        let session = Session::in_temp();
         let result = import_custom_preset_impl(&path.to_string_lossy(), &session);
         // The store is written through to disk; only refusals are asserted
         // here, so nothing is saved by these tests.

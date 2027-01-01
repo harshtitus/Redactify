@@ -187,6 +187,7 @@ export interface FormatOptions {
   json_keys: boolean;
   html_sanitize_scripts: boolean;
   html_sanitize_comments: boolean;
+  pdf_ocr_all_pages: boolean;
   ocr_language: string;
 }
 
@@ -208,6 +209,7 @@ export const DEFAULT_FORMAT_OPTIONS: FormatOptions = {
   json_keys: false,
   html_sanitize_scripts: false,
   html_sanitize_comments: false,
+  pdf_ocr_all_pages: false,
   ocr_language: "eng",
 };
 

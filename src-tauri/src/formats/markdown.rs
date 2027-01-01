@@ -33,6 +33,9 @@ pub struct MarkdownAdapter {
     path: PathBuf,
     lines: Vec<String>,
     options: MarkdownOptions,
+    /// `(line, original offset, length change)` of every span rewritten since
+    /// open, so a later span on the same line is still found by its id.
+    shifts: Vec<(usize, usize, isize)>,
 }
 
 /// Where a run of text sits in the document, and what it is.
@@ -58,13 +61,9 @@ impl MarkdownAdapter {
         Ok(Self {
             path: path.to_path_buf(),
             lines: Vec::new(),
+            shifts: Vec::new(),
             options,
         })
-    }
-
-    /// True when a line is a fenced-code delimiter.
-    fn is_fence_line(&self, index: usize) -> bool {
-        self.lines.get(index).is_some_and(|line| is_fence(line))
     }
 
     /// The number of leading lines that form a YAML front-matter block.
@@ -84,15 +83,20 @@ impl MarkdownAdapter {
             }
         }
 
-        // An unterminated block runs to the end of the document.
-        Some(self.lines.len())
+        // No closing line: the `---` is a thematic break, not front matter
+        // that would hide the whole document from the rules (F48).
+        None
     }
 
     /// Classify each line, so the caller knows what may be searched.
     fn regions(&self) -> Vec<Region> {
         let front_matter = self.front_matter_end();
         let mut regions = Vec::with_capacity(self.lines.len());
-        let mut inside_fence = false;
+        // The open fence's character and length (F43).
+        let mut fence: Option<(u8, usize)> = None;
+        let mut in_list = false;
+        let mut after_blank = true;
+        let mut in_indented_code = false;
 
         for (index, line) in self.lines.iter().enumerate() {
             if front_matter.is_some_and(|end| index < end) {
@@ -100,17 +104,40 @@ impl MarkdownAdapter {
                 continue;
             }
 
-            if is_fence(line) {
-                inside_fence = !inside_fence;
+            // CommonMark: only a fence of the same character, at least as
+            // long and with nothing after it, closes the block (F43).
+            match (fence, fence_of(line)) {
+                (None, Some(open)) => fence = Some((open.0, open.1)),
+                (Some((ch, len)), Some((c, l, rest_empty)))
+                    if c == ch && l >= len && rest_empty =>
+                {
+                    fence = None;
+                }
+                (None, None) => {}
+                (Some(_), _) => {
+                    regions.push(Region::Code);
+                    continue;
+                }
+            }
+            if fence_of(line).is_some() {
                 regions.push(Region::Code);
                 continue;
             }
 
-            if inside_fence || is_indented_code(line) {
+            // CommonMark: an indented code block cannot interrupt a paragraph
+            // and does not exist inside a list item, whose indented lines are
+            // the item's own content (F2).
+            let blank = line.trim().is_empty();
+            if is_indented_code(line) && !in_list && (after_blank || in_indented_code) {
+                in_indented_code = true;
                 regions.push(Region::Code);
                 continue;
             }
-
+            if !blank && !line.starts_with([' ', '\t']) {
+                in_list = is_list_item(line);
+            }
+            after_blank = blank;
+            in_indented_code = in_indented_code && blank;
             regions.push(Region::Prose);
         }
 
@@ -150,8 +177,9 @@ impl MarkdownAdapter {
             // An inline code span is delimited by a run of backticks.
             if bytes[cursor] == b'`' {
                 let ticks = bytes[cursor..].iter().take_while(|b| **b == b'`').count();
-                let delimiter = "`".repeat(ticks);
-                if let Some(close) = line[cursor + ticks..].find(&delimiter) {
+                // CommonMark: closed only by a run of exactly as many
+                // backticks, not by part of a longer run (F62).
+                if let Some(close) = matching_run(&line[cursor + ticks..], ticks) {
                     let end = cursor + ticks + close + ticks;
                     if prose_start < cursor {
                         spans.push((prose_start, cursor, Region::Prose));
@@ -214,18 +242,60 @@ impl MarkdownAdapter {
     }
 }
 
-/// True when a line opens or closes a fenced code block.
-fn is_fence(line: &str) -> bool {
-    let trimmed = line.trim_start();
-    trimmed.starts_with("```") || trimmed.starts_with("~~~")
+/// The offset of the first backtick run of exactly `ticks` in `text`.
+fn matching_run(text: &str, ticks: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'`' {
+            let run = bytes[index..].iter().take_while(|b| **b == b'`').count();
+            if run == ticks {
+                return Some(index);
+            }
+            index += run;
+        } else {
+            index += 1;
+        }
+    }
+    None
 }
 
-/// True when a line is an indented code block.
-///
-/// Four leading spaces (or a tab) mark code, but only outside a list, which
-/// this adapter does not model. Treating it as code is the conservative choice:
-/// a false positive leaves a value unsearched in a region the user did not
-/// enable, rather than redacting something they wanted kept.
+/// A fence line's character, run length and whether nothing follows the run,
+/// or `None` when the line is not a fence (CommonMark 4.5). Its info string,
+/// if any, is code like the block it opens (F63).
+fn fence_of(line: &str) -> Option<(u8, usize, bool)> {
+    let indent = line.len() - line.trim_start_matches(' ').len();
+    if indent > 3 {
+        return None;
+    }
+    let rest = &line[indent..];
+    let ch = *rest.as_bytes().first()?;
+    if ch != b'`' && ch != b'~' {
+        return None;
+    }
+    let run = rest.bytes().take_while(|b| *b == ch).count();
+    let info = &rest[run..];
+    if run < 3 || (ch == b'`' && info.contains('`')) {
+        return None;
+    }
+    Some((ch, run, info.trim().is_empty()))
+}
+
+/// True when a line starts an unordered or ordered list item.
+fn is_list_item(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    if ["- ", "* ", "+ "]
+        .iter()
+        .any(|marker| trimmed.starts_with(marker))
+    {
+        return true;
+    }
+    let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
+    digits > 0 && (trimmed[digits..].starts_with(". ") || trimmed[digits..].starts_with(") "))
+}
+
+/// True when a line is indented enough to be code (four spaces or a tab);
+/// `regions` decides whether the context makes it code.
 fn is_indented_code(line: &str) -> bool {
     !line.trim().is_empty() && (line.starts_with("    ") || line.starts_with('\t'))
 }
@@ -238,6 +308,7 @@ impl DocumentAdapter for MarkdownAdapter {
     fn open(&mut self) -> Result<()> {
         let text = std::fs::read_to_string(&self.path)?;
         self.lines = text.split('\n').map(|line| line.to_string()).collect();
+        self.shifts.clear();
         Ok(())
     }
 
@@ -248,10 +319,6 @@ impl DocumentAdapter for MarkdownAdapter {
         for (index, line) in self.lines.iter().enumerate() {
             let region = regions.get(index).copied().unwrap_or(Region::Prose);
 
-            // A fence line is a delimiter, not content.
-            if self.is_fence_line(index) {
-                continue;
-            }
             if line.trim().is_empty() {
                 continue;
             }
@@ -287,9 +354,18 @@ impl DocumentAdapter for MarkdownAdapter {
         let line_index: usize = line_index
             .parse()
             .map_err(|_| RedactifyError::InvalidDocument)?;
-        let offset: usize = offset
+        let original: usize = offset
             .parse()
             .map_err(|_| RedactifyError::InvalidDocument)?;
+        let moved: isize = self
+            .shifts
+            .iter()
+            .filter(|(line, at, _)| *line == line_index && *at < original)
+            .map(|(_, _, delta)| delta)
+            .sum();
+        let offset = original
+            .checked_add_signed(moved)
+            .ok_or(RedactifyError::InvalidDocument)?;
 
         // Re-derive the span rather than trusting a stored length, so a
         // replacement always lands on the region it names.
@@ -315,6 +391,11 @@ impl DocumentAdapter for MarkdownAdapter {
         rebuilt.push_str(new_content);
         rebuilt.push_str(&line[end..]);
 
+        self.shifts.push((
+            line_index,
+            original,
+            new_content.len() as isize - (end - start) as isize,
+        ));
         self.lines[line_index] = rebuilt;
         Ok(())
     }
@@ -407,6 +488,78 @@ mod tests {
         assert!(found.contains("before"));
         assert!(found.contains("after"));
         assert!(!found.contains("123-45-6789"));
+    }
+
+    /// Two segments on one line (prose around inline code): rewriting the
+    /// first must not leave the second's offset stale.
+    #[test]
+    fn two_segments_on_one_line_are_both_replaced() {
+        let mut md = adapter("Ana Lima `c` Ana Lima\n", MarkdownOptions::default());
+        // Taken once, before any write, as the pipeline does.
+        let segments = md.segments();
+        assert_eq!(segments.len(), 2);
+        for segment in &segments {
+            let replaced = segment.content.replace("Ana Lima", "[RDT-NAME-0001]");
+            md.replace_segment(&segment.segment_id, &replaced)
+                .expect("replaced");
+        }
+        assert_eq!(md.lines[0], "[RDT-NAME-0001] `c` [RDT-NAME-0001]");
+    }
+
+    /// F48: a `---` first line with no closing line is a thematic break, not
+    /// front matter swallowing the whole document.
+    #[test]
+    fn an_unclosed_front_matter_is_prose() {
+        let found = content("---\nSSN 123-45-6789\n", MarkdownOptions::default());
+        assert!(found.contains("123-45-6789"));
+    }
+
+    /// F62: a span opened by one backtick closes only on a run of exactly one.
+    #[test]
+    fn inline_code_closes_only_on_a_matching_run() {
+        let found = content("a `SSN 123-45-6789 ``` end\n", MarkdownOptions::default());
+        assert!(
+            found.contains("123-45-6789"),
+            "prose after a longer run was hidden"
+        );
+    }
+
+    /// F43: only a fence of the same character, at least as long, closes a
+    /// block, so a `~~~` inside a backtick block is still code.
+    #[test]
+    fn a_mismatched_fence_does_not_close_the_block() {
+        let text = "```\n~~~\nSSN 123-45-6789\n```\nafter 987-65-4321\n";
+        let found = content(text, MarkdownOptions::default());
+        assert!(!found.contains("123-45-6789"), "code was searched as prose");
+        assert!(
+            found.contains("987-65-4321"),
+            "prose after the block skipped"
+        );
+    }
+
+    /// F63: a fence line's info string is code, searched when code is.
+    #[test]
+    fn a_fence_info_string_is_searched_with_code() {
+        let options = MarkdownOptions {
+            redact_code: true,
+            ..Default::default()
+        };
+        assert!(content("```secret-123\nx\n```\n", options).contains("secret-123"));
+    }
+
+    /// F2: an indented line inside a list or a paragraph is prose, not code.
+    #[test]
+    fn indented_list_and_paragraph_lines_are_searched() {
+        let text =
+            "- item\n    - SSN: 123-45-6789\npara\n    SSN: 987-65-4321\n\n    code 555-55-5555\n";
+        let found = content(text, MarkdownOptions::default());
+        assert!(found.contains("123-45-6789"), "nested list line skipped");
+        assert!(
+            found.contains("987-65-4321"),
+            "paragraph continuation skipped"
+        );
+        let block = "para\n\n    code 555-55-5555\n";
+        assert!(!content(block, MarkdownOptions::default()).contains("555-55-5555"));
     }
 
     #[test]

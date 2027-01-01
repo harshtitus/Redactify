@@ -25,12 +25,21 @@ is used. The verification report lists every line adjusted and font substituted.
 
 Click **Draw Boxes** and drag rectangles over the content. Text and image
 pixels under a box are removed and a black rectangle drawn in their place.
-Boxes work only in an irreversible job.
+Every page with a box is then saved as a picture of itself, so drawings and
+images under a box are gone from the file too. Boxes work only in an
+irreversible job.
+
+!!! note "A page with a box becomes a picture"
+    Its text can no longer be selected, searched or copied, and its links and
+    comments are removed. Pages without a box are not changed.
 
 ## Scanned pages
 
 Text on scanned pages is read by OCR on your PC and painted out of the page
-image. See [images and scanned pages](file-types.md#images-and-scanned-pages).
+image. A logo, stamp or picture on an ordinary text page is not read by
+default: the verification report names those pages. To read them too, turn on
+**PDF: run OCR on every page** in **Settings**; it is slower on long documents.
+See [images and scanned pages](file-types.md#images-and-scanned-pages).
 
 ## Metadata
 
@@ -38,5 +47,5 @@ Matched values in the document information and bookmark titles are removed;
 other fields such as author and dates are kept. Attached files and XMP metadata
 are removed.
 
-See [known limitations](../reference/limitations.md) for vector drawings, small
+See [known limitations](../reference/limitations.md) for drawn boxes, small
 tags and fonts.

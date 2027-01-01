@@ -35,6 +35,9 @@ export async function installFakeBackend(page: Page, overrides: Responses = {}):
       list_custom_presets: [],
       list_reference_lists: [],
       recovery_v4_writer_enabled: false,
+      // D-179: a folder is already chosen, so Open File goes straight to the file picker.
+      get_work_folder: "C:/synthetic",
+      choose_work_folder: "C:/synthetic",
       "plugin:dialog|open": "C:/synthetic/notes.txt",
       "plugin:dialog|save": "C:/synthetic/notes-redacted.txt",
       open_document: {

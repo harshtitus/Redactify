@@ -12,7 +12,7 @@
 //! uninspected, and a value in it is destroyed rather than carried over.
 
 use std::collections::HashMap;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -62,6 +62,43 @@ fn docx_text_part(name: &str) -> Option<(u8, u32, String)> {
     None
 }
 
+/// The parts `[Content_Types].xml` declares with a WordprocessingML content
+/// type whose text Word shows, as archive names (no leading `/`) (F41).
+fn typed_text_parts<R: std::io::Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Result<std::collections::HashSet<String>> {
+    let Ok(mut entry) = archive.by_name("[Content_Types].xml") else {
+        return Ok(Default::default());
+    };
+    let types = String::from_utf8(super::read_member_bounded(&mut entry)?)
+        .map_err(|_| RedactifyError::CorruptedDocument)?;
+    const SHOWN: [&str; 8] = [
+        "main+xml",
+        "glossary+xml",
+        "header+xml",
+        "footer+xml",
+        "comments+xml",
+        "footnotes+xml",
+        "endnotes+xml",
+        "commentsExtended+xml",
+    ];
+    let mut parts = std::collections::HashSet::new();
+    for tag in types.split("<Override").skip(1) {
+        let tag = &tag[..tag.find('>').unwrap_or(tag.len())];
+        let value = |attribute: &str| {
+            let start = tag.find(&format!("{attribute}=\""))? + attribute.len() + 2;
+            Some(&tag[start..start + tag[start..].find('"')?])
+        };
+        let (Some(part), Some(kind)) = (value("PartName"), value("ContentType")) else {
+            continue;
+        };
+        if kind.contains("wordprocessingml") && SHOWN.iter().any(|end| kind.ends_with(end)) {
+            parts.insert(part.trim_start_matches('/').to_string());
+        }
+    }
+    Ok(parts)
+}
+
 /// The number in `word/headerN.xml` (or `footerN`), if the name has that shape.
 fn numbered_part(name: &str, prefix: &str) -> Option<u32> {
     let digits = name.strip_prefix(prefix)?.strip_suffix(".xml")?;
@@ -73,7 +110,7 @@ fn numbered_part(name: &str, prefix: &str) -> Option<u32> {
 
 /// Empty the value of every ` attribute="..."` (or `'...'`) occurrence.
 /// Returns whether anything changed.
-fn blank_attribute_values(buffer: &mut String, attribute: &str) -> bool {
+pub(crate) fn blank_attribute_values(buffer: &mut String, attribute: &str) -> bool {
     let mut changed = false;
     for quote in ['"', '\''] {
         let needle = format!(" {attribute}={quote}");
@@ -106,13 +143,9 @@ pub(crate) fn sanitised_property_parts<R: std::io::Read + std::io::Seek>(
         let Ok(mut entry) = archive.by_name(name) else {
             return Ok(None);
         };
-        let mut bytes = Vec::new();
-        entry
-            .read_to_end(&mut bytes)
-            .map_err(|_| RedactifyError::CorruptedDocument)?;
-        String::from_utf8(bytes)
-            .map(Some)
-            .map_err(|_| RedactifyError::CorruptedDocument)
+        // Bounded (F56) and refused if not UTF-8 XML (F42).
+        let bytes = super::read_member_bounded(&mut entry)?;
+        xml_part_text(bytes).map(Some)
     };
     let mut parts = Vec::new();
     if let Some(mut buffer) = read("docProps/core.xml")? {
@@ -221,6 +254,7 @@ pub(crate) const DOCX_SYNTAX: super::RunSyntax = super::RunSyntax {
     text: "w:t",
     paragraph: "w:p",
     paragraph_props: "w:pPr",
+    alt_text: Some("w:delText"),
 };
 
 /// How a DOCX run records its font size.
@@ -675,6 +709,62 @@ fn paragraph_spans(xml: &str) -> Vec<std::ops::Range<usize>> {
 /// paragraph 3 of `word/document.xml`. A bare member name (no `#`) addresses
 /// the whole part, which is what callers that predate paragraph-level
 /// segmentation pass.
+/// The value spans of the `descr` and `title` attributes of every picture
+/// (`wp:docPr`, `pic:cNvPr`) or shape (`p:cNvPr`), in document order
+/// (C16, C18).
+pub(crate) fn alt_text_ranges(xml: &str) -> Vec<std::ops::Range<usize>> {
+    let mut ranges = Vec::new();
+    for (open, _) in xml.match_indices('<') {
+        let rest = &xml[open + 1..];
+        if !["wp:docPr ", "pic:cNvPr ", "p:cNvPr "]
+            .iter()
+            .any(|name| rest.starts_with(name))
+        {
+            continue;
+        }
+        let Some(end) = super::tag_end(xml, open) else {
+            continue;
+        };
+        let tag = &xml[open..end];
+        for attribute in [" descr=", " title="] {
+            let Some(at) = tag.find(attribute) else {
+                continue;
+            };
+            let quote_at = at + attribute.len();
+            let Some(quote) = tag[quote_at..]
+                .chars()
+                .next()
+                .filter(|q| *q == '"' || *q == '\'')
+            else {
+                continue;
+            };
+            let start = open + quote_at + 1;
+            if let Some(length) = xml[start..end].find(quote) {
+                ranges.push(start..start + length);
+            }
+        }
+    }
+    ranges.sort_by_key(|range| range.start);
+    ranges
+}
+
+/// `xml` with the `index`-th alt-text value ([`alt_text_ranges`]) set to
+/// `text`, escaped for an attribute.
+pub(crate) fn rewrite_alt_text(xml: &str, index: usize, text: &str) -> Result<String> {
+    let range = alt_text_ranges(xml)
+        .into_iter()
+        .nth(index)
+        .ok_or(RedactifyError::InvalidDocument)?;
+    let value = super::escape_xml_text(text)
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;");
+    Ok(format!(
+        "{}{value}{}",
+        &xml[..range.start],
+        &xml[range.end..]
+    ))
+}
+
 fn split_segment_id(segment_id: &str) -> (String, Option<usize>) {
     match segment_id.rsplit_once('#') {
         Some((member, index)) => match index.parse::<usize>() {
@@ -941,6 +1031,32 @@ impl DocxAdapter {
     /// to the replace paths are offsets into the segment's content, so the
     /// region they must be spliced into is exactly the region the segment was
     /// built from.
+    /// Write `text` as the value of the alt-text attribute that `segment_id`
+    /// (`<member>@alt<n>`) names. False when the id names no alt text (C16).
+    fn write_alt_text(&mut self, segment_id: &str, text: &str) -> Result<bool> {
+        let Some((member, index)) = segment_id.rsplit_once("@alt") else {
+            return Ok(false);
+        };
+        let Ok(index) = index.parse::<usize>() else {
+            return Ok(false);
+        };
+        let xml = self
+            .parts
+            .get(member)
+            .ok_or(RedactifyError::InvalidDocument)?
+            .clone();
+        let rebuilt = rewrite_alt_text(&xml, index, text)?;
+        self.parts.insert(member.to_string(), rebuilt);
+        if let Some(segment) = self
+            .segments
+            .iter_mut()
+            .find(|segment| segment.segment_id == segment_id)
+        {
+            segment.content = text.to_string();
+        }
+        Ok(true)
+    }
+
     fn map_segment_region(
         &mut self,
         segment_id: &str,
@@ -1020,7 +1136,7 @@ impl DocumentAdapter for DocxAdapter {
             zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
 
         // A member-count flood is refused before any member is opened.
-        super::check_member_count(archive.len())?;
+        super::check_archive(&mut archive)?;
 
         if archive.by_name("[Content_Types].xml").is_err() {
             return Err(RedactifyError::CorruptedDocument);
@@ -1030,6 +1146,12 @@ impl DocumentAdapter for DocxAdapter {
         // report them as uninspected instead of staying silent about them.
         self.binary_parts = super::zip_non_text_members(&self.path);
 
+        // F41: also every part [Content_Types].xml declares as text Word
+        // shows, whatever its name (the glossary, a renamed header).
+        let typed = typed_text_parts(&mut archive)?;
+        let key = |name: &str| {
+            docx_text_part(name).or_else(|| typed.contains(name).then(|| (6, 0, name.to_string())))
+        };
         // Discover the text parts from the archive, in a fixed order so the
         // tags of the parts that were already scanned do not renumber.
         let mut names: Vec<String> = (0..archive.len())
@@ -1039,9 +1161,9 @@ impl DocumentAdapter for DocxAdapter {
                     .ok()
                     .and_then(|entry| entry.name().ok().map(|name| name.to_string()))
             })
-            .filter(|name| docx_text_part(name).is_some())
+            .filter(|name| key(name).is_some())
             .collect();
-        names.sort_by_key(|name| docx_text_part(name));
+        names.sort_by_key(|name| key(name));
         names.dedup();
 
         for name in &names {
@@ -1051,8 +1173,24 @@ impl DocumentAdapter for DocxAdapter {
             // Bounded read: a part whose decompressed size exceeds the
             // resource limit is a decompression attack, not a document.
             let bytes = super::read_member_bounded(&mut entry)?;
-            let buffer = String::from_utf8(bytes).map_err(|_| RedactifyError::CorruptedDocument)?;
+            let buffer = xml_part_text(bytes)?;
             let part_layout = Self::layout(&buffer);
+            // C16: a picture's alt text and title are segments of their own.
+            for (index, range) in alt_text_ranges(&buffer).into_iter().enumerate() {
+                let content = super::unescape_xml_text(&buffer[range]);
+                if content.trim().is_empty() {
+                    continue;
+                }
+                self.segments.push(ContentSegment {
+                    segment_id: format!("{name}@alt{index}"),
+                    content,
+                    location: DocumentLocation::Word {
+                        paragraph: 0,
+                        run: 0,
+                    },
+                    segment_type: "docx_alt_text".to_string(),
+                });
+            }
             if part_layout.text.is_empty() {
                 continue;
             }
@@ -1062,10 +1200,11 @@ impl DocumentAdapter for DocxAdapter {
             // span; a part whose runs escape every paragraph (malformed XML)
             // keeps the old whole-part segment so no text escapes the matcher.
             let spans = paragraph_spans(&buffer);
+            // C60: spans are outermost, ordered and disjoint, so the only
+            // candidate is the last span starting at or before the run.
             let all_covered = part_layout.runs.iter().all(|run| {
-                spans
-                    .iter()
-                    .any(|span| span.start <= run.body_start && run.body_end <= span.end)
+                let candidate = spans.partition_point(|span| span.start <= run.body_start);
+                candidate > 0 && run.body_end <= spans[candidate - 1].end
             });
             if all_covered {
                 for (index, span) in spans.iter().enumerate() {
@@ -1172,6 +1311,9 @@ impl DocumentAdapter for DocxAdapter {
     /// actually changed are rewritten, so every other run keeps its text and
     /// its formatting.
     fn replace_segment(&mut self, segment_id: &str, new_content: &str) -> Result<()> {
+        if self.write_alt_text(segment_id, new_content)? {
+            return Ok(());
+        }
         // A word inside a picture is not part text: there is no run to splice,
         // so its pixels are filled instead (TRD section 36).
         if self.locate_image_word(segment_id).is_some() {
@@ -1215,6 +1357,9 @@ impl DocumentAdapter for DocxAdapter {
         new_content: &str,
         replacements: &[crate::formats::TaggedReplacement],
     ) -> Result<()> {
+        if self.write_alt_text(segment_id, new_content)? {
+            return Ok(());
+        }
         // A word inside a picture is redacted in the pixels, not in the XML:
         // there is no run to splice and no text to write the tag into.
         if self.locate_image_word(segment_id).is_some() {
@@ -1266,6 +1411,9 @@ impl DocumentAdapter for DocxAdapter {
         restored_text: &str,
         pairs: &[crate::formats::RestorePair],
     ) -> Result<()> {
+        if self.write_alt_text(segment_id, restored_text)? {
+            return Ok(());
+        }
         let tags: Vec<String> = pairs
             .iter()
             .filter(|pair| !pair.tag.is_empty())
@@ -1316,10 +1464,9 @@ impl DocumentAdapter for DocxAdapter {
                         .by_name(&name)
                         .map_err(|_| RedactifyError::CorruptedDocument)?;
                     let bytes = super::read_member_bounded(&mut entry)?;
-                    let Ok(text) = String::from_utf8(bytes) else {
-                        continue;
-                    };
-                    text
+                    // Fail closed (F42): a part skipped here keeps its
+                    // authors and is copied to the output unchanged.
+                    xml_part_text(bytes)?
                 }
             };
             let mut changed = false;
@@ -1383,10 +1530,8 @@ impl DocumentAdapter for DocxAdapter {
                 .map_err(|_| RedactifyError::CorruptedDocument)?
                 .to_string();
 
-            let mut contents = Vec::new();
-            entry
-                .read_to_end(&mut contents)
-                .map_err(|_| RedactifyError::IoError)?;
+            // C62: capped like every other member read; a bomb aborts the save.
+            let mut contents = super::read_member_bounded(&mut entry)?;
             drop(entry);
 
             if let Some(replacement) = self.parts.get(&name) {
@@ -1543,9 +1688,43 @@ impl DocumentAdapter for DocxAdapter {
     }
 }
 
+/// A part's XML as text, refused unless it is UTF-8 with no NUL byte (F42).
+/// UTF-16 with no byte-order mark is valid UTF-8 byte for byte, its NULs
+/// between the characters, so the NUL is what gives it away: XML allows none.
+fn xml_part_text(bytes: Vec<u8>) -> Result<String> {
+    if bytes.contains(&0) {
+        return Err(RedactifyError::CorruptedDocument);
+    }
+    String::from_utf8(bytes).map_err(|_| RedactifyError::CorruptedDocument)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
+
+    /// C60: checking that every run lies in a paragraph must not compare
+    /// every run with every paragraph.
+    #[test]
+    fn many_paragraphs_open_in_linear_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("many.docx");
+        let body = "<w:p><w:r><w:t>ab</w:t></w:r></w:p>".repeat(60_000);
+        crate::formats::test_support::write_docx(
+            &path,
+            &format!("<w:document><w:body>{body}</w:body></w:document>"),
+            &[],
+        );
+        let mut adapter = DocxAdapter::new(&path).unwrap();
+        let started = std::time::Instant::now();
+        adapter.open().unwrap();
+        assert_eq!(adapter.segments().len(), 60_000);
+        assert!(
+            started.elapsed().as_secs() < 3,
+            "took {:?}",
+            started.elapsed()
+        );
+    }
     use crate::engine::pipeline::CancelToken;
     use crate::formats::test_support;
     use crate::formats::{RestorePair, TaggedReplacement};
@@ -3471,6 +3650,66 @@ mod tests {
         assert!(adapter.sanitize_metadata().is_err());
     }
 
+    /// F41: a part Word shows by its content type (the glossary, or a header
+    /// with an unusual name) is read, not only the parts with known names.
+    #[test]
+    fn text_parts_named_by_content_type_are_read() {
+        use std::io::Write as _;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.docx");
+        let body = |text: &str| {
+            format!(
+                r#"<w:document><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>"#
+            )
+        };
+        {
+            let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+            let options = zip::write::SimpleFileOptions::default();
+            let types = concat!(
+                r#"<Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>"#,
+                r#"<Override PartName="/word/glossary/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.glossary+xml"/>"#,
+                r#"<Override PartName="/word/hdrA.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>"#
+            );
+            for (name, text) in [
+                ("[Content_Types].xml", types.to_string()),
+                ("word/document.xml", body("x")),
+                ("word/glossary/document.xml", body("Ana Lima")),
+                ("word/hdrA.xml", body("Ana Lima")),
+            ] {
+                writer.start_file(name, options).unwrap();
+                writer.write_all(text.as_bytes()).unwrap();
+            }
+            writer.finish().unwrap();
+        }
+        let mut adapter = DocxAdapter::new(&path).unwrap();
+        adapter.open().unwrap();
+        let found = adapter
+            .segments()
+            .iter()
+            .filter(|s| s.content.contains("Ana Lima"))
+            .count();
+        assert_eq!(found, 2);
+    }
+
+    /// F42: a word/*.xml part that is not UTF-8 (here UTF-16 with no BOM)
+    /// cannot keep its authors by being skipped.
+    #[test]
+    fn sanitising_refuses_a_word_part_it_cannot_decode() {
+        let utf16: Vec<u8> = r#"<w:comments><w:comment w:author="SYNTH Author"/></w:comments>"#
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.docx");
+        test_support::write_docx(
+            &path,
+            test_support::MINIMAL_DOCUMENT,
+            &[("word/comments.xml".to_string(), utf16)],
+        );
+        let mut adapter = DocxAdapter::new(&path).unwrap();
+        assert!(adapter.sanitize_metadata().is_err());
+    }
+
     #[test]
     fn blank_tag_bodies_blanks_every_entry_after_a_long_one() {
         // F11, C46, C47: the cursor once skipped past a shortened body, so a
@@ -3828,6 +4067,106 @@ mod ooxml_entities {
     //! TRD 30: run text is decoded for matching and encoded once on write.
     use super::*;
     use std::io::Read;
+
+    #[test]
+    fn picture_alt_text_is_matched_redacted_and_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.docx");
+        crate::formats::test_support::write_docx(
+            &path,
+            r#"<w:document><w:body><w:p><w:r><w:t>Hi</w:t><w:drawing><wp:docPr id="1" name="p" descr="Passport of Jane Smith" title="Jane Smith"/></w:drawing></w:r></w:p></w:body></w:document>"#,
+            &[],
+        );
+        let mut adapter = DocxAdapter::new(&path).unwrap();
+        adapter.open().unwrap();
+        let alts: Vec<_> = adapter
+            .segments()
+            .into_iter()
+            .filter(|s| s.content.contains("Smith"))
+            .collect();
+        assert_eq!(alts.len(), 2, "descr and title are both segments");
+        for segment in &alts {
+            let replaced = segment.content.replace("Jane Smith", "[RDT-PERSON-0001]");
+            adapter
+                .replace_segment(&segment.segment_id, &replaced)
+                .unwrap();
+        }
+        let out = dir.path().join("b.docx");
+        adapter.save(&out).unwrap();
+        let read = |path: &std::path::Path| {
+            let mut archive = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+            let mut xml = String::new();
+            archive
+                .by_name("word/document.xml")
+                .unwrap()
+                .read_to_string(&mut xml)
+                .unwrap();
+            xml
+        };
+        let xml = read(&out);
+        assert!(!xml.contains("Smith"), "{xml}");
+        assert!(
+            xml.contains(r#"descr="Passport of [RDT-PERSON-0001]""#),
+            "{xml}"
+        );
+
+        let mut redacted = DocxAdapter::new(&out).unwrap();
+        redacted.open().unwrap();
+        let pair = crate::formats::RestorePair {
+            tag: "[RDT-PERSON-0001]".to_string(),
+            original: "Jane Smith".to_string(),
+        };
+        for segment in redacted.segments() {
+            if segment.content.contains("[RDT-PERSON-0001]") {
+                let text = segment.content.replace("[RDT-PERSON-0001]", "Jane Smith");
+                redacted
+                    .restore_segment(&segment.segment_id, &text, std::slice::from_ref(&pair))
+                    .unwrap();
+            }
+        }
+        let back = dir.path().join("c.docx");
+        redacted.save(&back).unwrap();
+        assert!(read(&back).contains(r#"title="Jane Smith""#));
+    }
+
+    #[test]
+    fn tracked_deletion_text_is_matched_and_redacted() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.docx");
+        crate::formats::test_support::write_docx(
+            &path,
+            "<w:document><w:body><w:p><w:del><w:r><w:delText>Jane Smith</w:delText></w:r></w:del><w:ins><w:r><w:t>the client</w:t></w:r></w:ins></w:p></w:body></w:document>",
+            &[],
+        );
+        let mut adapter = DocxAdapter::new(&path).unwrap();
+        adapter.open().unwrap();
+        let segment = adapter
+            .segments()
+            .into_iter()
+            .find(|s| s.content.contains("Smith"))
+            .expect("deleted text is matched");
+        // A boundary keeps deleted and live text from joining into one word.
+        assert_eq!(segment.content, "Jane Smith the client");
+        let replaced = segment.content.replace("Jane Smith", "[RDT-PERSON-0001]");
+        adapter
+            .replace_segment(&segment.segment_id, &replaced)
+            .unwrap();
+        let out = dir.path().join("b.docx");
+        adapter.save(&out).unwrap();
+        let mut archive = zip::ZipArchive::new(std::fs::File::open(&out).unwrap()).unwrap();
+        let mut xml = String::new();
+        archive
+            .by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        assert!(!xml.contains("Smith"), "{xml}");
+        assert!(
+            xml.contains("<w:delText>[RDT-PERSON-0001]</w:delText>"),
+            "{xml}"
+        );
+        assert!(xml.contains("<w:t>the client</w:t>"), "{xml}");
+    }
 
     #[test]
     fn an_entity_in_run_text_is_decoded_for_matching_and_written_back_once() {

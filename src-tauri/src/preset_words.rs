@@ -247,8 +247,12 @@ pub fn load(preset_id: &str, category: &str) -> Extra {
     }
 }
 
+/// F58: a word character as `\b` sees it (Unicode `\w`), which leaves out
+/// `²`, `₂` and `½` although `is_alphanumeric` counts them.
 fn is_word_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
+    static WORD: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"^\w$").expect("a valid pattern"));
+    WORD.is_match(c.encode_utf8(&mut [0; 4]))
 }
 
 /// Regex patterns matching the words as whole text, each within the pattern limit.
@@ -307,6 +311,21 @@ mod tests {
         assert!(parse_words(&many).unwrap_err().contains("1000"));
         let exact: String = (0..MAX_WORDS).map(|n| format!("w{n}\n")).collect();
         assert_eq!(parse_words(&exact).unwrap().len(), MAX_WORDS);
+    }
+
+    /// F58: `²`, `₂` and `½` are not word characters to the regex engine, so no
+    /// `\b` may sit next to them.
+    #[test]
+    fn a_word_ending_in_a_number_sign_is_matched() {
+        for (word, text) in [
+            ("m²", "area m² here"),
+            ("CO₂", "the CO₂ level"),
+            ("½x", "a ½x b"),
+        ] {
+            let pattern = patterns_for(&[word.to_string()]).remove(0);
+            let re = fancy_regex::Regex::new(&format!("(?im){pattern}")).unwrap();
+            assert!(re.is_match(text).unwrap(), "{word}");
+        }
     }
 
     #[test]

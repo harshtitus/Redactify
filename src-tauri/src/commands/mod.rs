@@ -105,14 +105,7 @@ pub fn validate_path(path: &str, allowed_root: Option<&Path>) -> Result<PathBuf>
     }
 
     let resolved = dunce::canonicalize(&candidate).map_err(|_| RedactifyError::PathNotPermitted)?;
-
-    if let Some(root) = allowed_root {
-        let root = dunce::canonicalize(root).map_err(|_| RedactifyError::PathNotPermitted)?;
-        if resolved != root && !resolved.starts_with(&root) {
-            return Err(RedactifyError::PathNotPermitted);
-        }
-    }
-
+    within(&resolved, allowed_root)?;
     Ok(resolved)
 }
 
@@ -146,6 +139,31 @@ pub fn refuse_overwriting(destination: &Path, inputs: &[&Path]) -> Result<()> {
         .iter()
         .any(|input| dunce::canonicalize(input).is_ok_and(|input| input == target))
     {
+        return Err(RedactifyError::PathNotPermitted);
+    }
+    Ok(())
+}
+
+/// The folder the user chose for this session, if any (D-179).
+pub fn session_root(session: &crate::commands::document::Session) -> Result<Option<PathBuf>> {
+    Ok(session
+        .allowed_root
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?
+        .clone())
+}
+
+/// Refuse an existing file outside the chosen folder (D-179).
+pub fn within_root(path: &Path, allowed_root: Option<&Path>) -> Result<()> {
+    validate_path(&path.to_string_lossy(), allowed_root).map(|_| ())
+}
+
+/// Fail closed (D-179): with no folder chosen every path is refused, and a
+/// resolved path must lie in the chosen folder.
+fn within(resolved: &Path, allowed_root: Option<&Path>) -> Result<()> {
+    let root = allowed_root.ok_or(RedactifyError::PathNotPermitted)?;
+    let root = dunce::canonicalize(root).map_err(|_| RedactifyError::PathNotPermitted)?;
+    if resolved != root && !resolved.starts_with(&root) {
         return Err(RedactifyError::PathNotPermitted);
     }
     Ok(())
@@ -188,13 +206,7 @@ pub fn validate_output_path(path: &str, allowed_root: Option<&Path>) -> Result<P
     };
     let resolved_parent =
         dunce::canonicalize(parent).map_err(|_| RedactifyError::PathNotPermitted)?;
-
-    if let Some(root) = allowed_root {
-        let root = dunce::canonicalize(root).map_err(|_| RedactifyError::PathNotPermitted)?;
-        if resolved_parent != root && !resolved_parent.starts_with(&root) {
-            return Err(RedactifyError::PathNotPermitted);
-        }
-    }
+    within(&resolved_parent, allowed_root)?;
 
     Ok(resolved_parent.join(
         candidate
@@ -270,11 +282,25 @@ mod tests {
     #[test]
     fn accepts_a_destination_with_no_directory_component() {
         let resolved =
-            validate_output_path("restored.pdf", None).expect("a bare file name is a destination");
+            validate_output_path("restored.pdf", Some(&std::env::current_dir().unwrap()))
+                .expect("a bare file name is a destination");
 
         assert_eq!(resolved.file_name().unwrap(), "restored.pdf");
         assert!(resolved.is_absolute(), "the destination must be resolved");
         assert_eq!(resolved.parent().unwrap(), std::env::current_dir().unwrap());
+    }
+
+    /// D-179: with no folder chosen, every path is refused.
+    #[test]
+    fn every_path_is_refused_until_a_folder_is_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("in.txt");
+        std::fs::write(&file, "x").unwrap();
+        let refused = |r: Result<PathBuf>| matches!(r, Err(RedactifyError::PathNotPermitted));
+        assert!(refused(validate_path(file.to_str().unwrap(), None)));
+        let out = dir.path().join("out.txt");
+        assert!(refused(validate_output_path(out.to_str().unwrap(), None)));
+        assert!(validate_path(file.to_str().unwrap(), Some(dir.path())).is_ok());
     }
 
     /// The same case with a relative directory that exists.
@@ -288,7 +314,7 @@ mod tests {
 
         // Absolute, so the assertion does not depend on the working directory.
         let candidate = root.join("sub").join("restored.pdf");
-        let resolved = validate_output_path(candidate.to_str().unwrap(), None)
+        let resolved = validate_output_path(candidate.to_str().unwrap(), Some(&root))
             .expect("a destination in an existing directory is valid");
 
         assert_eq!(resolved, candidate);

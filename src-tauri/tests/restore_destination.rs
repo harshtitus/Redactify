@@ -16,7 +16,7 @@ fn a_bare_restore_name_is_written_beside_the_redacted_document() {
     let redacted = dir.path().join("redacted.txt");
     std::fs::write(&input, "the proposal\n").expect("write input");
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_rules(
         vec![RedactionRule {
             id: "rule-1".to_string(),

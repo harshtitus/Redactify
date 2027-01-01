@@ -50,8 +50,19 @@ pub(super) fn draw_into_pages(document: &mut Document, pages: &[ObjectId]) -> Ve
             count: 0,
         };
         match page.expand(&content, 0) {
-            Some(_) if page.drawn.is_empty() => {}
             Some(content) => {
+                // F19: a text form the page names but never draws is not
+                // shown; left in the resources, its text would ship unread.
+                // `forget` below removes it everywhere, inherited entries too.
+                drawn.extend(
+                    forms
+                        .values()
+                        .filter(|id| !page.drawn.contains(id))
+                        .filter(|id| holds_text(document, **id, &page.resources)),
+                );
+                if page.drawn.is_empty() {
+                    continue;
+                }
                 let (resources, ids) = (page.resources, page.drawn);
                 drawn.extend(ids);
                 // A stream of its own: pages can share one.
@@ -312,7 +323,13 @@ fn forms_in(document: &Document, resources: &Dictionary) -> BTreeMap<Vec<u8>, Ob
         .filter_map(|(name, object)| {
             let id = object.as_reference().ok()?;
             let form = document.get_object(id).ok()?.as_stream().ok()?;
-            let kind = form.dict.get(b"Subtype").ok().and_then(name_str);
+            // F40: an indirect `/Subtype` is read through its reference.
+            let kind = form
+                .dict
+                .get(b"Subtype")
+                .ok()
+                .and_then(|subtype| document.dereference(subtype).ok())
+                .and_then(|(_, subtype)| name_str(subtype));
             (kind == Some("Form")).then(|| (name.clone(), id))
         })
         .collect()
@@ -357,7 +374,12 @@ fn reachable(
             .and_then(|object| object.as_stream().ok())
             .and_then(|form| form.dict.get(b"Resources").ok())
             .and_then(|object| dictionary(document, object));
-        queue.extend(forms_in(document, own.unwrap_or(page)).into_values());
+        // F39: a name missing from the form's own resources is looked up in
+        // the page's, as PDFium does.
+        if let Some(own) = own {
+            queue.extend(forms_in(document, own).into_values());
+        }
+        queue.extend(forms_in(document, page).into_values());
     }
 }
 
@@ -437,7 +459,8 @@ fn tokens(content: &[u8]) -> Vec<(usize, usize)> {
                 open = open.saturating_sub(1);
                 index += 2;
             }
-            b'(' | b'<' => index = string_end(content, index).unwrap_or(index + 1),
+            // C53: an unterminated string runs to the end; no later byte can close it.
+            b'(' | b'<' => index = string_end(content, index).unwrap_or(content.len()),
             b'%' => {
                 index += content[index..]
                     .iter()
@@ -462,7 +485,7 @@ fn tokens(content: &[u8]) -> Vec<(usize, usize)> {
                                 && &w[1..3] == b"EI"
                                 && w[3].is_ascii_whitespace()
                         })
-                        .map_or(index, |offset| index + offset + 1);
+                        .map_or(content.len(), |offset| index + offset + 1);
                 }
             }
         }
@@ -473,6 +496,21 @@ fn tokens(content: &[u8]) -> Vec<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// C53: unterminated strings and inline images must not make the
+    /// tokenizer quadratic.
+    #[test]
+    fn unterminated_tokens_scan_in_linear_time() {
+        for input in [b"(".repeat(80_000), b" ID x".repeat(40_000)] {
+            let started = std::time::Instant::now();
+            let _ = tokens(&input);
+            assert!(
+                started.elapsed().as_secs() < 3,
+                "took {:?}",
+                started.elapsed()
+            );
+        }
+    }
 
     #[test]
     fn only_real_operators_and_names_are_tokens() {

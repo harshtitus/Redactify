@@ -12,6 +12,7 @@
 
 use crate::error::{RedactifyError, Result};
 use crate::models::Region;
+use lopdf::dictionary;
 use serde::Serialize;
 use std::io::Cursor;
 use std::path::Path;
@@ -275,6 +276,153 @@ fn all_dark(pixels: &image::RgbaImage, rect: (u32, u32, u32, u32)) -> bool {
     })
 }
 
+/// Pixels per inch a boxed page is redrawn at (D-181).
+const RASTER_DPI: f32 = 200.0;
+/// The longest side a boxed page is redrawn at, so a huge page box cannot ask
+/// for an unbounded bitmap.
+const MAX_RASTER_SIDE: i32 = 6000;
+
+/// F31 (D-181): replace every page of the written PDF at `output` that carries
+/// a drawn box with a picture of that page, as PDFium draws it.
+///
+/// The removal clears text and page-level images under a box, but vector
+/// drawings, inline images and images inside forms stay in the content under
+/// the black rectangle. A picture of the page holds only what is visible, so
+/// nothing under a box survives. The page's text, annotations and old content
+/// are dropped and every object nothing refers to any more is removed.
+/// Fails closed: without PDFium the job fails rather than ship the page.
+pub fn rasterise_pdf_pages(output: &Path, regions: &[Region]) -> Result<()> {
+    use pdfium_render::prelude::PdfRenderConfig;
+    let mut pages: Vec<u32> = regions.iter().map(|region| region.page).collect();
+    pages.sort_unstable();
+    pages.dedup();
+    if pages.is_empty() {
+        return Ok(());
+    }
+    let pdfium = super::pdf_rehydrate::library()?;
+    let mut drawn = Vec::new();
+    {
+        let document = pdfium
+            .load_pdf_from_file(output, None)
+            .map_err(|_| RedactifyError::CorruptedDocument)?;
+        for &number in &pages {
+            let page = document
+                .pages()
+                .get(number as i32 - 1)
+                .map_err(|_| RedactifyError::CorruptedDocument)?;
+            let (width, height) = (page.width().value, page.height().value);
+            let longest = (width.max(height) * RASTER_DPI / 72.0).round() as i32;
+            let longest = longest.clamp(1, MAX_RASTER_SIDE);
+            let bitmap = page
+                .render_with_config(
+                    &PdfRenderConfig::new()
+                        .set_target_width(longest)
+                        .set_maximum_height(longest)
+                        .set_maximum_width(longest),
+                )
+                .map_err(|_| RedactifyError::CorruptedDocument)?;
+            let (w, h) = (bitmap.width() as u32, bitmap.height() as u32);
+            let rgba = image::RgbaImage::from_raw(w, h, bitmap.as_rgba_bytes())
+                .ok_or(RedactifyError::CorruptedDocument)?;
+            // Points per pixel: the page keeps its displayed size.
+            let scale = width.max(height) / w.max(h) as f32;
+            let rgb = image::DynamicImage::ImageRgba8(rgba).to_rgb8();
+            drawn.push((number, rgb, w as f32 * scale, h as f32 * scale));
+        }
+    }
+
+    let mut document =
+        lopdf::Document::load(output).map_err(|_| RedactifyError::CorruptedDocument)?;
+    let ids = document.get_pages();
+    for (number, rgb, width, height) in drawn {
+        let page_id = *ids.get(&number).ok_or(RedactifyError::CorruptedDocument)?;
+        let (w, h) = rgb.dimensions();
+        let mut picture = lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Image",
+                "Width" => i64::from(w), "Height" => i64::from(h),
+                "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8,
+            },
+            rgb.into_raw(),
+        );
+        picture
+            .compress()
+            .map_err(|_| RedactifyError::CorruptedDocument)?;
+        let picture = document.add_object(picture);
+        let content = document.add_object(lopdf::Stream::new(
+            dictionary! {},
+            format!("q {width} 0 0 {height} 0 0 cm /Im0 Do Q").into_bytes(),
+        ));
+        let Ok(lopdf::Object::Dictionary(page)) = document.get_object_mut(page_id) else {
+            return Err(RedactifyError::CorruptedDocument);
+        };
+        for key in [
+            b"CropBox".as_slice(),
+            b"BleedBox",
+            b"TrimBox",
+            b"ArtBox",
+            b"Rotate",
+            b"Annots",
+            b"Group",
+            b"Thumb",
+            b"PieceInfo",
+            b"B",
+            b"StructParents",
+        ] {
+            page.remove(key);
+        }
+        page.set(
+            "MediaBox",
+            vec![
+                0.into(),
+                0.into(),
+                lopdf::Object::Real(width),
+                lopdf::Object::Real(height),
+            ],
+        );
+        page.set("Contents", lopdf::Object::Reference(content));
+        page.set(
+            "Resources",
+            dictionary! { "XObject" => dictionary! { "Im0" => picture } },
+        );
+    }
+    document.prune_objects();
+    document
+        .save(output)
+        .map_err(|_| RedactifyError::CorruptedDocument)?;
+    Ok(())
+}
+
+/// Run [`check_output`] and record its result in `report`: a box that still
+/// holds content fails the report. Shared by the job and "Verify Redaction"
+/// (F34), so re-verifying cannot drop the check.
+pub fn add_output_check(
+    report: &mut crate::models::VerificationReport,
+    output: &Path,
+    regions: &[Region],
+) -> Result<()> {
+    if regions.is_empty() {
+        return Ok(());
+    }
+    let check = check_output(output, regions)?;
+    if !check.failed.is_empty() {
+        report.passed = false;
+        report.warnings.push(crate::models::VerificationWarning::general(format!(
+            "{} drawn box(es) still hold content in the output (box numbers {:?}); the document is not marked as verified.",
+            check.failed.len(),
+            check.failed
+        )));
+    }
+    if let Some(reason) = check.unchecked {
+        report
+            .warnings
+            .push(crate::models::VerificationWarning::notice(format!(
+                "The drawn boxes could not be checked in the output: {reason}."
+            )));
+    }
+    Ok(())
+}
+
 /// Read the written output again and confirm every region is clear: for an
 /// image, every pixel inside it is black; for a PDF, the page is drawn black
 /// there and no text is left under it. Counts only, never content.
@@ -315,17 +463,35 @@ pub fn check_output(output: &Path, regions: &[Region]) -> Result<RegionCheck> {
                 let rect = pixel_rect(region, w, h);
                 let mut clear = all_dark(&pixels, inset(rect.0, rect.1, rect.2, rect.3));
 
-                let media = page
-                    .boundaries()
+                // F44: the displayed box, as the preview and the removal use:
+                // the crop box clipped to the media box.
+                let boundaries = page.boundaries();
+                let media = boundaries
                     .media()
                     .map_err(|_| RedactifyError::CorruptedDocument)?
                     .bounds;
-                let page_box = [
-                    media.left().value,
-                    media.bottom().value,
-                    media.right().value,
-                    media.top().value,
+                let crop = boundaries.crop().map(|crop| crop.bounds).unwrap_or(media);
+                let edges = |r: PdfRect| {
+                    let (l, b, rr, t) = (
+                        r.left().value,
+                        r.bottom().value,
+                        r.right().value,
+                        r.top().value,
+                    );
+                    [l.min(rr), b.min(t), l.max(rr), b.max(t)]
+                };
+                let (m, c) = (edges(media), edges(crop));
+                let clipped = [
+                    c[0].max(m[0]),
+                    c[1].max(m[1]),
+                    c[2].min(m[2]),
+                    c[3].min(m[3]),
                 ];
+                let page_box = if clipped[0] < clipped[2] && clipped[1] < clipped[3] {
+                    clipped
+                } else {
+                    m
+                };
                 let rotate = page.rotation().map(|r| r.as_degrees() as i32).unwrap_or(0);
                 let [l, b, r, t] = user_rect(rotate, page_box, region);
                 let text = page.text().map_err(|_| RedactifyError::CorruptedDocument)?;

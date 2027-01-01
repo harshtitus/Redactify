@@ -38,7 +38,13 @@ fn main() {
         .collect();
     assert!(input.is_file(), "no such input: {}", input.display());
 
-    let session = Session::default();
+    // D-179: the repository root is the chosen folder (inputs and out_review/).
+    let session = Session::with_folder(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("the repository root")
+            .to_path_buf(),
+    );
     let id = input.to_string_lossy().to_string();
     let held = set_manual_regions(&id, regions, &session).expect("regions");
     let response = apply_redactions(

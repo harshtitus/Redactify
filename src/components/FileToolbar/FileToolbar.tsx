@@ -20,6 +20,7 @@ import { ConfirmDialog } from "../dialogs/ConfirmDialog";
 import { useApplicationStore } from "../../stores/applicationStore";
 import { useDocumentStore } from "../../stores/documentStore";
 import { useRuleStore } from "../../stores/ruleStore";
+import { chooseWorkFolder } from "../../services/documentService";
 import { formatFileSize } from "../../types/document";
 
 interface FileToolbarProps {
@@ -110,6 +111,11 @@ export function FileToolbar({
           <div className="small muted">{meta === "" ? "No file selected" : meta}</div>
         </div>
       </div>
+
+      {/* D-179: files are opened and saved only inside this folder. */}
+      <button type="button" onClick={() => void chooseWorkFolder().catch(() => undefined)}>
+        <span aria-hidden="true">🗀</span> Change Folder
+      </button>
 
       <button type="button" onClick={handleClear} disabled={fileName === null}>
         <span aria-hidden="true">✕</span> Clear File

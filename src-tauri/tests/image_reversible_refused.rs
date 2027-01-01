@@ -14,7 +14,7 @@ fn a_reversible_image_job_is_refused_and_writes_nothing() {
             .expect("image");
         let output = dir.path().join(format!("out-{name}"));
 
-        let session = Session::default();
+        let session = Session::with_folder(std::env::temp_dir());
         set_rules(
             vec![RedactionRule {
                 id: "r".to_string(),

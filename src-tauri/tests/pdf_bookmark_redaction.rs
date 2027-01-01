@@ -161,7 +161,7 @@ fn outline_titles(path: &PathBuf) -> Vec<String> {
 }
 
 fn run_job(input: &Path, output: &Path) {
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_rules(
         vec![rule("rule-1", "total"), rule("rule-2", "proposal")],
         &session,

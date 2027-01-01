@@ -99,6 +99,7 @@ pub fn import_reference_list_impl(
         return Err(RedactifyError::InvalidDocument);
     }
     let file = reference_file(&request.path)?;
+    super::within_root(&file, super::session_root(session)?.as_deref())?;
     let label = request.label.trim().to_ascii_uppercase();
     if label.is_empty()
         || label.chars().count() > crate::engine::replacement::MAX_LABEL_LEN
@@ -125,7 +126,8 @@ pub fn import_reference_list_impl(
         .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"));
 
     let mut values: BTreeSet<String> = BTreeSet::new();
-    for line in text.lines() {
+    // F51: a byte-order mark is not part of the first value.
+    for line in text.trim_start_matches('\u{FEFF}').lines() {
         let raw = if csv {
             first_csv_field(line)
         } else {
@@ -320,7 +322,7 @@ mod tests {
     fn session_with_document(dir: &std::path::Path) -> Session {
         let doc = dir.join("doc.txt");
         std::fs::write(&doc, "Ana met Omar.").unwrap();
-        let session = Session::default();
+        let session = Session::in_temp();
         open_document_impl(&doc.to_string_lossy(), &session).unwrap();
         session
     }
@@ -341,6 +343,18 @@ mod tests {
             },
             session,
         )
+    }
+
+    /// D-179: with a folder chosen, a list outside it is refused.
+    #[test]
+    fn a_list_outside_the_chosen_folder_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let session = session_with_document(dir.path());
+        *session.allowed_root.lock().unwrap() = Some(dir.path().to_path_buf());
+        let result = import(&session, outside.path(), "l.txt", "alpha\n", "NAMES");
+        assert!(matches!(result, Err(RedactifyError::PathNotPermitted)));
+        assert!(import(&session, dir.path(), "l.txt", "alpha\n", "NAMES").is_ok());
     }
 
     #[test]
@@ -386,6 +400,19 @@ mod tests {
         assert_eq!(rules[0].label.as_deref(), Some("NAME"));
     }
 
+    /// F51: a byte-order mark must not stick to the first value.
+    #[test]
+    fn a_byte_order_mark_is_not_part_of_the_first_value() {
+        for name in ["b.txt", "b.csv"] {
+            let dir = tempfile::tempdir().unwrap();
+            let session = session_with_document(dir.path());
+            import(&session, dir.path(), name, "\u{FEFF}Ana\nOmar\n", "NAME").unwrap();
+            let rules = active_rules(&session).unwrap();
+            let patterns: Vec<&str> = rules.iter().map(|r| r.pattern.as_str()).collect();
+            assert_eq!(patterns, ["Ana", "Omar"], "{name}");
+        }
+    }
+
     #[test]
     fn limits_labels_and_paths_are_enforced() {
         let dir = tempfile::tempdir().unwrap();
@@ -420,7 +447,7 @@ mod tests {
     #[test]
     fn a_list_needs_an_open_document_and_is_cleared_with_it() {
         let dir = tempfile::tempdir().unwrap();
-        let empty = Session::default();
+        let empty = Session::in_temp();
         assert_eq!(
             import(&empty, dir.path(), "a.txt", "Ana", "NAME")
                 .unwrap_err()

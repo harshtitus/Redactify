@@ -32,7 +32,17 @@ fn checked(name: &str, expected: &str) -> PathBuf {
         "{} is not the reference document (see docs/CLAUDE_BUILD_HASHES.md)",
         path.display()
     );
-    path
+    // D-179: a session only reaches files inside its chosen folder, and test
+    // sessions choose the temp folder, so the tests read a verified copy there.
+    let folder = std::env::temp_dir().join(format!("redactify-inputs-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a temp folder for the inputs");
+    let copy = folder.join(name);
+    if !copy.exists() {
+        let partial = folder.join(format!("{name}.{:?}", std::thread::current().id()));
+        std::fs::write(&partial, &bytes).expect("a copy of the input");
+        let _ = std::fs::rename(&partial, &copy);
+    }
+    copy
 }
 
 /// The reference `test.pdf`, verified by hash.

@@ -396,7 +396,7 @@ def _matching(
             context.set_progress(0.2 + 0.5 * (index / total))
 
         raw_spans = find_matches(segment.text, compiled, segment.page)
-        resolved = resolve_overlaps(raw_spans)
+        resolved = resolve_overlaps(raw_spans, segment.text)
         if not resolved:
             continue
 

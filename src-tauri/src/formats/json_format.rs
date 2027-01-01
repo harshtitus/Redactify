@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::error::{RedactifyError, Result};
-use crate::formats::traits::{ContentSegment, DocumentAdapter};
+use crate::formats::traits::{ContentSegment, DocumentAdapter, UnsupportedContent};
 use crate::models::DocumentLocation;
 
 /// What a JSON search covers.
@@ -32,6 +32,8 @@ pub struct JsonAdapter {
     value: Value,
     trailing_newline: bool,
     options: JsonOptions,
+    /// F60: integers too large for 64 bits, which are read rounded.
+    lossy_numbers: usize,
 }
 
 impl JsonAdapter {
@@ -47,6 +49,7 @@ impl JsonAdapter {
             value: Value::Null,
             trailing_newline: true,
             options,
+            lossy_numbers: 0,
         })
     }
 
@@ -109,6 +112,38 @@ impl JsonAdapter {
     }
 }
 
+/// How many integer literals in `text`, outside strings, do not fit in 64
+/// bits.
+fn lossy_integers(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let (mut index, mut count) = (0, 0);
+    while index < bytes.len() {
+        match bytes[index] {
+            b'"' => {
+                index += 1;
+                while index < bytes.len() && bytes[index] != b'"' {
+                    index += if bytes[index] == b'\\' { 2 } else { 1 };
+                }
+                index += 1;
+            }
+            b'-' | b'0'..=b'9' => {
+                let end = bytes[index..]
+                    .iter()
+                    .position(|b| !matches!(b, b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9'))
+                    .map_or(bytes.len(), |offset| index + offset);
+                let token = &text[index..end];
+                let integer = !token.contains(['.', 'e', 'E']);
+                if integer && token.parse::<i64>().is_err() && token.parse::<u64>().is_err() {
+                    count += 1;
+                }
+                index = end;
+            }
+            _ => index += 1,
+        }
+    }
+    count
+}
+
 /// Escape one key for a JSON Pointer (RFC 6901 section 3).
 fn escape(key: &str) -> String {
     key.replace('~', "~0").replace('/', "~1")
@@ -128,6 +163,7 @@ impl DocumentAdapter for JsonAdapter {
         let text = std::fs::read_to_string(&self.path)?;
         self.trailing_newline = text.ends_with('\n');
         self.value = serde_json::from_str(&text).map_err(|_| RedactifyError::CorruptedDocument)?;
+        self.lossy_numbers = lossy_integers(&text);
         Ok(())
     }
 
@@ -182,6 +218,16 @@ impl DocumentAdapter for JsonAdapter {
 
     fn sanitize_metadata(&mut self) -> Result<()> {
         Ok(())
+    }
+
+    fn unsupported_content(&self) -> Vec<UnsupportedContent> {
+        if self.lossy_numbers == 0 {
+            return Vec::new();
+        }
+        vec![UnsupportedContent::new(
+            self.lossy_numbers,
+            "integers too large for 64 bits are read rounded, so no rule can match their digits",
+        )]
     }
 
     /// No metadata fields exist outside the document itself, so enumerating
@@ -264,6 +310,22 @@ mod tests {
         std::fs::write(&path, r#"{"unterminated": [1, 2, "#).unwrap();
         let mut adapter = JsonAdapter::new(&path).unwrap();
         assert!(adapter.open().is_err());
+    }
+
+    /// F60: an integer too large for 64 bits is read rounded, so no rule sees
+    /// its digits; it is reported, and one inside a string is not.
+    #[test]
+    fn an_integer_too_large_to_read_exactly_is_reported() {
+        let big = adapter(
+            r#"{"card": 123456789012345678901234, "s": "99999999999999999999999"}"#,
+            JsonOptions::default(),
+        );
+        assert_eq!(big.unsupported_content().len(), 1);
+        let fine = adapter(
+            r#"{"n": 18446744073709551615, "f": 1.5e300}"#,
+            JsonOptions::default(),
+        );
+        assert!(fine.unsupported_content().is_empty());
     }
 
     /// Build an adapter over `text` with the given options.

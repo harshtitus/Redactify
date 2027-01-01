@@ -101,7 +101,7 @@ fn only_the_ticked_candidates_are_redacted() {
     write_minimal_docx(&input, DOCUMENT);
 
     // Open the way the UI does, then scan the open document.
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     open_document_impl(&input.to_string_lossy(), &session).expect("the document opens");
     let candidates =
         scan_candidates_impl(CandidateOptions::default(), &session).expect("the scan runs");
@@ -197,7 +197,7 @@ fn a_scan_then_redaction_keeps_the_document_well_formed() {
     let input = directory.path().join("in.docx");
     write_minimal_docx(&input, DOCUMENT);
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     open_document_impl(&input.to_string_lossy(), &session).expect("the document opens");
     let candidates =
         scan_candidates_impl(CandidateOptions::default(), &session).expect("the scan runs");

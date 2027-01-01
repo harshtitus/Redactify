@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use crate::engine::matcher::{find_matches_compiled, CompiledRules, MatchSpan};
+use crate::engine::matcher::{CompiledRules, MatchSpan};
 use crate::engine::overlap::resolve_overlaps;
 use crate::engine::replacement::{
     apply_spans, labelled_tag, prefix_of, ReplacementMode, DEFAULT_TAG,
@@ -256,6 +256,7 @@ fn enforce_allowed_root(path: &Path, root: &Option<std::path::PathBuf>) -> Resul
 /// produce it.
 fn match_segments(
     segments: &[ContentSegment],
+    joined: &std::collections::HashMap<String, crate::engine::matcher::JoinedView>,
     rules: &[RedactionRule],
     cancel: &CancelToken,
 ) -> Result<Vec<(String, Vec<MatchSpan>)>> {
@@ -265,12 +266,20 @@ fn match_segments(
 
     for segment in segments {
         cancel.check()?;
-        let matches = find_matches_compiled(&segment.content, &compiled, cancel)?;
+        let matches = crate::engine::matcher::find_matches_joined(
+            &segment.content,
+            joined.get(&segment.segment_id),
+            &compiled,
+            cancel,
+        )?;
         cancel.advance();
         if matches.is_empty() {
             continue;
         }
-        per_segment.push((segment.segment_id.clone(), resolve_overlaps(matches)));
+        per_segment.push((
+            segment.segment_id.clone(),
+            resolve_overlaps(matches, &segment.content),
+        ));
     }
 
     Ok(per_segment)
@@ -330,7 +339,7 @@ pub fn run_pipeline(
     cancel.check()?;
 
     let segments = adapter.segments();
-    let per_segment = match_segments(&segments, rules, cancel)?;
+    let per_segment = match_segments(&segments, &adapter.joined_views(), rules, cancel)?;
 
     cancel.check()?;
 
@@ -637,6 +646,11 @@ pub fn run_pipeline(
     let staged = StagedOutput::beside(final_output)?;
     let output: &Path = staged.path();
     adapter.save(output)?;
+    // F31 (D-181): a PDF page with a drawn box ships as a picture of itself,
+    // so drawings and images under the box cannot survive in its content.
+    if adapter.format_name() == "pdf" {
+        crate::formats::regions::rasterise_pdf_pages(output, &options.regions)?;
+    }
     // DEF-14 (TRD 44.3): a rehydration-capable job marks its output with the job
     // nonce, before the output is hashed, so the recorded hash covers it.
     if let Some(nonce) = mapping.job_nonce.as_deref() {
@@ -720,29 +734,16 @@ pub fn run_pipeline(
         // TRD 80: read the written output again and confirm every drawn box is
         // clear. A check that could not run is said so, never counted as a pass.
         if !options.regions.is_empty() {
-            let check = crate::formats::regions::check_output(output, &options.regions)?;
-            if !check.failed.is_empty() {
-                report.passed = false;
-                report.warnings.push(crate::models::VerificationWarning::general(format!(
-                    "{} drawn box(es) still hold content in the output (box numbers {:?}); the                      document is not marked as verified.",
-                    check.failed.len(),
-                    check.failed
-                )));
-            }
-            if let Some(reason) = check.unchecked {
-                report
-                    .warnings
-                    .push(crate::models::VerificationWarning::notice(format!(
-                        "The drawn boxes could not be checked in the output: {reason}."
-                    )));
-            }
+            crate::formats::regions::add_output_check(&mut report, output, &options.regions)?;
             if adapter.format_name() == "pdf" {
                 let mut pages: Vec<u32> =
                     options.regions.iter().map(|region| region.page).collect();
                 pages.sort_unstable();
                 pages.dedup();
                 report.warnings.push(crate::models::VerificationWarning::notice(format!(
-                    "Drawn boxes on page(s) {pages:?}: text and image pixels under a box were removed.                      Vector drawings, form XObjects and inline images under a box are covered by                      the black rectangle but not removed."
+                    "Drawn boxes on page(s) {pages:?}: each such page was replaced by a picture of itself, so \
+                     nothing under a box is left in the file. Text on those pages can no longer be \
+                     selected or searched."
                 )));
             }
         }
@@ -1350,8 +1351,13 @@ mod tests {
 
         let segments = vec![segment("page1", page_one), segment("page2", page_two)];
 
-        let matched =
-            match_segments(&segments, &[rule("guidelines")], &CancelToken::new()).unwrap();
+        let matched = match_segments(
+            &segments,
+            &Default::default(),
+            &[rule("guidelines")],
+            &CancelToken::new(),
+        )
+        .unwrap();
 
         // Both pages must keep their own match. They are separate documents and
         // cannot overlap, however their offsets compare numerically.
@@ -1371,8 +1377,13 @@ mod tests {
 
         let segments = vec![segment("page1", page_one), segment("page2", page_two)];
 
-        let matched =
-            match_segments(&segments, &[rule("guidelines")], &CancelToken::new()).unwrap();
+        let matched = match_segments(
+            &segments,
+            &Default::default(),
+            &[rule("guidelines")],
+            &CancelToken::new(),
+        )
+        .unwrap();
 
         for (segment_id, spans) in &matched {
             let text = if segment_id == "page1" {
@@ -1396,8 +1407,13 @@ mod tests {
         let text = "The guidelines guidelines apply.";
         let segments = vec![segment("page1", text)];
 
-        let matched =
-            match_segments(&segments, &[rule("guidelines")], &CancelToken::new()).unwrap();
+        let matched = match_segments(
+            &segments,
+            &Default::default(),
+            &[rule("guidelines")],
+            &CancelToken::new(),
+        )
+        .unwrap();
 
         // Two non-overlapping occurrences must both survive.
         assert_eq!(matched.len(), 1);

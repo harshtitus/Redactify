@@ -45,7 +45,7 @@ fn the_service_drives_a_full_reversible_workflow_without_the_gui() {
 
     // A fresh session with the directory the "picker" authorised. This is the
     // permission state the GUI holds; a CLI would hold the same one.
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root mutex") = Some(root.to_path_buf());
 
     // 1. Open and inspect.
@@ -133,7 +133,7 @@ fn the_service_refuses_a_path_outside_the_authorised_root() {
     let outside = other.path().join("outside.txt");
     std::fs::write(&outside, "x").expect("write");
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root mutex") = Some(directory.path().to_path_buf());
 
     let error = open_document(outside.to_str().expect("utf-8"), &session)

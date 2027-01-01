@@ -257,7 +257,9 @@ about 300 MB (measured 2026-12-01). The application itself never does.
 
 ## Using the application
 
-1. **Open File** and pick a document.
+1. **Open File**. The first time, choose the folder you will work in: the app
+   opens, imports and saves files only inside it. **Change Folder** picks
+   another. Then pick a document.
 2. Add rules, tick a preset, or select values on the *Auto-Detect* tab.
 3. **Analyse Document** to see every match, and choose **Redacted** in the
    preview to see the document as it will be written, with tags in place.

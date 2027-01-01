@@ -42,7 +42,7 @@ fn a_built_in_preset_rule_matches_as_a_pattern() {
     let directory = tempfile::tempdir().expect("temp");
     let input = directory.path().join("doc.txt");
     std::fs::write(&input, "SSN 123-45-6789 and 987-65-4321, not 12-34.").expect("input");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root") = Some(directory.path().to_path_buf());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
     set_rules_impl(vec![ssn_rule_as_the_frontend_sends_it()], &session).expect("rules");
@@ -83,7 +83,7 @@ fn built_in_preset_rules_leave_ordinary_prose_alone() {
         "Everyone enjoyed the building tour yesterday. We project steady growth next year.",
     )
     .expect("input");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root") = Some(directory.path().to_path_buf());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
     set_rules_impl(rules, &session).expect("every built-in rule compiles");
@@ -99,7 +99,7 @@ fn every_built_in_preset_can_be_enabled_and_only_unchanged_rules_are_excused() {
     let presets = redactify_lib::presets::as_json();
     for preset in presets["presets"].as_array().unwrap() {
         let rules = redactify_lib::presets::rules_for(preset["id"].as_str().unwrap()).unwrap();
-        set_rules_impl(rules, &Session::default())
+        set_rules_impl(rules, &Session::with_folder(std::env::temp_dir()))
             .unwrap_or_else(|e| panic!("{}: {e}", preset["id"]));
     }
     let mut forged = redactify_lib::presets::rules_for("financial")
@@ -108,5 +108,5 @@ fn every_built_in_preset_can_be_enabled_and_only_unchanged_rules_are_excused() {
     forged.id = "preset:financial:fin-invoice".to_string();
     forged.pattern = "secretvalue".to_string();
     forged.label = Some("secretvalue".to_string());
-    assert!(set_rules_impl(vec![forged], &Session::default()).is_err());
+    assert!(set_rules_impl(vec![forged], &Session::with_folder(std::env::temp_dir())).is_err());
 }

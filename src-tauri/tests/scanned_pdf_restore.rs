@@ -80,7 +80,7 @@ fn a_reversible_scanned_pdf_job_restores_the_original_exactly() {
     let restored = dir.path().join("restored.pdf");
     write_scanned_pdf(&input, "Our proposal is ready");
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_rules(
         vec![RedactionRule {
             id: "r".to_string(),

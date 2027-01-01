@@ -43,12 +43,17 @@ fn library_dirs() -> Vec<PathBuf> {
     if let Some(dir) = std::env::var_os(LIBRARY_ENV).filter(|value| !value.is_empty()) {
         dirs.push(PathBuf::from(dir));
     }
-    dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium"));
+    // The installed copy first, and a release build never loads from the
+    // build machine's source tree, which another local user may be able to
+    // write to (F20).
     if let Some(exe_dir) = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
     {
         dirs.push(exe_dir.join("pdfium"));
+    }
+    if cfg!(debug_assertions) {
+        dirs.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium"));
     }
     dirs
 }
@@ -472,6 +477,20 @@ fn apply_edits<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// F20: the PDFium beside the executable is tried before the build tree.
+    #[test]
+    fn the_installed_library_is_tried_before_the_build_tree() {
+        let dirs = library_dirs();
+        let exe = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("pdfium");
+        let build = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium");
+        let at = |dir: &PathBuf| dirs.iter().position(|d| d == dir);
+        assert!(at(&exe) < at(&build) || at(&build).is_none(), "{dirs:?}");
+    }
 
     /// C58: script the AI tool planted must not reach the restored file.
     #[test]

@@ -104,6 +104,20 @@ pub fn normalize(text: &str) -> Normalized {
 
     let mut i = 0usize;
     while i < chars.len() {
+        // F23: invisible characters are dropped and no-break spaces read as a
+        // space, so neither can split a value away from its rule.
+        if is_invisible(chars[i]) {
+            i += 1;
+            continue;
+        }
+        if is_no_break_space(chars[i]) {
+            nfc_starts.push(out.len());
+            out.push(' ');
+            starts.push(boundaries[i]);
+            ends.push(boundaries[i + 1]);
+            i += 1;
+            continue;
+        }
         // A sequence is a starter plus the combining marks that follow it. A
         // leading combining mark (malformed text) is its own sequence.
         let mut j = i + 1;
@@ -138,6 +152,22 @@ pub fn normalize(text: &str) -> Normalized {
         nfc_starts,
         changed,
     }
+}
+
+/// Soft hyphen, zero-width space/joiners, word joiner and BOM.
+fn is_invisible(character: char) -> bool {
+    matches!(
+        character,
+        '\u{ad}' | '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}'
+    )
+}
+
+/// No-break and fixed-width spaces that a reader sees as an ordinary space.
+fn is_no_break_space(character: char) -> bool {
+    matches!(
+        character,
+        '\u{a0}' | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+    )
 }
 
 /// A starter is a character that canonical composition will not move behind.

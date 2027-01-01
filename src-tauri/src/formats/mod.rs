@@ -57,6 +57,8 @@ pub struct FormatOptions {
     pub html_sanitize_scripts: bool,
     /// HTML: remove comments as well as scanning them.
     pub html_sanitize_comments: bool,
+    /// PDF: OCR the images on every page, not only on scanned pages (D-180).
+    pub pdf_ocr_all_pages: bool,
     /// The OCR language. Only Latin-script recognition is bundled, so this is
     /// recorded for the report rather than used to select a model.
     pub ocr_language: String,
@@ -83,6 +85,7 @@ impl Default for FormatOptions {
             json_keys: false,
             html_sanitize_scripts: false,
             html_sanitize_comments: false,
+            pdf_ocr_all_pages: false,
             ocr_language: "eng".to_string(),
         }
     }
@@ -384,6 +387,9 @@ pub(crate) struct RunSyntax {
     /// run that declares none of its own is drawn at, so the fitter needs the
     /// enclosing paragraph's properties as well as the run's own.
     pub paragraph_props: &'static str,
+    /// A second text element read like `text`, e.g. `w:delText` (the text of
+    /// a tracked deletion, C16). A boundary separates it from `text` runs.
+    pub alt_text: Option<&'static str>,
 }
 
 /// One text run of an OOXML part.
@@ -437,15 +443,28 @@ pub(crate) struct RunLayout {
 /// wider than the value it replaces is written in its own run and the split has
 /// to reproduce the run's own open tag, properties and text open tag verbatim.
 pub(crate) fn extract_run_layout(xml: &str, syntax: RunSyntax) -> RunLayout {
-    let bodies = extract_element_bodies(xml, syntax.text);
+    let mut bodies: Vec<(usize, usize, String, bool)> = extract_element_bodies(xml, syntax.text)
+        .into_iter()
+        .map(|(start, end, text)| (start, end, text, false))
+        .collect();
+    if let Some(alt) = syntax.alt_text {
+        bodies.extend(
+            extract_element_bodies(xml, alt)
+                .into_iter()
+                .map(|(start, end, text)| (start, end, text, true)),
+        );
+        bodies.sort_by_key(|body| body.0);
+    }
+    let mut previous_alt: Option<bool> = None;
     let mut runs = Vec::with_capacity(bodies.len());
     let mut starts = Vec::with_capacity(bodies.len());
     let mut text = String::new();
     let mut previous_end: Option<usize> = None;
-    for (body_start, body_end, run_text) in bodies {
+    for (body_start, body_end, run_text, alt) in bodies {
         if let Some(previous_end) = previous_end {
             let gap = &xml[previous_end..body_start];
-            if has_run_boundary(gap) {
+            // Deleted and live text are never one word.
+            if has_run_boundary(gap) || previous_alt != Some(alt) {
                 text.push(RUN_BOUNDARY);
             }
             // C15: characters Word draws from elements between two text bodies.
@@ -458,6 +477,7 @@ pub(crate) fn extract_run_layout(xml: &str, syntax: RunSyntax) -> RunLayout {
         starts.push(text.len());
         text.push_str(&unescape_xml_text(&run_text));
         previous_end = Some(body_end);
+        previous_alt = Some(alt);
         let shell = run_shell(xml, body_start, syntax);
         let (decoded, raw_offsets) = unescape_with_offsets(&run_text);
         runs.push(Run {
@@ -594,27 +614,43 @@ fn child_element(xml: &str, start: usize, limit: usize, name: &str) -> Option<(u
 /// before the element that no `</w:r>` separates from it. The name is matched
 /// exactly, so `<w:rPr>` is not mistaken for a run.
 fn enclosing_run(xml: &str, before: usize, run: &str) -> Option<(usize, usize)> {
+    // C60: walk backward from `before`, counting closed elements of the same
+    // name, so each call costs the distance to its enclosing tag rather than
+    // a rescan from the start of the part. The innermost unclosed tag wins, so
+    // a run in a text box resolves to its own paragraph.
     let open = format!("<{run}");
     let close = format!("</{run}>");
-    let mut search = 0usize;
+    let head = xml.get(..before)?;
+    let mut end = head.len();
+    let mut depth = 0usize;
     loop {
-        let offset = xml[search..before].find(&open)?;
-        let start = search + offset;
-        let after = xml[start + open.len()..].chars().next();
-        let exact = matches!(
-            after,
-            Some(character) if character == '>' || character == '/' || character.is_whitespace()
-        );
-        if !exact {
-            search = start + open.len();
-            continue;
-        }
-        let gt = tag_end(xml, start)?;
-        let open_end = gt + 1;
-        // A run that closes before this element does not enclose it.
-        match xml[open_end..before].find(&close) {
-            Some(offset) => search = open_end + offset + close.len(),
-            None => return Some((start, open_end)),
+        let open_at = head[..end].rfind(&open);
+        let close_at = head[..end].rfind(&close);
+        match (open_at, close_at) {
+            (_, Some(c)) if open_at.is_none_or(|o| c > o) => {
+                depth += 1;
+                end = c;
+            }
+            (Some(start), _) => {
+                end = start;
+                let after = xml[start + open.len()..].chars().next();
+                if !matches!(after, Some(ch) if ch == '>' || ch == '/' || ch.is_whitespace()) {
+                    continue;
+                }
+                let gt = tag_end(xml, start)?;
+                // A self-closing tag opens nothing.
+                if xml[..gt].ends_with('/') {
+                    continue;
+                }
+                if depth > 0 {
+                    depth -= 1;
+                    continue;
+                }
+                // C45: a tag that ends past `before` (malformed quoting)
+                // encloses nothing.
+                return (gt < before).then_some((start, gt + 1));
+            }
+            _ => return None,
         }
     }
 }
@@ -922,7 +958,12 @@ fn fit_run_edits(
 
     let run_open = &xml[run_open_start..run_open_end];
     let text_open = &xml[run.text_open_start..run.body_start];
-    let close_text = format!("</{}>", syntax.text);
+    // The run's own text element: `w:t`, or `w:delText` in a tracked deletion.
+    let text_name = text_open[1..]
+        .split(|c: char| c.is_whitespace() || c == '>' || c == '/')
+        .next()
+        .unwrap_or(syntax.text);
+    let close_text = format!("</{text_name}>");
     let close_run = format!("</{}>", syntax.run);
     let escaped = escape_xml_text(&replacement.replacement);
     let body_end = run.body_end;
@@ -1129,7 +1170,7 @@ pub(crate) fn restore_fitted_runs(
             continue;
         }
         let text_open_end = tag_end(xml, cursor)? + 1;
-        let text_close = xml[text_open_end..body_end].find(&close_text)? + text_open_end;
+        let text_close = xml.get(text_open_end..body_end)?.find(&close_text)? + text_open_end;
         // Only a run whose WHOLE text is one of the tags being restored can be
         // one the fitter wrote: a document's own size record is never touched.
         let mut unfitted_head = None;
@@ -1359,7 +1400,7 @@ fn push_attribute_values(tag: &str, out: &mut String) {
                     .trim();
                 if !is_format_required(element, attribute, external) {
                     out.push(' ');
-                    out.push_str(&tag[start..index]);
+                    out.push_str(&unescape_xml_text(&tag[start..index]));
                     out.push(' ');
                 }
                 quote = None;
@@ -1368,6 +1409,43 @@ fn push_attribute_values(tag: &str, out: &mut String) {
             _ => {}
         }
     }
+}
+
+/// An Excel header or footer's text with its codes removed: `&&` is a literal
+/// `&`; `&"font"`, `&` and a font size, or `&` and one letter are formatting.
+fn strip_header_codes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(character) = chars.next() {
+        if character != '&' {
+            out.push(character);
+            continue;
+        }
+        match chars.peek().copied() {
+            Some('&') => {
+                chars.next();
+                out.push('&');
+            }
+            Some('"') => {
+                chars.next();
+                for inner in chars.by_ref() {
+                    if inner == '"' {
+                        break;
+                    }
+                }
+            }
+            Some(digit) if digit.is_ascii_digit() => {
+                while chars.peek().is_some_and(char::is_ascii_digit) {
+                    chars.next();
+                }
+            }
+            Some(_) => {
+                chars.next();
+            }
+            None => {}
+        }
+    }
+    out
 }
 
 /// Whether an attribute's value is a name the OOXML format itself requires,
@@ -1443,18 +1521,46 @@ fn is_format_required(element: &str, attribute: &str, external_target: bool) -> 
 /// runs is found here even when segment extraction never saw it whole.
 pub(crate) fn xml_content_only(xml: &str) -> String {
     let mut out = String::with_capacity(xml.len());
+    // F14: an Excel header or footer is also scanned with its `&` codes
+    // removed, so a value split by a formatting code is still found.
+    for element in [
+        "oddHeader",
+        "evenHeader",
+        "firstHeader",
+        "oddFooter",
+        "evenFooter",
+        "firstFooter",
+    ] {
+        let (open, close) = (format!("<{element}>"), format!("</{element}>"));
+        let mut rest = xml;
+        while let Some(at) = rest.find(&open) {
+            let body = &rest[at + open.len()..];
+            let Some(end) = body.find(&close) else {
+                break;
+            };
+            out.push(' ');
+            out.push_str(&strip_header_codes(&unescape_xml_text(&body[..end])));
+            out.push(' ');
+            rest = &body[end..];
+        }
+    }
     let mut index = 0usize;
     while index < xml.len() {
         let rest = &xml[index..];
         if !rest.starts_with('<') {
             let end = rest.find('<').map_or(xml.len(), |offset| index + offset);
-            out.push_str(&xml[index..end]);
+            // Decoded, so a value spelled with references is still found (F25).
+            out.push_str(&unescape_xml_text(&xml[index..end]));
             index = end;
             continue;
         }
         if rest.starts_with("<!--") {
+            // Not shown, but in the file: a comment is scanned too (F50).
             match rest.find("-->") {
                 Some(offset) => {
+                    out.push(' ');
+                    out.push_str(&rest[4..offset]);
+                    out.push(' ');
                     index += offset + 3;
                     continue;
                 }
@@ -1477,8 +1583,14 @@ pub(crate) fn xml_content_only(xml: &str) -> String {
         };
         let inner = &xml[index + 1..offset];
         index = offset + 1;
-        // A declaration, doctype or comment carries no content.
+        // A processing instruction or a DOCTYPE is in the file too (F50);
+        // only the fixed `<?xml ...?>` declaration is not content.
         if inner.starts_with('?') || inner.starts_with('!') {
+            if !inner.starts_with("?xml ") && !inner.starts_with("?xml?") {
+                out.push(' ');
+                out.push_str(&inner[1..]);
+                out.push(' ');
+            }
             continue;
         }
         if let Some(character) = drawn_character(inner) {
@@ -1509,6 +1621,29 @@ pub(crate) const MAX_MEMBER_BYTES: u64 = 256 * 1024 * 1024;
 /// bomb and is checked before any member is opened.
 pub(crate) fn check_member_count(archive_len: usize) -> Result<()> {
     if archive_len > MAX_ARCHIVE_MEMBERS {
+        return Err(RedactifyError::ResourceLimitExceeded);
+    }
+    Ok(())
+}
+
+/// The most every member of one archive may declare, decompressed, together.
+pub(crate) const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
+
+/// F54: refuse an archive with too many members, or whose members declare more
+/// than [`MAX_ARCHIVE_BYTES`] together. The reader stops each member at its
+/// declared size, so the declared total bounds what is held at once.
+pub(crate) fn check_archive<R: Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+) -> Result<()> {
+    check_member_count(archive.len())?;
+    let mut total = 0u64;
+    for index in 0..archive.len() {
+        let entry = archive
+            .by_index_raw(index)
+            .map_err(|_| RedactifyError::CorruptedDocument)?;
+        total = total.saturating_add(entry.size());
+    }
+    if total > MAX_ARCHIVE_BYTES {
         return Err(RedactifyError::ResourceLimitExceeded);
     }
     Ok(())
@@ -1555,7 +1690,7 @@ pub(crate) fn read_member_bounded<R: Read>(member: &mut R) -> Result<Vec<u8>> {
 pub(crate) fn zip_member_bytes(path: &Path) -> Result<Vec<Vec<u8>>> {
     let file = std::fs::File::open(path)?;
     let mut archive = zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
-    check_member_count(archive.len())?;
+    check_archive(&mut archive)?;
     let mut members = Vec::new();
     for index in 0..archive.len() {
         let Ok(mut entry) = archive.by_index(index) else {
@@ -1671,7 +1806,9 @@ pub fn select_adapter_with(
         .to_ascii_lowercase();
 
     match signature {
-        "pdf" => Ok(Box::new(pdf::PdfAdapter::new(path)?)),
+        "pdf" => Ok(Box::new(
+            pdf::PdfAdapter::new(path)?.with_ocr_all_pages(options.pdf_ocr_all_pages),
+        )),
         "png" | "jpeg" | "gif" | "bmp" | "tiff" => Ok(Box::new(image::ImageAdapter::new(path)?)),
         "zip" => match ooxml_kind(path) {
             // DOCX is the one OOXML format that reads its images (TRD sections
@@ -1933,6 +2070,62 @@ mod fitted_run_restore_tests {
         }
     }
 
+    /// C60: finding each run's enclosing tags must not rescan the part from
+    /// its start for every run.
+    #[test]
+    fn many_runs_lay_out_in_linear_time() {
+        let xml = format!("<w:p>{}</w:p>", "<w:r><w:t>ab</w:t></w:r>".repeat(20_000));
+        let started = std::time::Instant::now();
+        let layout = extract_run_layout(&xml, super::docx::DOCX_SYNTAX);
+        assert_eq!(layout.runs.len(), 20_000);
+        assert!(
+            started.elapsed().as_secs() < 3,
+            "took {:?}",
+            started.elapsed()
+        );
+    }
+
+    /// A run inside a text box takes the innermost paragraph's properties.
+    #[test]
+    fn nested_paragraphs_resolve_to_the_innermost() {
+        let xml = r#"<w:p><w:pPr>A</w:pPr><w:r><w:txbxContent><w:p><w:pPr>B</w:pPr><w:r><w:t>x</w:t></w:r></w:p></w:txbxContent></w:r></w:p>"#;
+        let run = xml.rfind("<w:r>").unwrap();
+        let (start, _) = enclosing_run(xml, run, "w:p").unwrap();
+        assert_eq!(start, xml.rfind("<w:p>").unwrap());
+    }
+
+    /// C45: a run tag whose quoted attribute runs past the text element must
+    /// not panic (the app aborts on panic); it encloses nothing.
+    #[test]
+    fn a_malformed_run_tag_does_not_panic() {
+        let xml = r#"<w:r a="<w:t>x</w:t>">"#;
+        let before = xml.find("<w:t>").unwrap();
+        assert_eq!(enclosing_run(xml, before, "w:r"), None);
+        let _ = extract_run_layout(xml, super::docx::DOCX_SYNTAX);
+    }
+
+    /// F14: a header value split by Excel's formatting codes is still found.
+    #[test]
+    fn header_codes_do_not_hide_a_value() {
+        let xml = r#"<oddHeader>&amp;L&amp;"Arial,Bold"Ana &amp;BLi&amp;12ma</oddHeader>"#;
+        assert!(xml_content_only(xml).contains("Ana Lima"));
+    }
+
+    /// F25, F50: a value spelled with character references, or kept in a
+    /// comment, a processing instruction or a DOCTYPE, is still found.
+    #[test]
+    fn references_comments_and_instructions_are_scanned() {
+        for xml in [
+            "<w:t>&#65;na &#x4C;ima</w:t>",
+            r#"<w:t descr="&#65;na Lima"/>"#,
+            "<!-- Ana Lima --><w:t>x</w:t>",
+            "<?note Ana Lima?><w:t>x</w:t>",
+            "<!DOCTYPE x [<!ENTITY n 'Ana Lima'>]><w:t>x</w:t>",
+        ] {
+            assert!(xml_content_only(xml).contains("Ana Lima"), "{xml}");
+        }
+    }
+
     /// C15: characters Word draws from elements reach both the matcher's
     /// text and verification's text.
     #[test]
@@ -2180,6 +2373,40 @@ mod security_limits_tests {
         assert!(check_member_count(MAX_ARCHIVE_MEMBERS).is_ok());
         assert!(matches!(
             check_member_count(MAX_ARCHIVE_MEMBERS + 1),
+            Err(RedactifyError::ResourceLimitExceeded)
+        ));
+    }
+
+    /// F54: members that together declare more than the archive limit are
+    /// refused before any is read; the same archive with small sizes is not.
+    #[test]
+    fn an_archive_declaring_too_much_in_total_is_refused() {
+        use std::io::Write;
+        let mut bytes = Vec::new();
+        {
+            let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut bytes));
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+            for name in ["a", "b", "c"] {
+                writer.start_file(name, options).unwrap();
+                writer.write_all(b"x").unwrap();
+            }
+            writer.finish().unwrap();
+        }
+        let open =
+            |bytes: &[u8]| zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).unwrap();
+        assert!(check_archive(&mut open(&bytes)).is_ok());
+
+        // Each central-directory header's uncompressed size (offset 24) says
+        // 200 MiB: 600 MiB in all.
+        let mut at = 0;
+        while let Some(offset) = bytes[at..].windows(4).position(|w| w == b"PK\x01\x02") {
+            let header = at + offset;
+            bytes[header + 24..header + 28].copy_from_slice(&(200u32 << 20).to_le_bytes());
+            at = header + 4;
+        }
+        assert!(matches!(
+            check_archive(&mut open(&bytes)),
             Err(RedactifyError::ResourceLimitExceeded)
         ));
     }

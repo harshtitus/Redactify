@@ -15,7 +15,7 @@ fn redact(preset: &str, text: &str) -> String {
         directory.path().join("out.txt"),
     );
     std::fs::write(&input, text).expect("input");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root") = Some(directory.path().to_path_buf());
     let rules = redactify_lib::presets::rules_for(preset).expect("a preset");
     set_rules_impl(rules, &session).expect("rules");
@@ -56,7 +56,11 @@ fn a_saved_rule_with_an_earlier_built_in_pattern_still_loads() {
         .find(|rule| rule.id.ends_with("fin-invoice"))
         .expect("the invoice rule");
     rule.pattern = r"\b(?:INV|INVOICE)[- ]?\d{3,10}\b".to_string();
-    set_rules_impl(vec![rule.clone()], &Session::default()).expect("the earlier pattern");
+    set_rules_impl(
+        vec![rule.clone()],
+        &Session::with_folder(std::env::temp_dir()),
+    )
+    .expect("the earlier pattern");
     rule.id = "mine".to_string();
-    assert!(set_rules_impl(vec![rule], &Session::default()).is_err());
+    assert!(set_rules_impl(vec![rule], &Session::with_folder(std::env::temp_dir())).is_err());
 }

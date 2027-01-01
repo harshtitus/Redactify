@@ -84,7 +84,7 @@ fn both_reported_words_through_the_editor_shape() {
         editor_rule("rule-total", "total"),
     ];
 
-    let session = Session::default();
+    let session = Session::in_temp();
     set_rules(rules, &session).expect("the rules are accepted");
 
     let path = input.to_string_lossy().to_string();
@@ -168,7 +168,7 @@ fn the_gui_command_path_removes_whole_word_matches() {
     let mut total = editor_rule("rule-2", "total");
     total.whole_word = true;
 
-    let session = Session::default();
+    let session = Session::in_temp();
     set_rules(vec![guidelines, total], &session).expect("the rules are accepted");
 
     let path = input.to_string_lossy().to_string();
@@ -238,7 +238,7 @@ fn the_reported_words_are_removed() {
     let mut guidelines = labelled_rule("r-guidelines", "guidelines", "TERM");
     guidelines.whole_word = true;
 
-    let session = Session::default();
+    let session = Session::in_temp();
     set_rules(vec![total, guidelines], &session).expect("the rules are accepted");
 
     let path = input.to_string_lossy().to_string();
@@ -355,7 +355,7 @@ fn labelled_end_to_end() {
         labelled_rule("r-ssn", "123-45-6789", "SSN"),
     ];
 
-    let session = Session::default();
+    let session = Session::in_temp();
     set_rules(rules, &session).expect("the rules are accepted");
 
     let path = input.to_string_lossy().to_string();
@@ -528,7 +528,7 @@ fn labelled_tag_is_written_in_place_of_the_value() {
         labelled_rule("rule-change", "change", "NOUN"),
     ];
 
-    let session = Session::default();
+    let session = Session::in_temp();
     set_rules(rules, &session).expect("the rules are accepted");
 
     let path = input.to_string_lossy().to_string();

@@ -69,8 +69,10 @@ fn resolve_model_dir(
 ) -> Option<PathBuf> {
     let candidates = [
         env_dir.map(Path::to_path_buf),
-        manifest_dir.map(|dir| dir.join("models")),
+        // The installed copy first (F21): the build tree may be writable by
+        // another local user.
         exe_dir.map(|dir| dir.join("models")),
+        manifest_dir.map(|dir| dir.join("models")),
     ];
     candidates
         .into_iter()
@@ -83,13 +85,14 @@ fn model_dir() -> Option<PathBuf> {
     let env_dir = std::env::var_os("REDACTIFY_OCR_MODELS")
         .map(PathBuf::from)
         .filter(|dir| !dir.as_os_str().is_empty());
-    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    // A release build never looks in the build machine's source tree (F21).
+    let manifest_dir = cfg!(debug_assertions).then(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf));
     resolve_model_dir(
         env_dir.as_deref(),
-        Some(manifest_dir.as_path()),
+        manifest_dir.as_deref(),
         exe_dir.as_deref(),
         |path| path.is_file(),
     )
@@ -186,6 +189,22 @@ fn recognise_with_engine(image: &DynamicImage) -> Vec<OcrWord> {
     recognise_with_engine_cancel(image, &CancelToken::new()).unwrap_or_default()
 }
 
+/// The image as three-channel pixels, alpha composited onto white (F29).
+///
+/// Dropping alpha would hand OCR a different picture from the one a viewer
+/// shows: text drawn only by transparency would read as a solid block.
+fn flatten(image: &DynamicImage) -> image::RgbImage {
+    if !image.color().has_alpha() {
+        return image.to_rgb8();
+    }
+    let rgba = image.to_rgba8();
+    image::RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
+        let [r, g, b, a] = rgba.get_pixel(x, y).0;
+        let blend = |c: u8| ((c as u16 * a as u16 + 255 * (255 - a as u16)) / 255) as u8;
+        image::Rgb([blend(r), blend(g), blend(b)])
+    })
+}
+
 /// [`recognise_with_cancel`] for a build that carries the engine.
 ///
 /// Checks `cancel` before detection and recognition. Returns `Err(Cancelled)`
@@ -203,8 +222,8 @@ fn recognise_with_engine_cancel(
     };
 
     // The models take three-channel pixels; greyscale and RGBA are converted
-    // rather than refused.
-    let rgb = image.to_rgb8();
+    // rather than refused, with transparency composited as a viewer shows it.
+    let rgb = flatten(image);
     let Ok(source) = ImageSource::from_bytes(rgb.as_raw(), rgb.dimensions()) else {
         return Ok(Vec::new());
     };
@@ -265,6 +284,18 @@ fn recognise_with_engine_cancel(
 
 #[cfg(test)]
 mod tests {
+
+    /// F29: text drawn only by the alpha channel (black everywhere, opaque
+    /// where the letters are) must reach OCR as dark on light, as a viewer
+    /// shows it, not as a solid black picture.
+    #[test]
+    fn transparency_is_composited_onto_white() {
+        let mut picture = image::RgbaImage::from_pixel(2, 1, image::Rgba([0, 0, 0, 0]));
+        picture.put_pixel(1, 0, image::Rgba([0, 0, 0, 255]));
+        let flat = super::flatten(&image::DynamicImage::ImageRgba8(picture));
+        assert_eq!(flat.get_pixel(0, 0).0, [255, 255, 255]);
+        assert_eq!(flat.get_pixel(1, 0).0, [0, 0, 0]);
+    }
 
     /// `word_confidence` keeps the model's probability inside `0.0..=1.0` and
     /// turns "not a number" into the lowest score, so a corrupt value can
@@ -358,6 +389,19 @@ mod tests {
             |path| path.starts_with("override"),
         );
         assert_eq!(dir, Some(PathBuf::from("override")));
+    }
+
+    /// F21: the installed copy beside the executable wins over the build
+    /// machine's source tree, which a local user may be able to write to.
+    #[test]
+    fn the_installed_models_win_over_the_build_tree() {
+        let dir = resolve_model_dir(
+            None,
+            Some(Path::new("manifest")),
+            Some(Path::new("exe")),
+            |_| true,
+        );
+        assert_eq!(dir, Some(PathBuf::from("exe").join("models")));
     }
 
     #[test]

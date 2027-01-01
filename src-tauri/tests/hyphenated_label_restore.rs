@@ -33,7 +33,7 @@ fn a_reversible_job_restores_every_hyphenated_label() {
         .collect();
     std::fs::write(path("in.txt"), &source).expect("the source");
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     let rules = labels
         .iter()
         .enumerate()

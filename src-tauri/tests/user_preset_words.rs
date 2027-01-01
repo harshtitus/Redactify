@@ -56,7 +56,7 @@ fn scan_count(text: &str, rules: Vec<RedactionRule>) -> usize {
     let directory = tempfile::tempdir().expect("temp");
     let input = directory.path().join("doc.txt");
     std::fs::write(&input, text).expect("input");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root") = Some(directory.path().to_path_buf());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
     set_rules_impl(rules, &session).expect("a words rule set is valid");
@@ -73,7 +73,7 @@ fn user_words_are_merged_found_and_bounded() {
     let folder = config.path().join("presets");
 
     // The folder is created so the user can find it, even with no files in it.
-    let bare = load_presets_impl(&Session::default()).expect("presets");
+    let bare = load_presets_impl(&Session::with_folder(std::env::temp_dir())).expect("presets");
     assert!(folder.is_dir(), "the presets folder is created");
     // Each built-in preset gets a starter file that is all comments: it shows
     // the format and what the preset already finds, and adds no words.
@@ -101,7 +101,7 @@ fn user_words_are_merged_found_and_bounded() {
         "\u{feff}# my staff\nZebrafox\n\n  Quiet Harbour  \nzebrafox\na.b\n",
     )
     .expect("pii.txt");
-    let merged = load_presets_impl(&Session::default()).expect("presets");
+    let merged = load_presets_impl(&Session::with_folder(std::env::temp_dir())).expect("presets");
     assert!(
         std::fs::read_to_string(folder.join("pii.txt"))
             .unwrap()
@@ -132,7 +132,7 @@ fn user_words_are_merged_found_and_bounded() {
         "PROJECT-TERM\nproject\n(unclosed\n[x\n",
     )
     .expect("project.txt");
-    let tricky = load_presets_impl(&Session::default()).expect("presets");
+    let tricky = load_presets_impl(&Session::with_folder(std::env::temp_dir())).expect("presets");
     let mut every = Vec::new();
     for id in ["pii", "financial", "credential", "legal", "project"] {
         every.extend(extra_rules(preset(&tricky, id)));
@@ -149,7 +149,7 @@ fn user_words_are_merged_found_and_bounded() {
                 .collect::<String>(),
     )
     .expect("legal.txt");
-    let over = load_presets_impl(&Session::default()).expect("presets");
+    let over = load_presets_impl(&Session::with_folder(std::env::temp_dir())).expect("presets");
     let legal = preset(&over, "legal");
     assert_eq!(legal["extra_words"], 0);
     let problem = legal["extra_words_problem"].as_str().expect("a reason");
@@ -159,7 +159,8 @@ fn user_words_are_merged_found_and_bounded() {
 
     // A file the app cannot read as text is skipped with a reason, not an error.
     std::fs::write(folder.join("financial.txt"), [0xff, 0xfe, 0x00, 0x80]).expect("financial.txt");
-    let bad = load_presets_impl(&Session::default()).expect("presets still load");
+    let bad =
+        load_presets_impl(&Session::with_folder(std::env::temp_dir())).expect("presets still load");
     assert!(preset(&bad, "financial")["extra_words_problem"].is_string());
 
     std::env::remove_var("REDACTIFY_CONFIG_DIR");

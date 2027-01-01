@@ -9,7 +9,8 @@ use redactify_lib::commands::rules::load_presets_impl;
 use serde_json::Value;
 
 fn pii() -> Value {
-    let presets = load_presets_impl(&Session::default()).expect("presets load");
+    let presets =
+        load_presets_impl(&Session::with_folder(std::env::temp_dir())).expect("presets load");
     presets["presets"]
         .as_array()
         .unwrap()

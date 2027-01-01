@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn an_empty_password_is_refused_at_reconciliation() {
-        let session = Session::default();
+        let session = Session::in_temp();
         let request = ReconcileRequest {
             returned_path: "a.txt".to_string(),
             recovery_path: "a.rcpt".to_string(),
@@ -373,7 +373,7 @@ mod tests {
         // The session-level path must register the token so `cancel_job` can
         // reach a running restoration. The registry is the contract the
         // Cancel control uses (see `commands::JobGuard`).
-        let session = Session::default();
+        let session = Session::in_temp();
         let (_token, _guard) = crate::commands::JobGuard::register(
             &session,
             "job-ai-restore",
@@ -438,7 +438,7 @@ mod tests {
         // The token is cancelled BEFORE registration is attempted... the
         // registration still happens, and the pre-cancelled token makes the
         // job fail fast with Cancelled.
-        let session = Session::default();
+        let session = Session::in_temp();
         let request = AiRestoreRequest {
             returned_path: output.to_string_lossy().to_string(),
             recovery_path: container.to_string_lossy().to_string(),

@@ -34,7 +34,7 @@ def _remaining_matches(path: Path, rules: Sequence[RedactionRule]) -> List[Tuple
 
     remaining: List[Tuple[str, str]] = []
     for segment in adapter.segments():
-        spans = resolve_overlaps(find_matches(segment.text, compiled, segment.page))
+        spans = resolve_overlaps(find_matches(segment.text, compiled, segment.page), segment.text)
         for span in spans:
             remaining.append((span.rule.id, span.text))
     return remaining

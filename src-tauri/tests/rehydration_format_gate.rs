@@ -37,7 +37,7 @@ fn run_bytes(name: &str, body: &[u8]) -> (RecoveryMode, Vec<String>) {
     let directory = tempfile::tempdir().expect("temp directory");
     let input = directory.path().join(name);
     std::fs::write(&input, body).expect("write the input");
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().expect("root mutex") = Some(directory.path().to_path_buf());
     open_document(input.to_str().expect("utf-8"), &session).expect("open");
     set_rules(vec![rule("hunter2")], &session).expect("set rules");

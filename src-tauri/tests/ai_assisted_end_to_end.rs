@@ -659,7 +659,7 @@ fn wp2_rehydrate_document_aliases_the_restore_flow() {
         approval: redactify_lib::restoration::RestorationApproval::all(&payload),
     };
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     let via_restore = ai_assisted_restore_impl(
         &make_request(directory.path().join("a.txt").to_str().unwrap()),
         "job-alias-1",

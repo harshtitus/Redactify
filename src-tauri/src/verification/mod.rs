@@ -260,6 +260,15 @@ pub fn verify_output_with(
         }
     };
 
+    // F35: a part the job's scope skipped is still searched, so a value left
+    // there fails verification instead of passing unseen.
+    let options = FormatOptions {
+        markdown_code: true,
+        markdown_urls: true,
+        markdown_front_matter: true,
+        json_keys: true,
+        ..options
+    };
     let mut adapter = match select_adapter_with(path, options, ocr_enabled) {
         Ok(adapter) => adapter,
         Err(_) => {
@@ -304,6 +313,7 @@ pub fn verify_output_with(
     // One budget per input kind: segment positions and the counted fallback
     // share it, so a tag exempted by position cannot be exempted again.
     let mut segment_budget = written.counts.clone();
+    let mut found_apart: std::collections::HashMap<String, usize> = Default::default();
     for segment in adapter.segments() {
         let ranges = segment_tag_ranges(
             &segment.segment_id,
@@ -312,7 +322,10 @@ pub fn verify_output_with(
             &mut segment_budget,
         );
         match residual_matches_in(&segment.content, &compiled, &ranges, cancel) {
-            Some(found) => remaining += found,
+            Some(found) => {
+                remaining += found;
+                found_apart.insert(segment.segment_id.clone(), found);
+            }
             None => {
                 return Ok(failed(
                     0,
@@ -325,6 +338,26 @@ pub fn verify_output_with(
                 ));
             }
         }
+    }
+
+    // (1b) F38 (D-184): the same pages with pieces the pen never moved
+    // between read joined. Only matches the apart reading did not count add.
+    for (segment_id, view) in adapter.joined_views() {
+        cancel.check()?;
+        let joined = view.text;
+        let ranges = counted_tag_ranges(&joined, &mut written.counts.clone());
+        let Some(found) = residual_matches_in(&joined, &compiled, &ranges, cancel) else {
+            return Ok(failed(
+                0,
+                false,
+                false,
+                VerificationWarning::general(
+                    "A rule could not be re-evaluated during verification, so the output is \
+                     not marked as verified.",
+                ),
+            ));
+        };
+        remaining += found.saturating_sub(found_apart.get(&segment_id).copied().unwrap_or(0));
     }
 
     // (2) Every metadata field. An adapter that cannot expose its metadata
@@ -559,6 +592,56 @@ mod tests {
         .unwrap();
         let report = verify_output(&path, &[rule("SECRET")], &[]);
         assert!(!report.passed);
+    }
+
+    /// F35: a part the job's scope skipped is still searched by verification.
+    #[test]
+    fn a_match_in_a_skipped_part_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let md = dir.path().join("out.md");
+        std::fs::write(&md, "Text\n\n```\nSECRET\n```\n").unwrap();
+        let report = verify_output(&md, &[rule("SECRET")], &[]);
+        assert!(!report.passed);
+        let json = dir.path().join("out.json");
+        std::fs::write(&json, "{\"SECRET\": \"ok\"}").unwrap();
+        let report = verify_output(&json, &[rule("SECRET")], &[]);
+        assert!(!report.passed);
+    }
+
+    /// F38 (D-184): a value drawn as two back-to-back pieces is read apart, so
+    /// no rule matches it there; verification also reads the pieces joined.
+    #[test]
+    fn a_value_split_across_two_text_pieces_fails() {
+        use lopdf::{dictionary, Document, Object, Stream};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("out.pdf");
+        let mut d = Document::with_version("1.7");
+        let pages = d.new_object_id();
+        let font = d.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Courier",
+            "Encoding" => "WinAnsiEncoding",
+        });
+        let content = d.add_object(Stream::new(
+            dictionary! {},
+            b"BT /F1 12 Tf 1 0 0 1 40 750 Tm (SEC) Tj (RET) Tj ET".to_vec(),
+        ));
+        let page = d.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages, "Contents" => content,
+        });
+        d.objects.insert(
+            pages,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1,
+                "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+                "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+            }),
+        );
+        let catalog = d.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        d.trailer.set("Root", catalog);
+        d.save(&path).unwrap();
+        let report = verify_output(&path, &[rule("SECRET")], &[]);
+        assert!(!report.passed);
+        assert_eq!(report.remaining_matches, 1);
     }
 
     #[test]
@@ -1105,7 +1188,8 @@ mod tests {
     /// verification, so a value left there is never reported as clean.
     #[test]
     fn values_docx_redaction_does_not_reach_still_fail_verification() {
-        let cases: [(&str, Vec<(String, Vec<u8>)>); 4] = [
+        type Case<'a> = (&'a str, Vec<(String, Vec<u8>)>);
+        let cases: [Case; 4] = [
             ("<w:p><w:del><w:r><w:delText>SECRET</w:delText></w:r></w:del></w:p>", vec![]),
             ("<w:p><w:r><w:drawing><wp:docPr id=\"1\" name=\"p\" descr=\"SECRET\"/></w:drawing></w:r></w:p>", vec![]),
             ("<w:p><w:r><w:t>&#83;ECRET</w:t></w:r></w:p>", vec![]),

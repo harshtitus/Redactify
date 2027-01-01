@@ -249,7 +249,7 @@ mod tests {
 
     #[test]
     fn scanning_with_no_document_open_is_refused() {
-        let session = Session::default();
+        let session = Session::in_temp();
         let error = scan_candidates_impl(CandidateOptions::default(), &session)
             .expect_err("a scan with nothing open cannot run");
         assert_eq!(error.code(), "INVALID_DOCUMENT");
@@ -257,7 +257,7 @@ mod tests {
 
     #[test]
     fn a_scan_reads_the_open_document_from_the_session() {
-        let session = Session::default();
+        let session = Session::in_temp();
         open_synthetic(
             &session,
             "note.txt",
@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn dev1_no_candidate_value_is_serialised() {
-        let session = Session::default();
+        let session = Session::in_temp();
         open_synthetic(
             &session,
             "note.txt",
@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn dev1_excerpts_mask_every_candidate_and_keep_context() {
-        let session = Session::default();
+        let session = Session::in_temp();
         open_synthetic(
             &session,
             "note.txt",
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn dev1_two_scans_issue_distinct_sealed_ids() {
-        let session = Session::default();
+        let session = Session::in_temp();
         open_synthetic(&session, "note.txt", "Write to ali.khan@example.org today.");
         let first = scan_candidates_impl(CandidateOptions::default(), &session).expect("scan");
         let second = scan_candidates_impl(CandidateOptions::default(), &session).expect("scan");
@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn the_options_reach_the_engine() {
-        let session = Session::default();
+        let session = Session::in_temp();
         open_synthetic(
             &session,
             "note.txt",
@@ -381,7 +381,7 @@ mod tests {
 
     #[test]
     fn a_raised_threshold_can_return_nothing() {
-        let session = Session::default();
+        let session = Session::in_temp();
         open_synthetic(&session, "note.txt", "Project Aurora continues.");
 
         let none = scan_candidates_impl(
@@ -402,7 +402,7 @@ mod tests {
         // interface clears when the document closes. The backend must agree:
         // once nothing is open there is nothing to scan, so a stale scan cannot
         // re-populate the list after the user has closed the document.
-        let session = Session::default();
+        let session = Session::in_temp();
         open_synthetic(&session, "note.txt", "Write to ali.khan@example.org today.");
         assert!(!scan_candidates_impl(CandidateOptions::default(), &session)
             .expect("the first scan runs")
@@ -419,7 +419,7 @@ mod tests {
     fn a_scan_leaves_the_open_document_alone() {
         // Scanning is read-only. The session's document record must be
         // untouched, and the source file must not be rewritten.
-        let session = Session::default();
+        let session = Session::in_temp();
         open_synthetic(&session, "note.txt", "Write to ali.khan@example.org today.");
         let before = {
             let guard = session.document.lock().expect("the lock");

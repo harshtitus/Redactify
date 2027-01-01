@@ -9,6 +9,8 @@ Every command is invoked through the Tauri IPC system and is subject to the capa
 | Command | Purpose |
 |---|---|
 | `open_document` | Open a document and return its metadata |
+| `choose_work_folder` | Show the native folder picker; the chosen folder becomes the only place paths may lie (D-179) |
+| `get_work_folder` | The chosen work folder, or `null` before one is chosen (D-179) |
 | `close_document` | Clear the currently open document |
 | `analyse_document` | Alias for `open_document` (metadata without opening a session) |
 | `get_document_preview` | Get a preview of the document's segments, detected values masked |
@@ -49,7 +51,7 @@ Every command is invoked through the Tauri IPC system and is subject to the capa
 | `clear_manual_regions` | Empty the drawn regions for a document (D-143) |
 | `render_page_preview` | Render one page as a PNG for drawing regions (D-143) |
 
-The application registers exactly these 49 commands (`src-tauri/src/lib.rs`, `generate_handler!`; TRD 1.4 §8), counted from the code on 2026-12-22.
+The application registers exactly these 51 commands (`src-tauri/src/lib.rs`, `generate_handler!`; TRD 1.4 §8), counted from the code on 2027-01-01.
 
 ## Command Details
 

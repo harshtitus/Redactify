@@ -160,7 +160,7 @@ fn run(contents: &[&str], pattern: &str, mode: ReplacementMode, kind: RedactionM
     let path = |name: &str| directory.path().join(name);
     let password = (kind == RedactionMode::Reversible).then_some("correct-horse-battery");
     write_pdf(&path("in.pdf"), contents);
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     let rule = RedactionRule {
         id: "r".into(),
         name: "secret".into(),

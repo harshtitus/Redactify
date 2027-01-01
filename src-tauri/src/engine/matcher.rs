@@ -484,6 +484,47 @@ pub fn find_matches(
     find_matches_compiled(text, &CompiledRules::new(rules), cancel)
 }
 
+/// A segment read with pieces the format keeps apart joined (F38, D-184).
+#[derive(Debug, Clone)]
+pub struct JoinedView {
+    /// The joined text.
+    pub text: String,
+    /// For each byte of `text`, the offset of that byte in the segment.
+    pub map: Vec<usize>,
+}
+
+/// [`find_matches_compiled`] over `content`, plus each match of the joined
+/// reading that crosses a join, mapped back onto `content`.
+pub fn find_matches_joined(
+    content: &str,
+    view: Option<&JoinedView>,
+    rules: &CompiledRules<'_>,
+    cancel: &CancelToken,
+) -> Result<Vec<MatchSpan>> {
+    let mut spans = find_matches_compiled(content, rules, cancel)?;
+    let Some(view) = view else {
+        return Ok(spans);
+    };
+    for found in find_matches_compiled(&view.text, rules, cancel)? {
+        let Some(last) = view.text[..found.end].chars().next_back() else {
+            continue;
+        };
+        let start = view.map[found.start];
+        let end = view.map[found.end - last.len_utf8()] + last.len_utf8();
+        if end - start == found.end - found.start {
+            continue; // the same text the segment itself was searched in
+        }
+        spans.push(MatchSpan {
+            start,
+            end,
+            text: content[start..end].to_string(),
+            location: DocumentLocation::TextOffset { start, end },
+            ..found
+        });
+    }
+    Ok(spans)
+}
+
 /// Find every match of every rule of a compiled set in `text`.
 pub fn find_matches_compiled(
     text: &str,
@@ -553,6 +594,8 @@ fn push_found(
 ) -> Result<()> {
     let haystack = normalized.text.as_str();
     let mut previous_end = 0;
+    // The span this rule pushed last, for an occurrence that runs past it.
+    let mut last: Option<usize> = None;
     for &(found_start, found_end) in found {
         cancel.check()?;
         if found_end == found_start {
@@ -565,7 +608,20 @@ fn push_found(
             (found_start, found_end)
         };
         if extend && start < previous_end {
-            // A second occurrence inside a word already covered.
+            // A second occurrence inside a word already covered. F52: one that
+            // runs past it stretches that span, so its tail is not left.
+            if end > previous_end {
+                if let Some(span) = last.and_then(|index| spans.get_mut(index)) {
+                    let (_, original_end) = normalized.original_range(start, end);
+                    span.end = original_end.max(span.end);
+                    span.text = text[span.start..span.end].to_string();
+                    span.location = DocumentLocation::TextOffset {
+                        start: span.start,
+                        end: span.end,
+                    };
+                }
+                previous_end = end;
+            }
             continue;
         }
         previous_end = end;
@@ -573,6 +629,7 @@ fn push_found(
         if start >= end {
             continue;
         }
+        last = Some(spans.len());
         spans.push(MatchSpan {
             start,
             end,
@@ -607,6 +664,17 @@ mod tests {
             label: None,
             ..Default::default()
         }
+    }
+
+    /// F52: an occurrence that starts inside the word the last one covered,
+    /// but runs past it, stretches that span instead of being dropped.
+    #[test]
+    fn an_overlapping_second_occurrence_is_covered_to_its_end() {
+        let cancel = CancelToken::new();
+        let text = "x ab-cb-cd y";
+        let spans = find_matches(text, &[literal("r", "b-c")], &cancel).unwrap();
+        let covered: Vec<&str> = spans.iter().map(|s| &text[s.start..s.end]).collect();
+        assert_eq!(covered, ["ab-cb-cd"]);
     }
 
     #[test]
@@ -674,6 +742,26 @@ mod tests {
             (2, 8),
             "the span must cover both source characters, not the normalized bytes"
         );
+    }
+
+    /// F23: a no-break space, a soft hyphen or a zero-width character inside a
+    /// value must not hide it from a rule, and the span keeps the original bytes.
+    #[test]
+    fn invisible_and_no_break_characters_do_not_hide_a_value() {
+        let cancel = CancelToken::new();
+        for text in [
+            "x Ana\u{a0}Lima y",
+            "x Ana\u{ad} Lima y",
+            "x A\u{200b}na Lima y",
+            "x Ana Li\u{feff}ma y",
+        ] {
+            let spans = find_matches(text, &[literal("r", "Ana Lima")], &cancel).expect("matches");
+            assert_eq!(spans.len(), 1, "{text:?}");
+            assert_eq!(
+                &text[spans[0].start..spans[0].end],
+                &text[2..text.len() - 2]
+            );
+        }
     }
 
     /// The reverse: a rule written in NFD matches content stored in NFC.

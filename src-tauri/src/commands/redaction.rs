@@ -174,14 +174,19 @@ pub fn scan_document_impl(path: &str, job_id: &str, session: &Session) -> Result
     let mut matches = Vec::new();
     let mut evidence = std::collections::HashMap::new();
     let segments = adapter.segments();
+    let joined = adapter.joined_views();
     cancel.set_total(segments.len() as u64);
     let compiled = crate::engine::matcher::CompiledRules::new(&rules);
     for segment in segments {
         cancel.check()?;
-        let spans =
-            crate::engine::matcher::find_matches_compiled(&segment.content, &compiled, &cancel)?;
+        let spans = crate::engine::matcher::find_matches_joined(
+            &segment.content,
+            joined.get(&segment.segment_id),
+            &compiled,
+            &cancel,
+        )?;
         cancel.advance();
-        let resolved_spans = crate::engine::overlap::resolve_overlaps(spans);
+        let resolved_spans = crate::engine::overlap::resolve_overlaps(spans, &segment.content);
         let masked = mask_spans(&segment.content, &resolved_spans);
         // Where the current span lies in `masked`, carried along the spans (they
         // are in order): counting from the start for each one is quadratic.
@@ -621,6 +626,7 @@ pub fn apply_redactions_impl(
     let rehydration_capable =
         labelled_reversible && crate::restoration::is_rehydration_rated(&input);
     // Settings are checked before the password, so a bad prefix is reported first.
+    let job_regions = regions.clone();
     let shared = job_options(&request, &input, regions, session)?;
     if reversible && request.password.as_deref().unwrap_or("").is_empty() {
         // Not `EncryptionError`: nothing has been encrypted yet, and the user
@@ -676,6 +682,12 @@ pub fn apply_redactions_impl(
             output.to_string_lossy().to_string(),
             outcome.written_tag_record.clone(),
         );
+    // F34: so "Verify Redaction" re-runs the drawn-box check on this output.
+    session
+        .written_regions
+        .lock()
+        .map_err(|_| RedactifyError::CommandNotPermitted)?
+        .insert(output.to_string_lossy().to_string(), job_regions);
 
     // Write the job's own container next to the output. The mapping is not
     // kept in the session (TRD 53, DEV-3): it is dropped, and its values
@@ -775,7 +787,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("in.txt");
         std::fs::write(&path, body).unwrap();
-        let session = Session::default();
+        let session = Session::in_temp();
         session
             .rules
             .lock()
@@ -907,13 +919,13 @@ mod tests {
 
     #[test]
     fn render_redacted_page_refuses_without_a_preview() {
-        let result = render_redacted_page_impl(1, 1, 600, &Session::default());
+        let result = render_redacted_page_impl(1, 1, 600, &Session::in_temp());
         assert!(matches!(result, Err(RedactifyError::InvalidDocument)));
     }
 
     #[test]
     fn cancelled_scan_returns_cancelled_and_leaves_jobs_empty() {
-        let session = Session::default();
+        let session = Session::in_temp();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("in.txt");
         std::fs::write(&path, "The SECRET code").unwrap();
@@ -938,7 +950,7 @@ mod tests {
     /// and `formats::docx::tests::docx_adapter_open_returns_cancelled_when_token_pre_cancelled`).
     #[test]
     fn a_pre_cancelled_job_returns_cancelled_and_leaves_jobs_empty() {
-        let session = Session::default();
+        let session = Session::in_temp();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("in.png");
 
@@ -1001,7 +1013,7 @@ mod tests {
         // still walking segments, not before it starts (TRD section 22). A
         // wide CSV gives one segment per non-empty cell, so the loop has
         // enough checkpoints that the cancel lands mid-flight.
-        let session = Session::default();
+        let session = Session::in_temp();
         let dir = tempfile::tempdir().unwrap();
         let mut csv = String::new();
         for row in 0..200_000 {
@@ -1050,7 +1062,7 @@ mod tests {
     fn a_docx_scan_reports_word_paragraph_run_locations() {
         // TRD section 12: a DOCX match's location names the paragraph and run
         // it came from, not Word { 0, 0 }.
-        let session = Session::default();
+        let session = Session::in_temp();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("in.docx");
         crate::formats::test_support::write_docx(
@@ -1325,7 +1337,7 @@ mod tests {
 
     /// A session holding one enabled rule, as `set_rules` would leave it.
     fn session_with_secret_rule() -> Session {
-        let session = Session::default();
+        let session = Session::in_temp();
         session
             .rules
             .lock()
@@ -1607,7 +1619,7 @@ mod tests {
             let directory = tempfile::tempdir().expect("a temp directory");
             let output = directory.path().join("out.pdf");
 
-            let session = Session::default();
+            let session = Session::in_temp();
             session
                 .rules
                 .lock()
@@ -2112,7 +2124,7 @@ mod def4_evidence {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("doc.txt");
         std::fs::write(&path, body).unwrap();
-        let session = Session::default();
+        let session = Session::in_temp();
         open_document_impl(&path.to_string_lossy(), &session).unwrap();
         *session.rules.lock().unwrap() = rules;
         let result = scan_document_impl(&path.to_string_lossy(), "scan-1", &session).unwrap();

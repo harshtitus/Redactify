@@ -60,6 +60,11 @@ const FORMAT_FIELDS: ReadonlyArray<{
     label: "HTML: remove comments",
     hint: "A comment can carry a value that is invisible in the rendered page.",
   },
+  {
+    key: "pdf_ocr_all_pages",
+    label: "PDF: run OCR on every page",
+    hint: "Reads text inside logos, stamps and pictures on ordinary pages too. Slower on long documents.",
+  },
 ];
 
 /** Theme options for the selector. */

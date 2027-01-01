@@ -97,7 +97,7 @@ fn attached_files_and_xmp_data_are_deleted_from_the_output() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("in.pdf");
     build(&input);
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     *session.allowed_root.lock().unwrap() = Some(dir.path().to_path_buf());
     open_document(input.to_str().unwrap(), &session).unwrap();
     let rule = RedactionRule {

@@ -467,7 +467,7 @@ mod tests {
 
     #[test]
     fn empty_password_is_refused() {
-        let session = Session::default();
+        let session = Session::in_temp();
         let result = create_recovery_file_impl("a.txt", "b.rcpt", "", &session);
         assert!(matches!(result, Err(RedactifyError::EncryptionError)));
     }
@@ -546,7 +546,7 @@ mod tests {
                     .to_string_lossy()
                     .to_string(),
             },
-            &Session::default(),
+            &Session::in_temp(),
         );
         assert!(
             matches!(result, Err(RedactifyError::RecoveryFormatMismatch)),
@@ -573,7 +573,7 @@ mod tests {
                     password: "pw".into(),
                     output_path: target.to_string_lossy().to_string(),
                 },
-                &Session::default(),
+                &Session::in_temp(),
             );
             assert!(
                 matches!(result, Err(RedactifyError::PathNotPermitted)),
@@ -610,7 +610,7 @@ mod tests {
             &source.to_string_lossy(),
             &destination.to_string_lossy(),
             "pw",
-            &Session::default(),
+            &Session::in_temp(),
         );
         assert!(
             matches!(result, Err(RedactifyError::CommandNotPermitted)),

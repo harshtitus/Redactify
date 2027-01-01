@@ -46,7 +46,7 @@ fn run(name: &str, content: &str, mode: RedactionMode) -> VerificationReport {
         std::fs::write(&input, content).expect("write input");
     }
 
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_rules(
         vec![RedactionRule {
             id: "rule-1".to_string(),

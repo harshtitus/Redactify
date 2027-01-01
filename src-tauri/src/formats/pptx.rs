@@ -6,7 +6,7 @@
 //! reconstructed before matching.
 
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::error::{RedactifyError, Result};
@@ -20,6 +20,7 @@ pub(crate) const PPTX_SYNTAX: super::RunSyntax = super::RunSyntax {
     text: "a:t",
     paragraph: "a:p",
     paragraph_props: "a:pPr",
+    alt_text: None,
 };
 
 /// The `a:ext` uri a fitted PPTX run records its original size under.
@@ -404,6 +405,31 @@ pub struct PptxAdapter {
 }
 
 impl PptxAdapter {
+    /// Write `text` as the value of the alt-text attribute that `segment_id`
+    /// (`<member>@alt<n>`) names. False when the id names no alt text (C18).
+    fn write_alt_text(&mut self, segment_id: &str, text: &str) -> Result<bool> {
+        let Some((member, index)) = segment_id.rsplit_once("@alt") else {
+            return Ok(false);
+        };
+        let Ok(index) = index.parse::<usize>() else {
+            return Ok(false);
+        };
+        let xml = self
+            .parts
+            .get(member)
+            .ok_or(RedactifyError::InvalidDocument)?;
+        let rebuilt = super::docx::rewrite_alt_text(xml, index, text)?;
+        self.parts.insert(member.to_string(), rebuilt);
+        if let Some(segment) = self
+            .segments
+            .iter_mut()
+            .find(|segment| segment.segment_id == segment_id)
+        {
+            segment.content = text.to_string();
+        }
+        Ok(true)
+    }
+
     /// Build an adapter for `path`.
     pub fn new(path: &Path) -> Result<Self> {
         Ok(Self {
@@ -448,7 +474,7 @@ impl DocumentAdapter for PptxAdapter {
             zip::ZipArchive::new(file).map_err(|_| RedactifyError::CorruptedDocument)?;
 
         // A member-count flood is refused before any member is opened.
-        super::check_member_count(archive.len())?;
+        super::check_archive(&mut archive)?;
 
         if archive.by_name("[Content_Types].xml").is_err()
             || archive.by_name("ppt/presentation.xml").is_err()
@@ -495,7 +521,8 @@ impl DocumentAdapter for PptxAdapter {
             let buffer = String::from_utf8(bytes).map_err(|_| RedactifyError::CorruptedDocument)?;
 
             let text = Self::logical_text(&buffer);
-            if text.is_empty() {
+            let alts = super::docx::alt_text_ranges(&buffer);
+            if text.is_empty() && alts.is_empty() {
                 continue;
             }
 
@@ -504,13 +531,28 @@ impl DocumentAdapter for PptxAdapter {
                 .and_then(|(_, value)| value.trim_end_matches(".xml").parse().ok())
                 .unwrap_or(1usize);
 
-            self.segments.push(ContentSegment {
-                segment_id: name.clone(),
-                content: text,
-                location: DocumentLocation::PowerPoint { slide, shape: 0 },
-                segment_type: "pptx_text_frame".to_string(),
-            });
-            self.locations.insert(name.clone());
+            if !text.is_empty() {
+                self.segments.push(ContentSegment {
+                    segment_id: name.clone(),
+                    content: text,
+                    location: DocumentLocation::PowerPoint { slide, shape: 0 },
+                    segment_type: "pptx_text_frame".to_string(),
+                });
+                self.locations.insert(name.clone());
+            }
+            // C18: a shape's alt text and title are segments of their own.
+            for (index, range) in alts.into_iter().enumerate() {
+                let content = super::unescape_xml_text(&buffer[range]);
+                if content.trim().is_empty() {
+                    continue;
+                }
+                self.segments.push(ContentSegment {
+                    segment_id: format!("{name}@alt{index}"),
+                    content,
+                    location: DocumentLocation::PowerPoint { slide, shape: 0 },
+                    segment_type: "pptx_alt_text".to_string(),
+                });
+            }
             self.parts.insert(name, buffer);
         }
 
@@ -530,6 +572,9 @@ impl DocumentAdapter for PptxAdapter {
     /// It never collapses the part into one run: only the characters that
     /// actually changed are rewritten, so every other run keeps its text.
     fn replace_segment(&mut self, segment_id: &str, new_content: &str) -> Result<()> {
+        if self.write_alt_text(segment_id, new_content)? {
+            return Ok(());
+        }
         if !self.locations.contains(segment_id) {
             return Err(RedactifyError::InvalidDocument);
         }
@@ -572,6 +617,9 @@ impl DocumentAdapter for PptxAdapter {
         replacements: &[crate::formats::TaggedReplacement],
     ) -> Result<()> {
         // A call with no tags is the fallback caller's ordinary case.
+        if self.write_alt_text(segment_id, new_content)? {
+            return Ok(());
+        }
         if replacements.is_empty() {
             return self.replace_segment(segment_id, new_content);
         }
@@ -617,6 +665,9 @@ impl DocumentAdapter for PptxAdapter {
         restored_text: &str,
         pairs: &[crate::formats::RestorePair],
     ) -> Result<()> {
+        if self.write_alt_text(segment_id, restored_text)? {
+            return Ok(());
+        }
         if !self.locations.contains(segment_id) {
             return Err(RedactifyError::InvalidDocument);
         }
@@ -688,10 +739,8 @@ impl DocumentAdapter for PptxAdapter {
                 .name()
                 .map_err(|_| RedactifyError::CorruptedDocument)?
                 .to_string();
-            let mut contents = Vec::new();
-            entry
-                .read_to_end(&mut contents)
-                .map_err(|_| RedactifyError::IoError)?;
+            // C62: capped like every other member read; a bomb aborts the save.
+            let mut contents = super::read_member_bounded(&mut entry)?;
             drop(entry);
 
             if let Some(replacement) = self.parts.get(&name) {
@@ -806,6 +855,7 @@ mod tests {
     use super::*;
     use crate::formats::test_support;
     use crate::formats::TaggedReplacement;
+    use std::io::Read;
 
     /// The run bodies of a part, in document order.
     fn run_texts(xml: &str) -> Vec<String> {
@@ -1376,6 +1426,63 @@ mod ooxml_entities {
     //! TRD 32: slide text is decoded for matching and encoded once on write.
     use super::*;
     use std::io::Read;
+
+    /// C18: a shape's alt text and title are matched, redacted and restored.
+    #[test]
+    fn shape_alt_text_is_matched_redacted_and_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pptx");
+        crate::formats::test_support::write_pptx(
+            &path,
+            r#"<p:sld><p:cSld><p:spTree><p:pic><p:nvPicPr><p:cNvPr id="2" name="p" descr="Photo of Jane Smith"/></p:nvPicPr></p:pic></p:spTree></p:cSld></p:sld>"#,
+            &[],
+        );
+        let mut adapter = PptxAdapter::new(&path).unwrap();
+        adapter.open().unwrap();
+        let segment = adapter
+            .segments()
+            .into_iter()
+            .find(|s| s.content.contains("Smith"))
+            .expect("alt text is a segment");
+        let tagged = segment.content.replace("Jane Smith", "[RDT-PERSON-0001]");
+        adapter
+            .replace_segment(&segment.segment_id, &tagged)
+            .unwrap();
+        let out = dir.path().join("b.pptx");
+        adapter.save(&out).unwrap();
+        let read = |path: &std::path::Path| {
+            let mut archive = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+            let mut xml = String::new();
+            archive
+                .by_name("ppt/slides/slide1.xml")
+                .unwrap()
+                .read_to_string(&mut xml)
+                .unwrap();
+            xml
+        };
+        assert!(!read(&out).contains("Smith"));
+        let mut redacted = PptxAdapter::new(&out).unwrap();
+        redacted.open().unwrap();
+        let segment = redacted
+            .segments()
+            .into_iter()
+            .find(|s| s.content.contains("[RDT-PERSON-0001]"))
+            .unwrap();
+        let pair = crate::formats::RestorePair {
+            tag: "[RDT-PERSON-0001]".to_string(),
+            original: "Jane Smith".to_string(),
+        };
+        redacted
+            .restore_segment(
+                &segment.segment_id,
+                &segment.content.replace("[RDT-PERSON-0001]", "Jane Smith"),
+                &[pair],
+            )
+            .unwrap();
+        let back = dir.path().join("c.pptx");
+        redacted.save(&back).unwrap();
+        assert!(read(&back).contains(r#"descr="Photo of Jane Smith""#));
+    }
 
     #[test]
     fn an_entity_in_slide_text_is_decoded_for_matching_and_written_back_once() {

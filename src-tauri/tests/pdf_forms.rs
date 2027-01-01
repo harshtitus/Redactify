@@ -117,7 +117,7 @@ fn run(d: Document, forms: Dictionary, contents: &[&str]) -> Outcome {
     let directory = tempfile::tempdir().expect("a temp directory");
     let path = |name: &str| directory.path().join(name);
     save(d, &path("in.pdf"), forms, contents);
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_rules(vec![jane()], &session).expect("the rule");
     let request: RedactionRequest = serde_json::from_value(serde_json::json!({
         "document_id": path("in.pdf"), "output_path": path("out.pdf"), "password": PASSWORD,
@@ -161,7 +161,7 @@ fn operations_after(d: Document, forms: Dictionary, content: &str) -> Vec<Operat
         directory.path().join("out.pdf"),
     );
     save(d, &input, forms, &[content]);
-    let session = Session::default();
+    let session = Session::with_folder(std::env::temp_dir());
     set_rules(vec![jane()], &session).expect("the rule");
     let request: RedactionRequest = serde_json::from_value(serde_json::json!({
         "document_id": input, "output_path": output, "password": null, "mode": "irreversible",
@@ -172,6 +172,22 @@ fn operations_after(d: Document, forms: Dictionary, content: &str) -> Vec<Operat
     let d = Document::load(&output).expect("the output opens");
     let content = d.get_page_content(d.get_pages()[&1]);
     Content::decode(&content).expect("well formed").operations
+}
+
+/// F38 (D-184): a value drawn as back-to-back pieces is redacted and restored.
+#[test]
+fn a_value_drawn_as_two_pieces_is_redacted_and_restored() {
+    let outcome = run(
+        Document::with_version("1.7"),
+        dictionary! {},
+        &["BT /F1 12 Tf 1 0 0 1 40 700 Tm (Ja) Tj (ne) Tj ( Doe) Tj ET"],
+    );
+    assert_eq!(outcome.matches, 1);
+    let page = texts(&outcome.pages[0]);
+    assert!(!page.contains("Ja") && !page.contains("ne "), "got: {page}");
+    assert!(page.contains("Doe"), "got: {page}");
+    let back: String = texts(&outcome.restored[0]).split(' ').collect();
+    assert!(back.contains("JaneDoe"), "got: {back}");
 }
 
 fn texts(page: &[(String, String)]) -> String {
@@ -294,4 +310,64 @@ fn a_form_on_a_layer_keeps_its_layer() {
         .expect("the layer");
     assert_eq!(marked.operands[0].as_name().expect("a tag"), b"OC");
     assert_eq!(operations.last().expect("operators").operator, "EMC");
+}
+
+/// F19: a text form the page lists but never draws is not shown, so it must
+/// not ship with its text.
+#[test]
+fn a_listed_form_that_is_never_drawn_leaves_no_text() {
+    let mut d = Document::with_version("1.5");
+    let hidden = form(
+        &mut d,
+        dictionary! {},
+        dictionary! {},
+        "BT /F1 12 Tf 1 0 0 1 10 600 Tm (Jane hidden) Tj ET",
+    );
+    let done = run(
+        d,
+        dictionary! { "Hidden" => hidden },
+        &["BT /F1 10 Tf 1 0 0 1 10 60 Tm (page Jane) Tj ET"],
+    );
+    assert!(!done.left_over, "the undrawn form's text shipped");
+}
+
+/// F40: a form whose `/Subtype` is stored as its own object is still a form.
+#[test]
+fn a_form_with_an_indirect_subtype_is_redacted() {
+    let mut d = Document::with_version("1.5");
+    let kind = d.add_object(Object::Name(b"Form".to_vec()));
+    let mut dict = dictionary! {
+        "Type" => "XObject", "Subtype" => kind,
+        "BBox" => vec![0.into(), 0.into(), 600.into(), 700.into()],
+    };
+    dict.set("Resources", dictionary! {});
+    let text = b"BT /F1 12 Tf 1 0 0 1 10 600 Tm (Dear Jane) Tj ET".to_vec();
+    let id: Object = d.add_object(Stream::new(dict, text)).into();
+    let done = run(d, dictionary! { "Fm" => id }, &["/Fm Do"]);
+    assert!(!done.left_over, "the form's text shipped");
+}
+
+/// F39: a nested form whose own resources lack the name it draws falls back
+/// to the page's, as PDFium does, so that text is read too.
+#[test]
+fn a_nested_form_found_through_the_page_resources_is_redacted() {
+    let mut d = Document::with_version("1.5");
+    let inner = form(
+        &mut d,
+        dictionary! {},
+        dictionary! {},
+        "BT /F1 12 Tf 1 0 0 1 10 600 Tm (Dear Jane) Tj ET",
+    );
+    let outer = form(
+        &mut d,
+        dictionary! {},
+        dictionary! { "ProcSet" => vec![Object::Name(b"PDF".to_vec())] },
+        "q /In Do Q",
+    );
+    let done = run(
+        d,
+        dictionary! { "Out" => outer, "In" => inner },
+        &["/Out Do"],
+    );
+    assert!(!done.left_over, "the nested form's text shipped");
 }
