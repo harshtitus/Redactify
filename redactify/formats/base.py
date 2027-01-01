@@ -18,7 +18,7 @@ from __future__ import annotations
 import abc
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from ..matcher import Span
 
@@ -127,6 +127,12 @@ class DocumentAdapter(abc.ABC):
     @abc.abstractmethod
     def apply(self, spans_by_segment: Dict[str, Sequence[Span]]) -> None:
         """Write resolved spans back into the document representation."""
+
+    def joined_views(self) -> Dict[str, Tuple[str, List[int]]]:
+        """Per segment id, its text without breaks between back-to-back pieces,
+        and each character's index in the segment text (F38, D-184). Default:
+        none."""
+        return {}
 
     def sanitize_metadata(self) -> None:
         """Strip metadata. Default: nothing to strip."""

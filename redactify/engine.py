@@ -44,7 +44,7 @@ from .matcher import (
     Span,
     build_replacement,
     compile_rules,
-    find_matches,
+    find_matches_joined,
     resolve_overlaps,
 )
 from .models import (
@@ -388,6 +388,7 @@ def _matching(
     locations: Dict[str, Dict[str, Any]] = {}
 
     segments = list(adapter.segments())
+    joined = adapter.joined_views()
     total = max(1, len(segments))
 
     for index, segment in enumerate(segments):
@@ -395,7 +396,9 @@ def _matching(
             context.check()
             context.set_progress(0.2 + 0.5 * (index / total))
 
-        raw_spans = find_matches(segment.text, compiled, segment.page)
+        raw_spans = find_matches_joined(
+            segment.text, joined.get(segment.segment_id), compiled, segment.page
+        )
         resolved = resolve_overlaps(raw_spans, segment.text)
         if not resolved:
             continue

@@ -450,6 +450,29 @@ def _sort_key(span: Span) -> Tuple[int, int, int, int, str]:
     )
 
 
+def find_matches_joined(
+    text: str,
+    view: Optional[Tuple[str, List[int]]],
+    compiled: Sequence[Tuple[RedactionRule, CompiledPattern]],
+    page: Optional[int] = None,
+) -> List[Span]:
+    """``find_matches`` plus the matches that cross a join of ``view``, mapped
+    back onto ``text`` (F38, D-184). ``view`` is ``(joined_text, index_map)``."""
+    spans = find_matches(text, compiled, page)
+    if view is None:
+        return spans
+    joined, index_map = view
+    for found in find_matches(joined, compiled, page):
+        if found.end <= found.start:
+            continue
+        start = index_map[found.start]
+        end = index_map[found.end - 1] + 1
+        if end - start == found.end - found.start:
+            continue  # the same text the segment itself was searched in
+        spans.append(replace(found, start=start, end=end, text=text[start:end]))
+    return spans
+
+
 def resolve_overlaps(spans: Iterable[Span], text: Optional[str] = None) -> List[Span]:
     """Return a deterministic, non-overlapping selection of spans.
 

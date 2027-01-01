@@ -344,13 +344,14 @@ pub fn get_document_preview_impl(path: Option<&str>, session: &Session) -> Resul
         None
     };
 
+    let joined = adapter.joined_views();
     let segments = adapter
         .segments()
         .into_iter()
         .enumerate()
         .map(|(index, segment)| {
             let content = match &masking {
-                Some(mask) => mask.apply(&segment.content)?,
+                Some(mask) => mask.apply(&segment.content, joined.get(&segment.segment_id))?,
                 None => segment.content,
             };
             Ok(PreviewSegment {
@@ -422,10 +423,17 @@ impl<'a> PreviewMask<'a> {
     }
 
     /// The text with every detected span replaced by U+2022, one per character.
-    fn apply(&self, text: &str) -> Result<String> {
+    /// `joined` is the segment's text without the breaks between pieces (F38).
+    fn apply(
+        &self,
+        text: &str,
+        joined: Option<&crate::engine::matcher::JoinedView>,
+    ) -> Result<String> {
         let mut spans: Vec<(usize, usize)> = Vec::new();
         let cancel = crate::engine::pipeline::CancelToken::new();
-        for found in crate::engine::matcher::find_matches_compiled(text, &self.rules, &cancel)? {
+        for found in
+            crate::engine::matcher::find_matches_joined(text, joined, &self.rules, &cancel)?
+        {
             spans.push((found.start, found.end));
         }
         if let Some(candidates) = &self.candidates {
@@ -552,6 +560,44 @@ mod dev28_masked_preview {
             text(&get_document_preview_impl(None, &session).expect("preview")),
             BODY
         );
+    }
+
+    /// F38 (D-184): a value a PDF draws as two pieces is masked too.
+    #[test]
+    fn a_value_drawn_as_two_pdf_pieces_is_masked() {
+        use lopdf::{dictionary, Document, Object, Stream};
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        let path = directory.path().join("note.pdf");
+        let mut d = Document::with_version("1.7");
+        let pages = d.new_object_id();
+        let font = d.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Courier",
+            "Encoding" => "WinAnsiEncoding",
+        });
+        let content = d.add_object(Stream::new(
+            dictionary! {},
+            b"BT /F1 12 Tf 1 0 0 1 40 750 Tm (Ja) Tj (ne) Tj ( Doe) Tj ET".to_vec(),
+        ));
+        let page = d.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages, "Contents" => content,
+        });
+        d.objects.insert(
+            pages,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1,
+                "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+                "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+            }),
+        );
+        let catalog = d.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        d.trailer.set("Root", catalog);
+        d.save(&path).expect("saved");
+        let session = Session::in_temp();
+        open_document_impl(&path.to_string_lossy(), &session).expect("opens");
+        *session.rules.lock().expect("lock") = vec![literal("r", "Jane")];
+        let shown = text(&get_document_preview_impl(None, &session).expect("preview"));
+        assert!(!shown.contains("Ja") && !shown.contains("ne "), "{shown}");
+        assert!(shown.contains("Doe"), "{shown}");
     }
 
     #[test]

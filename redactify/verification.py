@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Iterable, List, Sequence, Tuple
 
 from .formats import select_adapter
-from .matcher import compile_rules, find_matches, resolve_overlaps
+from .matcher import compile_rules, find_matches_joined, resolve_overlaps
 from .models import RedactionRule, VerificationReport
 
 
@@ -33,8 +33,12 @@ def _remaining_matches(path: Path, rules: Sequence[RedactionRule]) -> List[Tuple
     adapter.open()
 
     remaining: List[Tuple[str, str]] = []
+    joined = adapter.joined_views()
     for segment in adapter.segments():
-        spans = resolve_overlaps(find_matches(segment.text, compiled, segment.page), segment.text)
+        found = find_matches_joined(
+            segment.text, joined.get(segment.segment_id), compiled, segment.page
+        )
+        spans = resolve_overlaps(found, segment.text)
         for span in spans:
             remaining.append((span.rule.id, span.text))
     return remaining

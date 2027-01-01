@@ -210,6 +210,18 @@ _RUN_SEPARATOR = "\n"
 _POSITIONING_OPERATOR = re.compile(rb"\b(?:Tj|TJ|'|\"|Td|TD|T\*|Tm|BT|ET)\b")
 
 
+#: Operators that move the pen to a new line or position.
+_MOVING_OPERATOR = re.compile(rb"\b(?:Td|TD|T\*|Tm|BT|ET)\b|'|\"")
+
+
+def _drawn_back_to_back(previous: "_TextRun", current: "_TextRun", stream: bytes) -> bool:
+    """True when only a text-showing operator lies between two runs, so the
+    second is drawn where the first ended (F38)."""
+    if current.operator in (b"'", b'"'):
+        return False
+    return not _MOVING_OPERATOR.search(stream[previous.operand_end : current.operand_start])
+
+
 def _runs_are_contiguous(previous: "_TextRun", current: "_TextRun", stream: bytes) -> bool:
     """True when two runs are fragments of the same visual word.
 
@@ -567,6 +579,34 @@ class PdfAdapter(DocumentAdapter):
                     page=page_number,
                     segment_type="pdf_ocr_word",
                 )
+
+    def joined_views(self) -> Dict[str, Tuple[str, List[int]]]:
+        """Each page's text with the break dropped between two runs drawn back
+        to back, with no move of the pen between them (F38, D-184)."""
+        views: Dict[str, Tuple[str, List[int]]] = {}
+        for page_number, raw in enumerate(self._pages, start=1):
+            runs = _collect_text_runs(raw) if raw else []
+            if not runs:
+                continue
+            apart, owners = _concat_runs(runs, raw)
+            kept: List[str] = []
+            index_map: List[int] = []
+            for index, char in enumerate(apart):
+                # An empty run can put two separators side by side: keep those.
+                before = owners[index - 1] if index else -1
+                after = owners[index + 1] if index + 1 < len(owners) else -1
+                if (
+                    owners[index] < 0
+                    and before >= 0
+                    and after >= 0
+                    and _drawn_back_to_back(runs[before], runs[after], raw)
+                ):
+                    continue
+                kept.append(char)
+                index_map.append(index)
+            if len(kept) != len(apart):
+                views[f"page{page_number}"] = ("".join(kept), index_map)
+        return views
 
     def _runs_for_page(self, page_number: int) -> List[_TextRun]:
         raw = self._pages[page_number - 1]

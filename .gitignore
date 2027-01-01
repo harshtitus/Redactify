@@ -91,6 +91,11 @@ tools/_launch.png
 /lang_check.json
 /python_check*.json
 /fix_pdf_runs.py
+# Test-log and diff dumps, and numbered scratch notes (R2.md, R3.md, ...).
+# Narrow on purpose: core.ignorecase means /R*.md would also hide README.md.
+/colon*.txt
+/*diff*.txt
+/R[0-9]*.md
 
 # --- Python -----------------------------------------------------------------
 __pycache__/
