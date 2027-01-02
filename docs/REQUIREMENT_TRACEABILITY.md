@@ -27,7 +27,7 @@ Section numbers are TRD 1.4 numbers. TRD 1.3 numbers for sections 38 to 79 are t
 | UI | 3 | 256 Vitest | All PASS |
 | Non-functional (Replacement, Overlap, Labelling) | 4 | Included above | All PASS |
 | AI-Assisted (FR-016..025) | 10 | 615 Rust + 27 integration | All PASS |
-| Test Requirements (RED, INPUT, MALFORMED, etc.) | 29 | 107 mappings | 17 PASS, 11 DEFECT, 1 ASSESSMENT_ONLY |
+| Test Requirements (RED, INPUT, MALFORMED, TRD sections, etc.) | 37 | 784 mappings over 618 Python tests (`tools/update_traceability.py`, 2027-01-02) | 615 PASS, 3 expected failures (DEF-7); 128 cited ids have no requirement record; THEME-001..010 are covered by Vitest, not this matrix |
 
 Threat IDs refer to the threat model in `docs/SECURITY_MODEL.md` (there is no separate `THREAT_MODEL.md`). Test references:
 - `commands::*`, `engine::*`, `formats::*`, `crypto::*`, `recovery::*`,
