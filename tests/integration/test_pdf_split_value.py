@@ -79,3 +79,35 @@ def test_verification_sees_a_split_value(temp_dir):
     rule = RedactionRule(id="name", name="name", pattern="Jane")
 
     assert len(_remaining_matches(source, [rule])) == 1
+
+
+PLAIN = b"BT /F1 12 Tf 72 720 Td (Jane) Tj ( Doe) Tj ET"
+
+
+@pytest.mark.parametrize("content", [PLAIN, SPLIT], ids=["plain", "split"])
+@pytest.mark.parametrize("replacement_mode", ["char", "fixed"])
+def test_a_reversible_pdf_job_is_restored(temp_dir, content, replacement_mode):
+    from pypdf import PdfReader
+
+    from redactify.engine import recover, redact
+
+    source = _write_pdf(temp_dir / "in.pdf", content)
+    redacted = temp_dir / "out.pdf"
+    job = {
+        "mode": "reversible",
+        "password": "correct horse 42",
+        "replacement_mode": replacement_mode,
+        "rules": [{"id": "n", "name": "n", "pattern": "Jane", "match_type": "literal"}],
+    }
+    done = redact(str(source), str(redacted), job)
+    assert done["success"], done.get("error")
+    assert b"Ja" not in _content(redacted)
+
+    back = temp_dir / "back.pdf"
+    restored = recover(
+        str(redacted), done["recovery_package_path"], "correct horse 42", str(back)
+    )
+
+    assert restored["success"], restored.get("error")
+    text = PdfReader(str(back)).pages[0].extract_text()
+    assert "Jane" in text and "Doe" in text, text

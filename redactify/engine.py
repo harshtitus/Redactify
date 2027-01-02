@@ -835,9 +835,14 @@ def _restore_by_search(adapter, payload: RecoveryPayload) -> None:
             position = segment.text.find(entry.replacement, search_from)
             if position == -1:
                 position = segment.text.find(entry.replacement)
+            length = len(entry.replacement)
+            if position == -1 and _blanked_at(segment.text, entry):
+                # A PDF cannot draw the block character, so its value was
+                # blanked in place: restore at the recorded position.
+                position, length = entry.start, entry.end - entry.start
             if position == -1:
                 continue
-            search_from = position + len(entry.replacement)
+            search_from = position + length
             rule = RedactionRule(
                 id=entry.rule_id or "recovery",
                 pattern=entry.replacement,
@@ -849,7 +854,7 @@ def _restore_by_search(adapter, payload: RecoveryPayload) -> None:
             spans.append(
                 _Span(
                     start=position,
-                    end=position + len(entry.replacement),
+                    end=position + length,
                     rule=rule,
                     text=entry.replacement,
                     replacement=entry.original_value,
@@ -868,6 +873,14 @@ def _restore_by_search(adapter, payload: RecoveryPayload) -> None:
 
     adapter.configure_replacement("fixed", None)
     adapter.apply(spans_by_segment)
+
+
+def _blanked_at(text: str, entry) -> bool:
+    """Whether the entry's recorded range of ``text`` is blank, as a PDF value
+    replaced by the block character is left."""
+    if entry.start is None or entry.end is None:
+        return False
+    return 0 <= entry.start < entry.end <= len(text) and not text[entry.start : entry.end].strip()
 
 
 def _validate_declared_hash(value: str, field: str) -> None:

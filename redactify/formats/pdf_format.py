@@ -214,6 +214,19 @@ _POSITIONING_OPERATOR = re.compile(rb"\b(?:Tj|TJ|'|\"|Td|TD|T\*|Tm|BT|ET)\b")
 _MOVING_OPERATOR = re.compile(rb"\b(?:Td|TD|T\*|Tm|BT|ET)\b|'|\"")
 
 
+def _literal_bytes(text: Optional[str]) -> Optional[bytes]:
+    """``text`` escaped for a PDF literal string, or None when a standard font
+    cannot draw it (the block character), so the value is blanked instead.
+    A page-text separator is not a character of the page, so it is dropped."""
+    if not text:
+        return None
+    try:
+        encoded = text.replace(_RUN_SEPARATOR, "").encode("latin-1")
+    except UnicodeEncodeError:
+        return None
+    return encoded.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+
+
 def _drawn_back_to_back(previous: "_TextRun", current: "_TextRun", stream: bytes) -> bool:
     """True when only a text-showing operator lies between two runs, so the
     second is drawn where the first ended (F38)."""
@@ -682,27 +695,29 @@ class PdfAdapter(DocumentAdapter):
                     continue
                 covered.setdefault(run_index, []).append(offset)
 
-            for run_index, offsets in covered.items():
+            written = _literal_bytes(span.replacement)
+            for run_index, offsets in sorted(covered.items()):
                 run = runs[run_index]
                 run_length = len(run.text)
                 start_in_run = min(offsets)
                 end_in_run = min(max(offsets) + 1, run_length)
                 if end_in_run <= start_in_run:
                     continue
-                targets.append(
-                    (
-                        run.operand_start + 1 + start_in_run,
-                        run.operand_start + 1 + end_in_run,
-                    )
-                )
+                start = run.operand_start + 1 + start_in_run
+                end = run.operand_start + 1 + end_in_run
+                # The replacement goes into the first piece only, and only into a
+                # literal string; everything else the span covers is blanked.
+                text = written if raw[run.operand_start : run.operand_start + 1] == b"(" else None
+                written = None
+                targets.append((start, end, text if text is not None else b" " * (end - start)))
 
         if not targets:
             return
 
-        # Blank from the end so earlier offsets stay valid.
+        # Write from the end so earlier offsets stay valid.
         stream = bytearray(raw)
-        for start, end in sorted(targets, reverse=True):
-            stream[start:end] = b" " * (end - start)
+        for start, end, text in sorted(targets, reverse=True):
+            stream[start:end] = text
 
         # The text-showing operators still run, but they now show spaces: the
         # original characters are gone from the stream, not merely covered.
