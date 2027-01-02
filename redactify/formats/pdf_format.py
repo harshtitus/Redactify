@@ -65,7 +65,13 @@ def _decode_pdf_string(raw: bytes) -> Tuple[bytes, bytes]:
     content between the delimiters and ``quote`` is ``b"("`` or ``b"<"``.
     """
     if raw.startswith(b"<"):
-        return raw[1:-1], b"<"
+        digits = bytes(byte for byte in raw[1:-1] if not chr(byte).isspace())
+        if len(digits) % 2:
+            digits += b"0"  # PDF 32000 7.3.4.3: a missing last digit is 0
+        try:
+            return bytes.fromhex(digits.decode("ascii")), b"<"
+        except ValueError:
+            return b"", b"<"
     body = raw[1:-1]
     out = bytearray()
     index = 0
@@ -214,17 +220,25 @@ _POSITIONING_OPERATOR = re.compile(rb"\b(?:Tj|TJ|'|\"|Td|TD|T\*|Tm|BT|ET)\b")
 _MOVING_OPERATOR = re.compile(rb"\b(?:Td|TD|T\*|Tm|BT|ET)\b|'|\"")
 
 
-def _literal_bytes(text: Optional[str]) -> Optional[bytes]:
-    """``text`` escaped for a PDF literal string, or None when a standard font
-    cannot draw it (the block character), so the value is blanked instead.
-    A page-text separator is not a character of the page, so it is dropped."""
+def _drawable_bytes(text: Optional[str]) -> Optional[bytes]:
+    """``text`` as the bytes a simple font draws, or None when it cannot draw
+    it (the block character), so the value is blanked instead. A page-text
+    separator is not a character of the page, so it is dropped."""
     if not text:
         return None
     try:
-        encoded = text.replace(_RUN_SEPARATOR, "").encode("latin-1")
+        return text.replace(_RUN_SEPARATOR, "").encode("latin-1")
     except UnicodeEncodeError:
         return None
-    return encoded.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+
+
+def _encode_operand(text: bytes, quote: bytes) -> bytes:
+    """A string operand drawing ``text``, written the way the original was."""
+    if quote == b"<":
+        return b"<" + text.hex().upper().encode("ascii") + b">"
+    for plain, escaped in ((b"\\", b"\\\\"), (b"(", b"\\("), (b")", b"\\)"), (b"\r", b"\\r"), (b"\n", b"\\n")):
+        text = text.replace(plain, escaped)
+    return b"(" + text + b")"
 
 
 def _drawn_back_to_back(previous: "_TextRun", current: "_TextRun", stream: bytes) -> bool:
@@ -679,9 +693,9 @@ class PdfAdapter(DocumentAdapter):
         page_text, _owners = _concat_runs(runs, raw)
         positions = _run_offsets(runs, raw)
 
-        # Collect the byte ranges that must be blanked. A span may cover part of
+        # Per run, the ranges of its text to replace. A span may cover part of
         # one run, or several runs, and the separators in between are ignored.
-        targets: List[Tuple[int, int]] = []
+        edits: Dict[int, List[Tuple[int, int, bytes]]] = {}
         for span in spans:
             if span.start >= len(page_text):
                 continue
@@ -695,29 +709,33 @@ class PdfAdapter(DocumentAdapter):
                     continue
                 covered.setdefault(run_index, []).append(offset)
 
-            written = _literal_bytes(span.replacement)
+            # The replacement goes into the first piece only; everything else
+            # the span covers is blanked.
+            written = _drawable_bytes(span.replacement)
             for run_index, offsets in sorted(covered.items()):
-                run = runs[run_index]
-                run_length = len(run.text)
                 start_in_run = min(offsets)
-                end_in_run = min(max(offsets) + 1, run_length)
+                end_in_run = min(max(offsets) + 1, len(runs[run_index].text))
                 if end_in_run <= start_in_run:
                     continue
-                start = run.operand_start + 1 + start_in_run
-                end = run.operand_start + 1 + end_in_run
-                # The replacement goes into the first piece only, and only into a
-                # literal string; everything else the span covers is blanked.
-                text = written if raw[run.operand_start : run.operand_start + 1] == b"(" else None
-                written = None
-                targets.append((start, end, text if text is not None else b" " * (end - start)))
+                blank = b" " * (end_in_run - start_in_run)
+                text = written if written is not None else blank
+                if written is not None:
+                    written = blank[:0]  # later pieces of a written tag are emptied
+                edits.setdefault(run_index, []).append((start_in_run, end_in_run, text))
 
-        if not targets:
+        if not edits:
             return
 
-        # Write from the end so earlier offsets stay valid.
+        # Rewrite each changed operand whole, from the end of the stream so
+        # earlier offsets stay valid.
         stream = bytearray(raw)
-        for start, end, text in sorted(targets, reverse=True):
-            stream[start:end] = text
+        for run_index in sorted(edits, reverse=True):
+            run = runs[run_index]
+            text = bytearray(run.text)
+            for start, end, replacement in sorted(edits[run_index], reverse=True):
+                text[start:end] = replacement
+            quote = raw[run.operand_start : run.operand_start + 1]
+            stream[run.operand_start : run.operand_end] = _encode_operand(bytes(text), quote)
 
         # The text-showing operators still run, but they now show spaces: the
         # original characters are gone from the stream, not merely covered.

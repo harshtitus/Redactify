@@ -82,9 +82,13 @@ def test_verification_sees_a_split_value(temp_dir):
 
 
 PLAIN = b"BT /F1 12 Tf 72 720 Td (Jane) Tj ( Doe) Tj ET"
+HEX = b"BT /F1 12 Tf 72 720 Td <4A61 6E65> Tj ( Doe) Tj ET"
+HEX_SPLIT = b"BT /F1 12 Tf 72 720 Td <4A61> Tj <6E65> Tj ( Doe) Tj ET"
 
 
-@pytest.mark.parametrize("content", [PLAIN, SPLIT], ids=["plain", "split"])
+@pytest.mark.parametrize(
+    "content", [PLAIN, SPLIT, HEX, HEX_SPLIT], ids=["plain", "split", "hex", "hex-split"]
+)
 @pytest.mark.parametrize("replacement_mode", ["char", "fixed"])
 def test_a_reversible_pdf_job_is_restored(temp_dir, content, replacement_mode):
     from pypdf import PdfReader
@@ -101,7 +105,8 @@ def test_a_reversible_pdf_job_is_restored(temp_dir, content, replacement_mode):
     }
     done = redact(str(source), str(redacted), job)
     assert done["success"], done.get("error")
-    assert b"Ja" not in _content(redacted)
+    written = _content(redacted)
+    assert b"Ja" not in written and b"4A61" not in written.upper().replace(b" ", b"")
 
     back = temp_dir / "back.pdf"
     restored = recover(
