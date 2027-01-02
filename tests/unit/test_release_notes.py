@@ -16,7 +16,7 @@ spec = importlib.util.spec_from_file_location("release_notes", TOOLS_DIR / "rele
 release_notes = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release_notes)
 
-pytestmark = [pytest.mark.unit]
+pytestmark = [pytest.mark.unit, pytest.mark.requirement(["TRD 2.3"])]
 
 # SHA-256 of b"abc" and of b"" (FIPS 180-4 example values).
 ABC = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"

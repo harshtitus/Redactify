@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = [pytest.mark.unit, pytest.mark.requirement(["TRD 2.1", "TRD 2.2"])]
+
 TOOLS_DIR = Path(__file__).resolve().parents[2] / "tools"
 
 

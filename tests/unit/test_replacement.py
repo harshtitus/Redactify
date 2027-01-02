@@ -197,6 +197,7 @@ def test_replacement_text_is_not_scanned_by_any_rule(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.requirement(["REPLACEMENT", "TRD 20.1"])
 def test_case_sensitive_rule_redacts_match(redaction_engine, temp_dir):
     """
     Test that a case-sensitive rule redacts its exact match while a
@@ -247,6 +248,7 @@ def test_case_sensitive_rule_redacts_match(redaction_engine, temp_dir):
         "Case-insensitive rules should redact all case variants of 'proposal'"
 
 
+@pytest.mark.requirement(["REPLACEMENT", "TRD 20.1"])
 def test_two_rules_with_different_labels_redact_independently(redaction_engine, temp_dir):
     """
     Test that two rules with different labels both fire and redact
@@ -295,6 +297,7 @@ def test_two_rules_with_different_labels_redact_independently(redaction_engine, 
         "Original SSN value should be redacted"
 
 
+@pytest.mark.requirement(["REPLACEMENT", "TRD 20.1"])
 def test_body_ssns_are_redacted(redaction_engine, temp_dir):
     """
     Test that SSN values in body text are redacted. Metadata-only numbering

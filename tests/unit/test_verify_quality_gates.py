@@ -17,6 +17,8 @@ TOOLS_DIR = Path(__file__).resolve().parents[2] / "tools"
 sys.path.insert(0, str(TOOLS_DIR))
 import verify_quality_gates as vqg  # noqa: E402
 
+pytestmark = [pytest.mark.unit, pytest.mark.requirement(["TRD 2.3", "TRD 62.1"])]
+
 TRACED = '"""Requirement: TRD §5. TEST_ synthetic."""\n'
 
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.requirement("DEP")]
 
 TOOL = Path(__file__).resolve().parents[2] / "tools" / "check_syntax.py"
 SPEC = importlib.util.spec_from_file_location("check_syntax", TOOL)

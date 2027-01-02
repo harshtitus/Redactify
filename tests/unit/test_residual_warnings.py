@@ -25,6 +25,8 @@ from redactify.residual import (
     assess,
 )
 
+pytestmark = pytest.mark.unit
+
 # Oracle: Independent - verifies output via independent text comparison
 # Technique: equivalence_partitioning
 

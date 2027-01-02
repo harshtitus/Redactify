@@ -9,6 +9,8 @@ from PIL import Image
 
 from redactify.formats.image_format import _unrotate_box
 
+pytestmark = pytest.mark.unit
+
 
 # Oracle: Independent - verifies output via independent text comparison
 # Technique: equivalence_partitioning

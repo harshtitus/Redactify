@@ -18,6 +18,11 @@
  * wherever white text sits on the colour, and `--color-muted` is darkened. The
  * mockup's `--color-primary` is kept for borders, accents and selected states,
  * where it is not text on white.
+ *
+ * 2027-01-02 (TRD 6.2.6, FE-THEME-017): four more tokens moved to the nearest
+ * shade of the same hue that reaches 4.5:1 where they carry text: light
+ * --color-success, dark --color-success, dark --color-danger-strong and dark
+ * --color-primary-strong (white text on it).
  */
 
 :root {
@@ -29,7 +34,7 @@
   --color-primary-dark: #12304a;
   --color-danger: #df5a5a;
   --color-danger-strong: #b23c3c;
-  --color-success: #15915f;
+  --color-success: #157d55;
   --color-success-bg: #e8f8f0;
   --color-success-border: #bfe9d4;
   --color-warning: #e5a928;
@@ -54,11 +59,11 @@
   --color-app-bg: #13283d;
   --color-surface: #1a354f;
   --color-primary: #4da8e0;
-  --color-primary-strong: #1597d3;
+  --color-primary-strong: #157bb7;
   --color-primary-dark: #12304a;
   --color-danger: #e57373;
-  --color-danger-strong: #ef5350;
-  --color-success: #4db6ac;
+  --color-danger-strong: #ef8b88;
+  --color-success: #67c3b9;
   --color-success-bg: #0d4d46;
   --color-success-border: #1b6b63;
   --color-warning: #ffb74d;

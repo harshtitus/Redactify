@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = [pytest.mark.unit, pytest.mark.requirement(["TRD 2.3"])]
+
 ROOT = Path(__file__).resolve().parents[2]
 READY = "import sys, time; print('INFO frontend ready', file=sys.stderr, flush=True); time.sleep({})"
 

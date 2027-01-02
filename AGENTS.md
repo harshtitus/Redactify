@@ -54,6 +54,7 @@ Python 3.13, Tesseract, Playwright Chromium) and every dependency are listed in
 | One integration target | `cargo test --manifest-path src-tauri/Cargo.toml --test <name>` |
 | Regenerate a sample output (command path) | `$env:REDACTIFY_IN = "$PWD\test.pdf"; $env:REDACTIFY_OUT = "$PWD\out_review\<name>"` then `cargo run --manifest-path src-tauri/Cargo.toml --example review_jobs` (PDF); `$env:REDACTIFY_OUT = ...` then `--example regenerate_test1_docx` (DOCX) |
 | Audit the scope of test coverage | `.\.venv\Scripts\python.exe .\tools\audit_test_coverage.py` |
+| Regenerate the traceability matrix (runs pytest and Vitest, writes `tests/traceability.json`) | `.\.venv\Scripts\python.exe .\tools\update_traceability.py` |
 | Verify the AI-assisted workflow (runs `ai_assisted_review`) | `.\.venv\Scripts\python.exe .\tools\verify_ai_assisted.py` |
 | Run one job the way the GUI does | `cargo run --manifest-path src-tauri/Cargo.toml --example gui_job` |
 | Time the matcher (compiled rules, literal automaton) | `$env:REDACTIFY_IN = "$PWD\test.docx"` then `cargo run --release --manifest-path src-tauri/Cargo.toml --example bench_matching` (prints counts and times only, writes no document) |

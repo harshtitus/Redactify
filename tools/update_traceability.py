@@ -19,7 +19,10 @@ is kept in ``Archive/update_traceability.py``.
 
 import json
 import platform
+import re
+import subprocess
 import sys
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -28,6 +31,7 @@ TESTS_DIR = REPO_ROOT / "tests"
 MATRIX = TESTS_DIR / "traceability.json"
 REQUIREMENTS = TESTS_DIR / "requirements.json"
 LEVELS = ("unit", "integration", "security", "source_review")
+SPEC = REPO_ROOT / "docs" / "REDACTIFY_TEST_SUITE_GENERATION_SPEC_1_2.md"
 
 STATUS = {
     "passed": "IMPLEMENTED",
@@ -69,6 +73,43 @@ class _Recorder:
             self.outcomes[report.nodeid] = (outcome, str(report.longrepr or "")[-300:] if outcome != "passed" else "")
 
 
+def vitest_results():
+    """``(test_path, test_ids, outcome)`` for each Vitest test whose title
+    carries a test id such as ``FE-THEME-001``, from one ``vitest run``."""
+    with tempfile.TemporaryDirectory() as folder:
+        report = Path(folder) / "vitest.json"
+        npx = "npx.cmd" if sys.platform == "win32" else "npx"
+        subprocess.run(
+            [npx, "vitest", "run", "--reporter=json", f"--outputFile={report}"],
+            cwd=REPO_ROOT, capture_output=True, check=False,
+        )
+        if not report.exists():
+            raise SystemExit("vitest wrote no report; the matrix is not written")
+        data = json.loads(report.read_text(encoding="utf-8"))
+    found = []
+    for suite in data.get("testResults", []):
+        path = Path(suite["name"]).resolve().relative_to(REPO_ROOT).as_posix()
+        for test in suite.get("assertionResults", []):
+            ids = re.findall(r"\bFE-[A-Z]+-\d{3}\b", test.get("fullName", ""))
+            if ids:
+                found.append((f"{path}::{test['fullName']}", ids, test.get("status")))
+    return found
+
+
+def spec_test_ids():
+    """Test id -> requirement id, from the spec's required Vitest cases (7.3.4)."""
+    table = SPEC.read_text(encoding="utf-8")
+    return dict(re.findall(r"^\| `(FE-[A-Z]+-\d{3})` \| `([A-Z]+-\d{3})` \|", table, re.M))
+
+
+def add_vitest(recorder, results, requirement_of):
+    """Fold Vitest results into the recorder, as level ``unit``; a test id the
+    spec table does not list is kept as cited, so it is flagged."""
+    for path, ids, status in results:
+        recorder.items[path] = (sorted({requirement_of.get(test_id, test_id) for test_id in ids}), "unit")
+        recorder.outcomes[path] = ({"passed": "passed", "skipped": "skipped", "pending": "skipped"}.get(status, "failed"), "")
+
+
 def build(recorder, requirements, today, runner):
     """The matrix document from the recorded run."""
     severity = {req["id"]: req.get("severity", "NOT_RECORDED") for req in requirements}
@@ -97,7 +138,7 @@ def build(recorder, requirements, today, runner):
         "metadata": {
             "generated": today,
             "tool": "tools/update_traceability.py",
-            "evidence_source": f"pytest, in process, {runner}",
+            "evidence_source": f"pytest, in process, and vitest run, {runner}",
             "status_vocabulary": {
                 "IMPLEMENTED": "the test passed in the recorded run",
                 "IMPLEMENTED_ASSESSMENT_ONLY": "the test was skipped; its reason is in limitations",
@@ -130,9 +171,15 @@ def main(argv):
     ensure_ocr_env()
     recorder = _Recorder()
     code = pytest.main(["-q", "-p", "no:cacheprovider", str(TESTS_DIR), *argv], plugins=[recorder])
+    requirement_of = spec_test_ids()
+    results = vitest_results()
+    add_vitest(recorder, results, requirement_of)
+    carried = {test_id for _, ids, _ in results for test_id in ids}
     requirements = json.loads(REQUIREMENTS.read_text(encoding="utf-8"))["requirements"]
     runner = f"Python {platform.python_version()} on {platform.system()}"
     document = build(recorder, requirements, date.today().isoformat(), runner)
+    # A required Vitest case (spec 7.3.4) that no test carries.
+    document["metadata"]["required_vitest_cases_missing"] = sorted(set(requirement_of) - carried)
     # LF on every platform, as the file is stored.
     MATRIX.write_bytes((json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
     meta = document["metadata"]
@@ -140,6 +187,7 @@ def main(argv):
     print(f"tests without a requirement: {len(meta['tests_without_requirement'])}")
     print(f"requirements without a test: {meta['requirements_without_mapping']}")
     print(f"ids cited with no requirement record: {len(meta['cited_without_requirement'])}")
+    print(f"required Vitest cases no test carries: {meta['required_vitest_cases_missing']}")
     # pytest's own status: a failing suite is reported, and the matrix records it.
     return int(code)
 

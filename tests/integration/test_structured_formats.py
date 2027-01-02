@@ -1030,6 +1030,7 @@ if __name__ == "__main__":
 
 
 @pytest.mark.integration
+@pytest.mark.requirement(["PPTX", "TRD 32"])
 def test_pptx_graphic_frame_that_is_not_a_table_is_skipped_and_reported(
     structured_engine, temp_dir, temp_output_file
 ):

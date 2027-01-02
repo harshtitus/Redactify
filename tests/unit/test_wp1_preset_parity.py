@@ -23,6 +23,8 @@ from redactify.presets import (
     validator_for,
 )
 
+pytestmark = pytest.mark.unit
+
 REPO = Path(__file__).resolve().parents[2]
 PRESETS_DIR = REPO / "presets"
 

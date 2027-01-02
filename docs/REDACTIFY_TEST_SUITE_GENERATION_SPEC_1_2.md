@@ -33,11 +33,13 @@ The test suite must:
 
 | Marker | Count | Description |
 |---|---|---|
-| `unit` | 196 | Unit tests exercising individual components |
-| `integration` | 49 | Integration tests exercising end-to-end flows |
-| `security` | 30 | Security-focused tests (recovery, crypto, resource limits) |
-| `source_review` | 33 | Source code review checks |
-| `ZIPBOMB` | 4 | ZIP bomb rejection tests (`test_zz_001`..`test_zz_004`) |
+| `unit` | 439 | Unit tests exercising individual components |
+| `integration` | 87 | Integration tests exercising end-to-end flows |
+| `security` | 63 | Security-focused tests (recovery, crypto, resource limits) |
+| `source_review` | 38 | Source code review checks |
+| `ZIPBOMB` | 3 | ZIP bomb rejection tests (`test_zz_001`..`test_zz_003`) |
+
+Counted with `pytest --collect-only -m <marker>` on 2027-01-02: 618 Python tests, each with a level marker. Nine tests in `tests/unit/test_rules.py` are marked both `unit` and `security`, so the level rows add up to 627.
 
 ---
 

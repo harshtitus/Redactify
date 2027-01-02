@@ -228,3 +228,80 @@ describe("theme changes and the redaction workflow", () => {
     expect(afterPayload).toEqual(beforePayload);
   });
 });
+
+// FE-THEME-017 (THEME-009, ASSESSMENT_ONLY): Vitest does not load stylesheets,
+// so the real one is read and each theme's tokens are checked directly. The
+// pairs below are written out by hand from the rules in app.css that put text
+// on a background; WCAG 2.1 AA needs 4.5:1 for normal text.
+const fileSystemModule = "node:fs";
+const { readFileSync } = (await import(fileSystemModule)) as {
+  readFileSync: (path: string, encoding: string) => string;
+};
+const stylesheet = readFileSync("src/styles/app.css", "utf8");
+
+function tokens(selector: string): Map<string, string> {
+  const escaped = selector.replace(/[[\]"=]/g, "\\$&");
+  const body = stylesheet.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  return new Map(
+    [...body.matchAll(/(--color-[\w-]+):\s*(#[0-9a-fA-F]{6});/g)].map((m) => [m[1]!, m[2]!]),
+  );
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((at) => {
+    const value = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+function contrast(foreground: string, background: string): number {
+  const [high, low] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (high! + 0.05) / (low! + 0.05);
+}
+
+const light = tokens(":root");
+const dark = new Map([...light, ...tokens('[data-theme="dark"]')]);
+
+/** [text, background, where app.css uses it]; "#ffffff" is a literal colour. */
+const TEXT_ON_BACKGROUND: [string, string, string][] = [
+  ["--color-text", "--color-surface", "body text on panels"],
+  ["--color-text", "--color-app-bg", "body text on the page"],
+  ["--color-text", "--color-surface-alt", "text on alternate rows"],
+  ["--color-muted", "--color-surface", "secondary text on panels"],
+  ["--color-muted", "--color-app-bg", "secondary text on the page"],
+  ["#ffffff", "--color-primary-strong", "primary buttons, active tab, selected cards"],
+  ["--color-danger-strong", "--color-surface", "error notices, danger buttons"],
+  ["--color-success", "--color-success-bg", "verified badge, success notice"],
+  ["--color-success", "--color-surface", "ready and completed status titles"],
+  ["--color-warning-ink", "--color-warning-bg", "warning notices"],
+];
+
+describe("FE-THEME-017: both themes keep text readable", () => {
+  test("the dark theme defines every colour token the light theme does", () => {
+    const darkOwn = tokens('[data-theme="dark"]');
+
+    const missing = [...light.keys()].filter((name) => !darkOwn.has(name));
+
+    expect(light.size).toBeGreaterThan(10);
+    expect(missing).toEqual([]);
+  });
+
+  test.each(
+    [
+      ["light", light],
+      ["dark", dark],
+    ].flatMap(([theme, table]) =>
+      TEXT_ON_BACKGROUND.map(
+        ([text, background, use]) => [theme, use, text, background, table] as const,
+      ),
+    ),
+  )("%s theme: %s meets 4.5:1", (_theme, _use, text, background, table) => {
+    const colour = (name: string) =>
+      name.startsWith("#") ? name : (table as Map<string, string>).get(name)!;
+
+    const ratio = contrast(colour(text), colour(background));
+
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  });
+});

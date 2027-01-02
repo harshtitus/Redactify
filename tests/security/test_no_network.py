@@ -39,6 +39,8 @@ from typing import Callable, List
 
 import pytest
 
+pytestmark = pytest.mark.security
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SYNTHETIC_SECRET = "SYNTHETIC_SECRET_ALPHA"
 SYNTHETIC_EMAIL = "synthetic@example.invalid"

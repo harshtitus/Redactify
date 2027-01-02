@@ -12,6 +12,8 @@ import pytest
 
 from redactify.presets import built_in_rules, is_protected
 
+pytestmark = pytest.mark.unit
+
 
 def _found(text):
     out = []

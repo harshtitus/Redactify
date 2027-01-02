@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = [pytest.mark.unit, pytest.mark.requirement(["TRD 2.3"])]
+
 ROOT = Path(__file__).resolve().parents[2]
 
 

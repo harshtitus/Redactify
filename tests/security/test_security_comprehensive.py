@@ -219,6 +219,7 @@ def test_fs_004_valid_docx_with_oversize_member_rejected(
     assert not result.success, "FAIL: oversize member was accepted"
     assert result.error_code == "CORRUPTED_DOCUMENT", result.error_code
 
+@pytest.mark.ZIPBOMB
 @pytest.mark.requirement("ZIPBOMB-001")
 @pytest.mark.technique("fuzzing")
 def test_zz_001_zip_bomb_rejected(
@@ -278,6 +279,7 @@ def test_zz_001_zip_bomb_rejected(
     )
     assert result.error, "Error message not meaningful: no error reported"
 
+@pytest.mark.ZIPBOMB
 @pytest.mark.requirement("ZIPBOMB-002")
 @pytest.mark.technique("fuzzing")
 def test_zz_002_zip_bomb_timeout_enforced(
@@ -307,6 +309,7 @@ def test_zz_002_zip_bomb_timeout_enforced(
     )
     assert result.error, "FAIL: nested ZIP bomb rejected without an error message"
 
+@pytest.mark.ZIPBOMB
 @pytest.mark.requirement("ZIPBOMB-003")
 @pytest.mark.technique("fuzzing")
 def test_zz_003_resource_limits_enforced(
@@ -997,6 +1000,7 @@ def test_rc_005_nonce_salt_uniqueness_enforced(
         # Second encryption with same nonce/salt - should be rejected or handled
     except Exception:
         pass
+@pytest.mark.requirement("RC-006")
 def test_rc_006_replay_attack_rejected(
     redaction_engine, tmp_path
 ):
