@@ -442,6 +442,18 @@ impl<'a> PreviewMask<'a> {
                     .find_iter(text)
                     .map(|found| (found.start(), found.end())),
             );
+            // A value drawn as back-to-back pieces is found in the joined text
+            // and mapped back onto the pieces (F38).
+            if let Some(view) = joined {
+                for found in candidates.find_iter(&view.text) {
+                    let Some(last) = view.text[..found.end()].chars().next_back() else {
+                        continue;
+                    };
+                    let start = view.map[found.start()];
+                    let end = view.map[found.end() - last.len_utf8()] + last.len_utf8();
+                    spans.push((start, end));
+                }
+            }
         }
         spans.sort_unstable();
         let mut runs: Vec<std::ops::Range<usize>> = Vec::new();
@@ -595,6 +607,17 @@ mod dev28_masked_preview {
         let session = Session::in_temp();
         open_document_impl(&path.to_string_lossy(), &session).expect("opens");
         *session.rules.lock().expect("lock") = vec![literal("r", "Jane")];
+        let shown = text(&get_document_preview_impl(None, &session).expect("preview"));
+        assert!(!shown.contains("Ja") && !shown.contains("ne "), "{shown}");
+        assert!(shown.contains("Doe"), "{shown}");
+
+        // The same value held by a candidate scan, with no rule.
+        session.rules.lock().expect("lock").clear();
+        session
+            .candidate_values
+            .lock()
+            .expect("lock")
+            .insert("c1".into(), "Jane".into());
         let shown = text(&get_document_preview_impl(None, &session).expect("preview"));
         assert!(!shown.contains("Ja") && !shown.contains("ne "), "{shown}");
         assert!(shown.contains("Doe"), "{shown}");

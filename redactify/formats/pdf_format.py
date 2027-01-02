@@ -139,10 +139,89 @@ def _find_strings(data: bytes) -> List[Tuple[int, int]]:
     return spans
 
 
+class _FontCodec:
+    """A two-byte (Type0) font's codes and the text its ToUnicode map gives
+    them. A one-byte font has no codec and is read as Latin-1, as before."""
+
+    def __init__(self, to_unicode: Dict[int, str]) -> None:
+        self.to_unicode = to_unicode
+        self.from_unicode = {text: code for code, text in sorted(to_unicode.items(), reverse=True)}
+
+    def decode(self, data: bytes) -> Tuple[str, List[bytes]]:
+        """The text, and for each of its characters the code bytes drawing it.
+        A code that maps to several characters belongs to the first of them."""
+        chars: List[str] = []
+        codes: List[bytes] = []
+        for index in range(0, len(data) - 1, 2):
+            code = data[index : index + 2]
+            text = self.to_unicode.get(int.from_bytes(code, "big"), "\ufffd")
+            for position, char in enumerate(text):
+                chars.append(char)
+                codes.append(code if position == 0 else b"")
+        return "".join(chars), codes
+
+    def encode(self, text: str) -> Optional[bytes]:
+        """The codes drawing ``text``, or None when the font has no glyph for one
+        of its characters."""
+        out = bytearray()
+        for char in text:
+            code = self.from_unicode.get(char)
+            if code is None:
+                return None
+            out += code.to_bytes(2, "big")
+        return bytes(out)
+
+
+def _to_unicode_map(data: bytes) -> Dict[int, str]:
+    """The ``bfchar`` and ``bfrange`` entries of a ToUnicode CMap."""
+
+    def text(hex_digits: bytes) -> str:
+        return bytes.fromhex(hex_digits.decode("ascii")).decode("utf-16-be", "replace")
+
+    mapping: Dict[int, str] = {}
+    for block in re.findall(rb"beginbfchar(.*?)endbfchar", data, re.S):
+        for source, target in re.findall(rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>", block):
+            mapping[int(source, 16)] = text(target)
+    for block in re.findall(rb"beginbfrange(.*?)endbfrange", data, re.S):
+        for low, high, rest in re.findall(
+            rb"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<[0-9A-Fa-f]*>|\[[^\]]*\])", block
+        ):
+            low, high = int(low, 16), int(high, 16)
+            if high - low > 0xFFFF:
+                continue
+            if rest.startswith(b"["):
+                for offset, target in enumerate(re.findall(rb"<([0-9A-Fa-f]*)>", rest)):
+                    mapping[low + offset] = text(target)
+                continue
+            first = bytes.fromhex(rest[1:-1].decode("ascii"))
+            for offset in range(high - low + 1):
+                last = int.from_bytes(first[-2:], "big") + offset
+                mapped = first[:-2] + (last & 0xFFFF).to_bytes(2, "big")
+                mapping[low + offset] = mapped.decode("utf-16-be", "replace")
+    return mapping
+
+
+def _page_codecs(page) -> Dict[bytes, _FontCodec]:
+    """A codec for each two-byte font of a page, keyed by its resource name."""
+    codecs: Dict[bytes, _FontCodec] = {}
+    try:
+        fonts = page["/Resources"]["/Font"]
+        for name, reference in fonts.items():
+            font = reference.get_object()
+            if font.get("/Subtype") != "/Type0" or "/ToUnicode" not in font:
+                continue
+            mapping = _to_unicode_map(font["/ToUnicode"].get_object().get_data())
+            if mapping:
+                codecs[name.lstrip("/").encode("latin-1")] = _FontCodec(mapping)
+    except Exception:  # noqa: BLE001 - a page without readable fonts reads as Latin-1
+        return codecs
+    return codecs
+
+
 class _TextRun:
     """A single string operand inside a text-showing operator."""
 
-    __slots__ = ("operand_start", "operand_end", "text", "operator", "array_id")
+    __slots__ = ("operand_start", "operand_end", "text", "operator", "array_id", "codec", "chars", "codes")
 
     def __init__(
         self,
@@ -151,23 +230,35 @@ class _TextRun:
         text: bytes,
         operator: bytes,
         array_id: int,
+        codec: Optional["_FontCodec"] = None,
     ):
         self.operand_start = operand_start
         self.operand_end = operand_end
         self.text = text
         self.operator = operator
+        self.codec = codec
+        #: The characters the run draws, and the bytes of ``text`` drawing each.
+        if codec is None:
+            self.chars = text.decode("latin-1")
+            self.codes = [bytes([byte]) for byte in text]
+        else:
+            self.chars, self.codes = codec.decode(text)
         #: Identifies the ``TJ`` array the operand belongs to. Operands in the
         #: same array are fragments of one visual line, split only for kerning.
         self.array_id = array_id
 
 
-def _collect_text_runs(stream: bytes) -> List[_TextRun]:
+_SET_FONT = re.compile(rb"/([^\s/\[\]()<>{}%]+)\s+[-+\d.]+\s+Tf\b")
+
+
+def _collect_text_runs(stream: bytes, codecs: Optional[Dict[bytes, "_FontCodec"]] = None) -> List[_TextRun]:
     """Extract every string operand that contributes to visible page text.
 
     Each operand is tagged with the ``TJ`` array it came from, because operands
     in the same array are fragments of one visual word.
     """
     runs: List[_TextRun] = []
+    font_at = [(found.start(), found.group(1)) for found in _SET_FONT.finditer(stream)] if codecs else []
     for match in re.finditer(rb"\b(Tj|TJ|'|\")\b", stream):
         operator = match.group(1)
         # Walk backwards from the operator to find the strings it consumes.
@@ -190,13 +281,16 @@ def _collect_text_runs(stream: bytes) -> List[_TextRun]:
             chosen.reverse()
         for start, end in chosen:
             inner, quote = _decode_pdf_string(prefix[start:end])
+            at = prefix_start + start
+            font = next((name for position, name in reversed(font_at) if position < at), None)
             runs.append(
                 _TextRun(
-                    operand_start=prefix_start + start,
+                    operand_start=at,
                     operand_end=prefix_start + end,
                     text=inner,
                     operator=operator,
                     array_id=match.start(),
+                    codec=(codecs or {}).get(font),
                 )
             )
     return runs
@@ -220,16 +314,26 @@ _POSITIONING_OPERATOR = re.compile(rb"\b(?:Tj|TJ|'|\"|Td|TD|T\*|Tm|BT|ET)\b")
 _MOVING_OPERATOR = re.compile(rb"\b(?:Td|TD|T\*|Tm|BT|ET)\b|'|\"")
 
 
-def _drawable_bytes(text: Optional[str]) -> Optional[bytes]:
-    """``text`` as the bytes a simple font draws, or None when it cannot draw
+def _drawable_bytes(text: Optional[str], codec: Optional["_FontCodec"] = None) -> Optional[bytes]:
+    """``text`` as the bytes the run's font draws, or None when it cannot draw
     it (the block character), so the value is blanked instead. A page-text
     separator is not a character of the page, so it is dropped."""
     if not text:
         return None
+    text = text.replace(_RUN_SEPARATOR, "")
+    if codec is not None:
+        return codec.encode(text)
     try:
-        return text.replace(_RUN_SEPARATOR, "").encode("latin-1")
+        return text.encode("latin-1")
     except UnicodeEncodeError:
         return None
+
+
+def _blank(codec: Optional["_FontCodec"], count: int) -> bytes:
+    """``count`` spaces in the run's font; nothing if the font has no space,
+    so the value is removed rather than left."""
+    space = b" " if codec is None else codec.encode(" ")
+    return (space or b"") * count
 
 
 def _encode_operand(text: bytes, quote: bytes) -> bytes:
@@ -296,7 +400,7 @@ def _concat_runs(runs: Sequence["_TextRun"], stream: bytes = b"") -> Tuple[str, 
             if not _runs_are_contiguous(previous, run, stream):
                 pieces.append(_RUN_SEPARATOR)
                 owners.append(-1)
-        decoded = run.text.decode("latin-1")
+        decoded = run.chars
         pieces.append(decoded)
         owners.extend([run_index] * len(decoded))
     return "".join(pieces), owners
@@ -318,7 +422,7 @@ def _run_offsets(runs: Sequence["_TextRun"], stream: bytes = b"") -> List[List[i
             previous = runs[run_index - 1]
             if not _runs_are_contiguous(previous, run, stream):
                 positions.append([-1, -1])
-        for offset in range(len(run.text)):
+        for offset in range(len(run.chars)):
             positions.append([run_index, offset])
     return positions
 
@@ -390,10 +494,12 @@ class PdfAdapter(DocumentAdapter):
             raise CorruptedDocumentError("The PDF contains no pages.")
 
         self._pages = []
+        self._codecs: List[Dict[bytes, _FontCodec]] = []
         self._stream_objects = []
         for page_number, page in enumerate(self._reader.pages, start=1):
             raw = self._page_stream(page)
             self._pages.append(raw)
+            self._codecs.append(_page_codecs(page))
             try:
                 extracted = page.extract_text() or ""
             except Exception:  # noqa: BLE001 - extraction failure is a warning
@@ -578,7 +684,7 @@ class PdfAdapter(DocumentAdapter):
         for page_number, raw in enumerate(self._pages, start=1):
             if not raw:
                 continue
-            runs = _collect_text_runs(raw)
+            runs = _collect_text_runs(raw, self._codecs[page_number - 1])
             if not runs:
                 continue
             text, _ = _concat_runs(runs, raw)
@@ -612,7 +718,7 @@ class PdfAdapter(DocumentAdapter):
         to back, with no move of the pen between them (F38, D-184)."""
         views: Dict[str, Tuple[str, List[int]]] = {}
         for page_number, raw in enumerate(self._pages, start=1):
-            runs = _collect_text_runs(raw) if raw else []
+            runs = _collect_text_runs(raw, self._codecs[page_number - 1]) if raw else []
             if not runs:
                 continue
             apart, owners = _concat_runs(runs, raw)
@@ -639,7 +745,7 @@ class PdfAdapter(DocumentAdapter):
         raw = self._pages[page_number - 1]
         if not raw:
             return []
-        return _collect_text_runs(raw)
+        return _collect_text_runs(raw, self._codecs[page_number - 1])
 
     def apply(self, spans_by_segment: Dict[str, Sequence[Span]]) -> None:
         """Rewrite the content streams so matched text no longer exists."""
@@ -711,16 +817,17 @@ class PdfAdapter(DocumentAdapter):
 
             # The replacement goes into the first piece only; everything else
             # the span covers is blanked.
-            written = _drawable_bytes(span.replacement)
+            written = _drawable_bytes(span.replacement, runs[min(covered)].codec) if covered else None
             for run_index, offsets in sorted(covered.items()):
+                run = runs[run_index]
                 start_in_run = min(offsets)
-                end_in_run = min(max(offsets) + 1, len(runs[run_index].text))
+                end_in_run = min(max(offsets) + 1, len(run.chars))
                 if end_in_run <= start_in_run:
                     continue
-                blank = b" " * (end_in_run - start_in_run)
+                blank = _blank(run.codec, end_in_run - start_in_run)
                 text = written if written is not None else blank
                 if written is not None:
-                    written = blank[:0]  # later pieces of a written tag are emptied
+                    written = b""  # later pieces of a written tag are emptied
                 edits.setdefault(run_index, []).append((start_in_run, end_in_run, text))
 
         if not edits:
@@ -731,11 +838,11 @@ class PdfAdapter(DocumentAdapter):
         stream = bytearray(raw)
         for run_index in sorted(edits, reverse=True):
             run = runs[run_index]
-            text = bytearray(run.text)
+            codes = list(run.codes)
             for start, end, replacement in sorted(edits[run_index], reverse=True):
-                text[start:end] = replacement
+                codes[start:end] = [replacement]
             quote = raw[run.operand_start : run.operand_start + 1]
-            stream[run.operand_start : run.operand_end] = _encode_operand(bytes(text), quote)
+            stream[run.operand_start : run.operand_end] = _encode_operand(b"".join(codes), quote)
 
         # The text-showing operators still run, but they now show spaces: the
         # original characters are gone from the stream, not merely covered.

@@ -226,6 +226,8 @@ tests/
 │   ├── test_csv.py
 │   ├── test_json.py
 │   ├── test_pdf.py
+│   ├── test_pdf_ocr.py            (OCR of scanned pages and placed images)
+│   ├── test_pdf_text_reading.py   (text drawn as pieces, hex strings, two-byte fonts)
 │   ├── test_docx.py
 │   ├── test_xlsx.py
 │   └── test_pptx.py
