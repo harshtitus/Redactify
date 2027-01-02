@@ -140,11 +140,13 @@ def _find_strings(data: bytes) -> List[Tuple[int, int]]:
 
 
 class _FontCodec:
-    """A two-byte (Type0) font's codes and the text its ToUnicode map gives
-    them. A one-byte font has no codec and is read as Latin-1, as before."""
+    """A font's codes and the text they draw: a two-byte (Type0) font through
+    its ToUnicode map, a one-byte font through its encoding or ToUnicode map.
+    A one-byte font with neither has no codec and is read as Latin-1."""
 
-    def __init__(self, to_unicode: Dict[int, str]) -> None:
+    def __init__(self, to_unicode: Dict[int, str], width: int = 2) -> None:
         self.to_unicode = to_unicode
+        self.width = width
         self.from_unicode = {text: code for code, text in sorted(to_unicode.items(), reverse=True)}
 
     def decode(self, data: bytes) -> Tuple[str, List[bytes]]:
@@ -152,8 +154,8 @@ class _FontCodec:
         A code that maps to several characters belongs to the first of them."""
         chars: List[str] = []
         codes: List[bytes] = []
-        for index in range(0, len(data) - 1, 2):
-            code = data[index : index + 2]
+        for index in range(0, len(data) - self.width + 1, self.width):
+            code = data[index : index + self.width]
             text = self.to_unicode.get(int.from_bytes(code, "big"), "\ufffd")
             for position, char in enumerate(text):
                 chars.append(char)
@@ -168,7 +170,7 @@ class _FontCodec:
             code = self.from_unicode.get(char)
             if code is None:
                 return None
-            out += code.to_bytes(2, "big")
+            out += code.to_bytes(self.width, "big")
         return bytes(out)
 
 
@@ -201,18 +203,59 @@ def _to_unicode_map(data: bytes) -> Dict[int, str]:
     return mapping
 
 
+def _one_byte_map(font) -> Dict[int, str]:
+    """The text each code of a one-byte font draws: its named or
+    ``/Differences`` encoding, then its ToUnicode map over that. Empty when the
+    font declares neither, so it stays Latin-1 as before."""
+    try:
+        # shortcut: pypdf's private tables; without them the font reads as Latin-1.
+        from pypdf._codecs import adobe_glyphs, charset_encoding
+    except ImportError:
+        return {}
+    mapping: Dict[int, str] = {}
+    encoding = font.get("/Encoding")
+    encoding = encoding.get_object() if encoding is not None else None
+    if isinstance(encoding, str) and encoding in charset_encoding:
+        mapping = dict(enumerate(charset_encoding[encoding]))
+    elif hasattr(encoding, "get"):
+        base = encoding.get("/BaseEncoding", "/StandardEncoding")
+        mapping = dict(enumerate(charset_encoding.get(base, charset_encoding["/StandardEncoding"])))
+        code = 0
+        for item in encoding.get("/Differences", []):
+            item = item.get_object()
+            if isinstance(item, int):
+                code = item
+                continue
+            glyph = adobe_glyphs.get(str(item))
+            if glyph is None and str(item).startswith("/uni") and len(str(item)) == 8:
+                glyph = chr(int(str(item)[4:], 16))
+            if glyph:
+                mapping[code] = glyph
+            code += 1
+    if "/ToUnicode" in font:
+        mapping.update(_to_unicode_map(font["/ToUnicode"].get_object().get_data()))
+    return {code: text for code, text in mapping.items() if code < 256}
+
+
 def _page_codecs(page) -> Dict[bytes, _FontCodec]:
-    """A codec for each two-byte font of a page, keyed by its resource name."""
+    """A codec for each font of a page that declares how its codes map to
+    text, keyed by its resource name."""
     codecs: Dict[bytes, _FontCodec] = {}
     try:
         fonts = page["/Resources"]["/Font"]
         for name, reference in fonts.items():
             font = reference.get_object()
-            if font.get("/Subtype") != "/Type0" or "/ToUnicode" not in font:
+            key = name.lstrip("/").encode("latin-1")
+            if font.get("/Subtype") != "/Type0":
+                mapping = _one_byte_map(font)
+                if mapping:
+                    codecs[key] = _FontCodec(mapping, width=1)
+                continue
+            if "/ToUnicode" not in font:
                 continue
             mapping = _to_unicode_map(font["/ToUnicode"].get_object().get_data())
             if mapping:
-                codecs[name.lstrip("/").encode("latin-1")] = _FontCodec(mapping)
+                codecs[key] = _FontCodec(mapping)
     except Exception:  # noqa: BLE001 - a page without readable fonts reads as Latin-1
         return codecs
     return codecs
@@ -447,6 +490,66 @@ class OcrImagePlacement:
         self.dirty = False
 
 
+def _rewrite_stream(raw: bytes, codecs, spans: Sequence[Span]) -> bytes:
+    """``raw`` with every span's text replaced, as the span asks, or blanked."""
+    runs = _collect_text_runs(raw, codecs) if raw else []
+    if not runs:
+        return raw
+
+    # The same concatenation the segment used, so a span's offsets mean the
+    # same thing here.
+    page_text, _owners = _concat_runs(runs, raw)
+    positions = _run_offsets(runs, raw)
+
+    # Per run, the ranges of its text to replace. A span may cover part of
+    # one run, or several runs, and the separators in between are ignored.
+    edits: Dict[int, List[Tuple[int, int, bytes]]] = {}
+    for span in spans:
+        if span.start >= len(page_text):
+            continue
+        end = min(span.end, len(page_text))
+
+        # run_index -> the offsets within that run the span covers.
+        covered: Dict[int, List[int]] = {}
+        for index in range(span.start, end):
+            run_index, offset = positions[index]
+            if run_index < 0:
+                continue
+            covered.setdefault(run_index, []).append(offset)
+
+        # The replacement goes into the first piece only; everything else
+        # the span covers is blanked.
+        written = _drawable_bytes(span.replacement, runs[min(covered)].codec) if covered else None
+        for run_index, offsets in sorted(covered.items()):
+            run = runs[run_index]
+            start_in_run = min(offsets)
+            end_in_run = min(max(offsets) + 1, len(run.chars))
+            if end_in_run <= start_in_run:
+                continue
+            blank = _blank(run.codec, end_in_run - start_in_run)
+            text = written if written is not None else blank
+            if written is not None:
+                written = b""  # later pieces of a written tag are emptied
+            edits.setdefault(run_index, []).append((start_in_run, end_in_run, text))
+
+    if not edits:
+        return raw
+
+    # Rewrite each changed operand whole, from the end of the stream so
+    # earlier offsets stay valid.
+    stream = bytearray(raw)
+    for run_index in sorted(edits, reverse=True):
+        run = runs[run_index]
+        codes = list(run.codes)
+        for start, end, replacement in sorted(edits[run_index], reverse=True):
+            codes[start:end] = [replacement]
+        quote = raw[run.operand_start : run.operand_start + 1]
+        stream[run.operand_start : run.operand_end] = _encode_operand(b"".join(codes), quote)
+
+    # The original characters are gone from the stream, not merely covered.
+    return bytes(stream)
+
+
 class PdfAdapter(DocumentAdapter):
     """Adapter for ``.pdf`` files."""
 
@@ -495,11 +598,15 @@ class PdfAdapter(DocumentAdapter):
 
         self._pages = []
         self._codecs: List[Dict[bytes, _FontCodec]] = []
+        #: Form XObjects by segment id: [stream object, content, codecs, page].
+        self._forms: Dict[str, list] = {}
+        self._form_numbers: set = set()
         self._stream_objects = []
         for page_number, page in enumerate(self._reader.pages, start=1):
             raw = self._page_stream(page)
             self._pages.append(raw)
             self._codecs.append(_page_codecs(page))
+            self._collect_forms(page, page_number, self._codecs[-1])
             try:
                 extracted = page.extract_text() or ""
             except Exception:  # noqa: BLE001 - extraction failure is a warning
@@ -680,16 +787,51 @@ class PdfAdapter(DocumentAdapter):
 
     # -- segments ----------------------------------------------------------
 
-    def segments(self) -> Iterable[Segment]:
+    def _collect_forms(self, owner, page_number: int, codecs, depth: int = 0) -> None:
+        """Record every form XObject ``owner`` can draw, nested ones too, once
+        each (D-168). A form reads its own fonts, else those of what draws it."""
+        if depth > 8:
+            return
+        try:
+            xobjects = owner["/Resources"]["/XObject"]
+            entries = list(xobjects.items())
+        except Exception:  # noqa: BLE001 - no XObjects
+            return
+        for _, reference in entries:
+            try:
+                form = reference.get_object()
+                if form.get("/Subtype") != "/Form":
+                    continue
+                if reference.idnum in self._form_numbers:
+                    continue
+                # Numbered in the order found, not by object number, which
+                # changes when the file is written and must match on restore.
+                self._form_numbers.add(reference.idnum)
+                own = _page_codecs(form) if "/Resources" in form else {}
+                form_codecs = {**codecs, **own}
+                self._forms[f"form{len(self._forms) + 1}"] = [form, form.get_data(), form_codecs, page_number]
+            except Exception:  # noqa: BLE001 - an unreadable form is skipped
+                continue
+            self._collect_forms(form, page_number, form_codecs, depth + 1)
+
+    def _text_streams(self):
+        """``(segment_id, content, codecs, page_number)`` for every page and
+        every form XObject."""
         for page_number, raw in enumerate(self._pages, start=1):
+            yield f"page{page_number}", raw, self._codecs[page_number - 1], page_number
+        for segment_id, (_, raw, codecs, page_number) in self._forms.items():
+            yield segment_id, raw, codecs, page_number
+
+    def segments(self) -> Iterable[Segment]:
+        for segment_id, raw, codecs, page_number in self._text_streams():
             if not raw:
                 continue
-            runs = _collect_text_runs(raw, self._codecs[page_number - 1])
+            runs = _collect_text_runs(raw, codecs)
             if not runs:
                 continue
             text, _ = _concat_runs(runs, raw)
             yield Segment(
-                segment_id=f"page{page_number}",
+                segment_id=segment_id,
                 text=text,
                 location={"kind": "pdf", "page": page_number},
                 offset=0,
@@ -717,8 +859,8 @@ class PdfAdapter(DocumentAdapter):
         """Each page's text with the break dropped between two runs drawn back
         to back, with no move of the pen between them (F38, D-184)."""
         views: Dict[str, Tuple[str, List[int]]] = {}
-        for page_number, raw in enumerate(self._pages, start=1):
-            runs = _collect_text_runs(raw, self._codecs[page_number - 1]) if raw else []
+        for segment_id, raw, codecs, _ in self._text_streams():
+            runs = _collect_text_runs(raw, codecs) if raw else []
             if not runs:
                 continue
             apart, owners = _concat_runs(runs, raw)
@@ -738,14 +880,8 @@ class PdfAdapter(DocumentAdapter):
                 kept.append(char)
                 index_map.append(index)
             if len(kept) != len(apart):
-                views[f"page{page_number}"] = ("".join(kept), index_map)
+                views[segment_id] = ("".join(kept), index_map)
         return views
-
-    def _runs_for_page(self, page_number: int) -> List[_TextRun]:
-        raw = self._pages[page_number - 1]
-        if not raw:
-            return []
-        return _collect_text_runs(raw, self._codecs[page_number - 1])
 
     def apply(self, spans_by_segment: Dict[str, Sequence[Span]]) -> None:
         """Rewrite the content streams so matched text no longer exists."""
@@ -755,8 +891,12 @@ class PdfAdapter(DocumentAdapter):
             if segment_id.startswith("ocrpage"):
                 self._paint_ocr_segment(segment_id, spans)
                 continue
-            page_number = int(segment_id.replace("page", ""))
-            self._rewrite_page(page_number, spans)
+            if segment_id in self._forms:
+                form = self._forms[segment_id]
+                form[1] = _rewrite_stream(form[1], form[2], spans)
+                continue
+            index = int(segment_id.replace("page", "")) - 1
+            self._pages[index] = _rewrite_stream(self._pages[index], self._codecs[index], spans)
 
     def _paint_ocr_segment(self, segment_id: str, spans: Sequence[Span]) -> None:
         """Paint matched OCR words out of the scanned image's pixels.
@@ -787,66 +927,6 @@ class PdfAdapter(DocumentAdapter):
                 "OCR confidence (below 0.75); review it before relying on "
                 "the redaction."
             )
-
-    def _rewrite_page(self, page_number: int, spans: Sequence[Span]) -> None:
-        raw = self._pages[page_number - 1]
-        runs = self._runs_for_page(page_number)
-        if not runs:
-            return
-
-        # The same concatenation the segment used, so a span's offsets mean the
-        # same thing here.
-        page_text, _owners = _concat_runs(runs, raw)
-        positions = _run_offsets(runs, raw)
-
-        # Per run, the ranges of its text to replace. A span may cover part of
-        # one run, or several runs, and the separators in between are ignored.
-        edits: Dict[int, List[Tuple[int, int, bytes]]] = {}
-        for span in spans:
-            if span.start >= len(page_text):
-                continue
-            end = min(span.end, len(page_text))
-
-            # run_index -> the offsets within that run the span covers.
-            covered: Dict[int, List[int]] = {}
-            for index in range(span.start, end):
-                run_index, offset = positions[index]
-                if run_index < 0:
-                    continue
-                covered.setdefault(run_index, []).append(offset)
-
-            # The replacement goes into the first piece only; everything else
-            # the span covers is blanked.
-            written = _drawable_bytes(span.replacement, runs[min(covered)].codec) if covered else None
-            for run_index, offsets in sorted(covered.items()):
-                run = runs[run_index]
-                start_in_run = min(offsets)
-                end_in_run = min(max(offsets) + 1, len(run.chars))
-                if end_in_run <= start_in_run:
-                    continue
-                blank = _blank(run.codec, end_in_run - start_in_run)
-                text = written if written is not None else blank
-                if written is not None:
-                    written = b""  # later pieces of a written tag are emptied
-                edits.setdefault(run_index, []).append((start_in_run, end_in_run, text))
-
-        if not edits:
-            return
-
-        # Rewrite each changed operand whole, from the end of the stream so
-        # earlier offsets stay valid.
-        stream = bytearray(raw)
-        for run_index in sorted(edits, reverse=True):
-            run = runs[run_index]
-            codes = list(run.codes)
-            for start, end, replacement in sorted(edits[run_index], reverse=True):
-                codes[start:end] = [replacement]
-            quote = raw[run.operand_start : run.operand_start + 1]
-            stream[run.operand_start : run.operand_end] = _encode_operand(b"".join(codes), quote)
-
-        # The text-showing operators still run, but they now show spaces: the
-        # original characters are gone from the stream, not merely covered.
-        self._pages[page_number - 1] = bytes(stream)
 
     def configure_replacement(self, mode: str, fixed_text=None) -> None:
         self._replacement_mode = mode
@@ -919,6 +999,10 @@ class PdfAdapter(DocumentAdapter):
 
         self.sanitize_structures()
         self._write_redacted_images()
+
+        for form, raw, _, _ in self._forms.values():
+            if raw != form.get_data():
+                form.set_data(raw)
 
         writer = PdfWriter()
         for index, page in enumerate(self._reader.pages):

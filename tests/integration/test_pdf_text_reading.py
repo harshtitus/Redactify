@@ -230,3 +230,179 @@ def test_to_unicode_ranges_and_ligatures_are_read():
     assert mapping == {0x10: "A", 0x11: "B", 0x12: "C", 0x20: "a", 0x21: "fi"}
     text, codes = _FontCodec(mapping).decode(bytes.fromhex("00100021"))
     assert text == "Afi" and codes == [b"\x00\x10", b"\x00\x21", b""]
+
+
+# -- text inside form XObjects ------------------------------------------------
+
+
+def _write_form_pdf(path, compressed, nested):
+    """A page that draws a form showing "Dear Jane"; with ``nested`` the page
+    draws an outer form that draws that form."""
+    from pypdf import PageObject, PdfWriter
+    from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, FloatObject, NameObject
+
+    writer = PdfWriter()
+
+    def form(content, resources):
+        stream = DecodedStreamObject()
+        stream.set_data(content)
+        stream[NameObject("/Type")] = NameObject("/XObject")
+        stream[NameObject("/Subtype")] = NameObject("/Form")
+        stream[NameObject("/BBox")] = ArrayObject([FloatObject(0), FloatObject(0), FloatObject(612), FloatObject(792)])
+        stream[NameObject("/Resources")] = resources
+        return writer._add_object(stream.flate_encode() if compressed else stream)
+
+    fonts = DictionaryObject()
+    fonts[NameObject("/F1")] = writer._add_object(_font(writer, False))
+    font_resources = DictionaryObject()
+    font_resources[NameObject("/Font")] = fonts
+    inner = form(b"BT /F1 12 Tf 72 700 Td (Dear Jane) Tj ET", font_resources)
+    drawn = inner
+    if nested:
+        outer_resources = DictionaryObject()
+        outer_resources[NameObject("/XObject")] = DictionaryObject({NameObject("/In"): inner})
+        drawn = form(b"q /In Do Q", outer_resources)
+
+    page = PageObject.create_blank_page(width=612, height=792)
+    resources = DictionaryObject()
+    resources[NameObject("/XObject")] = DictionaryObject({NameObject("/Fm"): drawn})
+    page[NameObject("/Resources")] = resources
+    content = DecodedStreamObject()
+    content.set_data(b"q /Fm Do Q")
+    page[NameObject("/Contents")] = writer._add_object(content)
+    writer.add_page(page)
+    with open(path, "wb") as handle:
+        writer.write(handle)
+    return path
+
+
+def _form_streams(path):
+    """Every form XObject's decoded content in the file, read by pypdf."""
+    from pypdf import PdfReader
+
+    reader = PdfReader(str(path))
+    found = []
+    for number in range(1, int(reader.trailer["/Size"])):
+        try:
+            obj = reader.get_object(number)
+        except Exception:  # noqa: BLE001 - a gap in the object numbers
+            continue
+        if hasattr(obj, "get_data") and obj.get("/Subtype") == "/Form":
+            found.append(obj.get_data())
+    return found
+
+
+FORM_CASES = pytest.mark.parametrize(
+    "compressed,nested", [(False, False), (True, False), (True, True)], ids=["plain", "compressed", "nested"]
+)
+
+
+@pytest.mark.requirement("PDF-002")
+@FORM_CASES
+def test_a_value_inside_a_form_is_redacted(temp_dir, compressed, nested):
+    from redactify.engine import redact
+
+    source = _write_form_pdf(temp_dir / "in.pdf", compressed, nested)
+    assert "Jane" in _text(source)
+    output = temp_dir / "out.pdf"
+
+    done = redact(str(source), str(output), {"mode": "irreversible", "rules": [RULE]})
+
+    assert done["success"], done.get("error")
+    assert done["replacement_count"] == 1
+    assert "Jane" not in _text(output) and "Dear" in _text(output)
+    streams = _form_streams(output)
+    assert streams and not any(b"Jane" in data for data in streams)
+
+
+@pytest.mark.requirement("PDF-005")
+def test_verification_reads_a_form(temp_dir):
+    assert len(_remaining(_write_form_pdf(temp_dir / "in.pdf", True, True))) == 1
+
+
+@pytest.mark.requirement("PDF-005")
+@pytest.mark.parametrize("replacement_mode", ["char", "fixed"])
+def test_a_value_inside_a_form_is_restored(temp_dir, replacement_mode):
+    source = _write_form_pdf(temp_dir / "in.pdf", True, True)
+
+    _, text = _reversible_round_trip(temp_dir, source, replacement_mode)
+
+    assert "Dear Jane" in text
+
+
+# -- one-byte fonts with a custom encoding --------------------------------------
+
+CUSTOM = b"BT /F1 12 Tf 72 720 Td <01020304> Tj ( Doe) Tj ET"
+ONE_BYTE_CMAP = (
+    b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
+    b"1 begincodespacerange <00> <FF> endcodespacerange\n"
+    b"1 beginbfrange <20> <7E> <0020> endbfrange\n"
+    b"4 beginbfchar <01> <004A> <02> <0061> <03> <006E> <04> <0065> endbfchar\n"
+    b"endcmap CMapName currentdict /CMap defineresource pop end end\n"
+)
+
+
+def _write_custom_font_pdf(path, kind):
+    """Helvetica drawing "Jane" with codes 1-4: mapped by a ``/Differences``
+    table, or by a one-byte ToUnicode map."""
+    from pypdf import PageObject, PdfWriter
+    from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+
+    writer = PdfWriter()
+    font = _font(writer, False)
+    if kind == "differences":
+        encoding = DictionaryObject()
+        encoding[NameObject("/Type")] = NameObject("/Encoding")
+        encoding[NameObject("/BaseEncoding")] = NameObject("/WinAnsiEncoding")
+        encoding[NameObject("/Differences")] = ArrayObject(
+            [NumberObject(1), NameObject("/J"), NameObject("/a"), NameObject("/n"), NameObject("/e")]
+        )
+        font[NameObject("/Encoding")] = encoding
+    else:
+        to_unicode = DecodedStreamObject()
+        to_unicode.set_data(ONE_BYTE_CMAP)
+        font[NameObject("/ToUnicode")] = writer._add_object(to_unicode)
+    page = PageObject.create_blank_page(width=612, height=792)
+    fonts = DictionaryObject()
+    fonts[NameObject("/F1")] = writer._add_object(font)
+    resources = DictionaryObject()
+    resources[NameObject("/Font")] = fonts
+    page[NameObject("/Resources")] = resources
+    stream = DecodedStreamObject()
+    stream.set_data(CUSTOM)
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    writer.add_page(page)
+    with open(path, "wb") as handle:
+        writer.write(handle)
+    return path
+
+
+CUSTOM_FONTS = pytest.mark.parametrize("kind", ["differences", "to-unicode"])
+
+
+@pytest.mark.requirement("PDF-002")
+@CUSTOM_FONTS
+def test_a_value_in_a_custom_encoded_font_is_redacted(temp_dir, kind):
+    from redactify.engine import redact
+
+    source = _write_custom_font_pdf(temp_dir / "in.pdf", kind)
+    assert "Jane" in _text(source)
+    output = temp_dir / "out.pdf"
+
+    done = redact(str(source), str(output), {"mode": "irreversible", "rules": [RULE]})
+
+    assert done["success"], done.get("error")
+    assert done["replacement_count"] == 1
+    assert "Jane" not in _text(output) and "Doe" in _text(output)
+    assert b"01020304" not in _content(output).upper()
+
+
+@pytest.mark.requirement("PDF-005")
+@CUSTOM_FONTS
+@pytest.mark.parametrize("replacement_mode", ["char", "fixed"])
+def test_a_value_in_a_custom_encoded_font_is_restored(temp_dir, kind, replacement_mode):
+    source = _write_custom_font_pdf(temp_dir / "in.pdf", kind)
+
+    _, text = _reversible_round_trip(temp_dir, source, replacement_mode)
+
+    assert "Jane Doe" in text
